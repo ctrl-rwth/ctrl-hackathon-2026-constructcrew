@@ -24,6 +24,7 @@ make help     # all targets
 make cage CONFIG=beam SEED=0           # ground-truth cage -> data/cages/beam_s0.json
 make urdf ROBOT=gofa_crb15000_5_95     # cell URDF (robot + weld head + camera + table) -> data/urdf/cell.urdf
 make viz-demo MODE=web CAGE=beam       # offline twin, open http://localhost:9090/?url=ws://localhost:9877
+make viz-fake                          # live twin node fed by fake ROS sources (same URL)
 ```
 
 ## Hardware assumptions (all configurable)
