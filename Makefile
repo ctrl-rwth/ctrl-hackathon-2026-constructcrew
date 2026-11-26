@@ -20,7 +20,7 @@ define DEFERRED
 endef
 
 .PHONY: help setup build doctor test test-py test-ros lint format shell up down clean \
-        sim viz eval demo rapid
+        sim viz viz-demo eval demo rapid
 
 help: ## List available targets.
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -66,6 +66,10 @@ sim: ## MuJoCo cell: robot + weld head + camera + cage.
 
 viz: ## Rerun digital twin (web viewer).
 	$(call DEFERRED,Phase 4)
+
+MODE ?= save:data/twin_demo.rrd
+viz-demo: ## Offline Rerun twin demo; MODE=save:<f.rrd> (default) | web | spawn | connect[:addr].
+	$(RUN) python3 -m ctrl_weld.viz.demo --mode '$(MODE)'
 
 eval: ## Perception metrics against sim ground truth.
 	$(call DEFERRED,Phase 5)
