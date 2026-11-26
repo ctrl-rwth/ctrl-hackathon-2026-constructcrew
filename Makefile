@@ -20,7 +20,7 @@ define DEFERRED
 endef
 
 .PHONY: help setup build doctor test test-py test-ros lint format shell up down clean \
-        sim viz eval demo rapid
+        urdf sim viz eval demo rapid
 
 help: ## List available targets.
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -60,6 +60,13 @@ down: ## Stop the long-lived container.
 
 clean: ## Remove this checkout's colcon build tree.
 	rm -rf ros2_ws/build ros2_ws/install ros2_ws/log
+
+ROBOT ?= gofa_crb15000_5_95
+CAMERA ?= d405
+WELD_HEAD ?= dummy_torch
+urdf: ## Cell URDF from configs -> data/urdf/cell.urdf (ROBOT= CAMERA= WELD_HEAD=).
+	$(RUN) python3 -m ctrl_weld.description --robot $(ROBOT) --camera $(CAMERA) \
+	  --weld-head $(WELD_HEAD) --out data/urdf/cell.urdf
 
 sim: ## MuJoCo cell: robot + weld head + camera + cage.
 	$(call DEFERRED,Phase 3)
