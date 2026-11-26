@@ -140,3 +140,18 @@ def test_closed_polyline_tangent_wraps() -> None:
 def test_aabb() -> None:
     box = g.aabb([[0, 1, 2], [3, -1, 0]], pad=0.5)
     assert np.allclose(box, [[-0.5, -1.5, -0.5], [3.5, 1.5, 2.5]])
+
+
+def test_points_to_polyline_matches_scalar() -> None:
+    rng = np.random.default_rng(1)
+    pl = rng.normal(size=(6, 3))
+    q = rng.normal(size=(50, 3))
+    feet, dist, seg = g.points_to_polyline(q, pl)
+    for k in range(len(q)):
+        _, _, c, d = g.polyline_closest_point(pl, q[k])
+        assert d == pytest.approx(dist[k])
+        assert np.allclose(c, feet[k])
+    assert seg.shape == (50,)
+    # degenerate segment (repeated point) is handled
+    feet, dist, _ = g.points_to_polyline([[0, 1, 0]], [[0, 0, 0], [0, 0, 0], [1, 0, 0]])
+    assert dist[0] == pytest.approx(1.0)

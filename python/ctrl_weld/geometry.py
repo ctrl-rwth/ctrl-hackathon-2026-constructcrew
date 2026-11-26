@@ -230,6 +230,27 @@ def polyline_closest_point(
     return best
 
 
+def points_to_polyline(
+    points: ArrayLike, polyline: ArrayLike
+) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.intp]]:
+    """Vectorised closest points on a polyline for many query points.
+
+    Returns ``(foot (N, 3), distance (N,), segment index (N,))``.
+    """
+    q = np.asarray(points, dtype=np.float64).reshape(-1, 3)
+    pl = np.asarray(polyline, dtype=np.float64).reshape(-1, 3)
+    a, d = pl[:-1], np.diff(pl, axis=0)  # (S, 3)
+    dd = np.einsum("ij,ij->i", d, d)
+    rel = q[:, None, :] - a[None, :, :]  # (N, S, 3)
+    t = np.einsum("nsj,sj->ns", rel, d) / np.where(dd > _EPS**2, dd, 1.0)
+    t = np.clip(np.where(dd > _EPS**2, t, 0.0), 0.0, 1.0)
+    feet = a[None, :, :] + t[..., None] * d[None, :, :]
+    dist = np.linalg.norm(q[:, None, :] - feet, axis=2)
+    seg = np.argmin(dist, axis=1)
+    idx = np.arange(len(q))
+    return feet[idx, seg], dist[idx, seg], seg
+
+
 def polyline_tangent(
     points: ArrayLike, segment: int, t: float, joint_tol: float = 1e-9
 ) -> Vec3:
