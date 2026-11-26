@@ -102,8 +102,8 @@ MODE ?= save:data/twin_demo.rrd
 viz-demo: ## Offline Rerun twin demo; MODE=save:<f.rrd> (default) | web | spawn | connect[:addr].
 	$(RUN) python3 -m ctrl_weld.viz.demo --mode '$(MODE)' --cage $(or $(CAGE),mat) --seed $(or $(SEED),0)
 
-eval: ## Perception metrics against sim ground truth.
-	$(call DEFERRED,Phase 5)
+eval: ## Perception metrics on synthetic scans; CAGE=beam|mat SEEDS=0-9 [VIEWS=8] [JSON=out.json].
+	$(RUN) python3 -m ctrl_weld.eval.run --cage $(or $(CAGE),beam) --seeds $(or $(SEEDS),0-9) $(if $(VIEWS),--views $(VIEWS)) $(if $(JSON),--json $(JSON))
 
 demo: ## Full sim run: scan, detect, plan, execute.
 	$(call DEFERRED,Phase 6)

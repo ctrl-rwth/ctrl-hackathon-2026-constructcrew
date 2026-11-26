@@ -1,0 +1,54 @@
+# Perception v0 parameters (ctrl_weld.perception.pipeline.PerceptionParams).
+# Thresholds of the state classifier were tuned on seeds 100-109 of both cage
+# configs (eval seeds are 0-19). Units: metres, degrees where named *_deg. Frames: input depth is z-depth [m]
+# in the optical (RDF) camera frame with T_world_cam; everything after fusion
+# is in the world (robot base) frame. Keys left out use the dataclass defaults
+# in perception/{fusion,bars,crossings}.py.
+
+fusion:
+  stride: 2                  # use every 2nd pixel in u and v (1280x720 -> 640x360 points) [-]
+  flying_dz: 0.004           # drop mixed pixels between a nearer and a farther neighbour by > this [m]
+  voxel: 0.0015              # voxel averaging edge [m]
+  crop_min: null             # workspace AABB min, world [m] (null = no crop)
+  crop_max: null             # workspace AABB max, world [m]
+  remove_plane: true         # RANSAC table removal
+  table_z: 0.0               # expected table height in world [m]
+  table_tol: 0.015           # accept a plane only within this of table_z [m]
+  plane_dist: 0.008          # remove points below plane + this [m]
+  outlier_neighbors: 12      # statistical outlier removal k [-]
+  outlier_std: 3.0           # ... std ratio [-] (0 disables)
+
+bars:
+  coarse_voxel: 0.004        # coarse grid for local PCA [m]
+  pca_radius: 0.02           # local PCA neighbourhood [m]
+  nominal_diameters: [0.008, 0.010, 0.012, 0.016]  # rebar sizes; fitted radii snap to these / 2 [m]
+  inlier_dist: 0.0025        # |dist to axis - r| for inliers [m]
+  max_gap: 0.06              # split a fitted line at inlier gaps longer than this [m]
+  min_length: 0.04           # reject shorter segments [m]
+  body_angle_deg: 25.0       # radius choice uses linear points within this of the axis [deg]
+  seed: 0                    # RANSAC seed
+
+crossings:
+  contact_tol: 0.004         # centreline distance allowed beyond r_a + r_b [m]
+  min_angle_deg: 30.0        # min angle between crossing bars [deg]
+  nms_dist: 0.015            # duplicate contacts closer than this [m]
+  torch_side: thinner        # "view" (side the cameras saw) or "thinner" (thinner bar's side if r ratio >= thinner_ratio)
+  thinner_ratio: 1.4         # [-]
+  cls_radius: 0.035          # neighbourhood for the state residual [m]
+  sigma_a: 0.0002            # depth noise prior sigma = a + b z^2: floor [m]
+  sigma_b: 0.0068            # ... growth [1/m]
+  sigma_k: 2.5               # unexplained = farther than k sigma from every bar surface [-]
+  tie_min_high: 10           # tied: >= this many unexplained points above bar b's top [-]
+  tie_min_extra: 20          # ... or >= this many unexplained points within cls_radius (minus bead hits) [-]
+  bead_min_hits: 14          # welded: >= this many points on the bead template [-]
+  bead_min_score: 0.35       # ... and (hits - misses) / (hits + misses) >= this [-]
+  corner_end_dist: 0.012     # corner prior: thinner bar ends within r_a + r_b + this past the contact [m]
+  review_below: 0.6          # confidence below this: needs_review [-]
+
+# Synthetic scanner used by `make eval` (ctrl_weld.perception.synthetic); not
+# read by the pipeline itself.
+synthetic:
+  camera: {preset: d405, scale: 1.0}   # 1280x720, fx = fy = 650 px; scale < 1 for speed
+  views: 8                   # camera poses from plan_viewpoints [-]
+  standoff: 0.35             # camera distance before the cage box [m]
+  noise: default             # "default" (D405-like NoiseModel) or "none"
