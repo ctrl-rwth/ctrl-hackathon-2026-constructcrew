@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 import rerun as rr
 import trimesh
+from ctrl_weld.urdf import Geometry, UrdfModel
 from ctrl_weld.viz import robot as robot_mod
 from ctrl_weld.viz.robot import (
     RobotLogger,
@@ -11,7 +12,6 @@ from ctrl_weld.viz.robot import (
     primitive_to_trimesh,
     trimesh_to_mesh3d,
 )
-from ctrl_weld.viz.urdf import Geometry, UrdfModel
 
 
 def _arr(batch: object) -> np.ndarray:

@@ -23,9 +23,9 @@ from scipy.spatial import cKDTree
 
 from ctrl_weld.cage.generator import generate_from_config
 from ctrl_weld.cage.model import Bar, Cage, Crossing, CrossingState, TieWire
+from ctrl_weld.urdf import UrdfModel, find_package_share, run_xacro
 from ctrl_weld.viz import scene, session
 from ctrl_weld.viz.robot import RobotLogger
-from ctrl_weld.viz.urdf import UrdfModel, find_package_share, run_xacro
 
 ABB_PACKAGE = "abb_crb15000_support"
 ABB_XACRO = "urdf/crb15000_5_95.xacro"
@@ -331,7 +331,7 @@ def run(
         scene.set_time(t, recording=rec)
         q = joint_sweep(t, duration)
         robot.log_joint_state(q)
-        fk = model.fk(q)
+        fk = model.fk_all(q)
         tcp = fk[tcp_frame][:3, 3]
         _, nearest = surface_tree.query(tcp)
         scene.log_clearance(tcp, surface[nearest], recording=rec)
@@ -371,7 +371,7 @@ def run(
             )
             scene.log_point_cloud(cloud, recording=rec)
             future = [
-                model.fk(joint_sweep(t + dt, duration))[tcp_frame][:3, 3]
+                model.fk_all(joint_sweep(t + dt, duration))[tcp_frame][:3, 3]
                 for dt in np.linspace(0.0, lookahead, 11)
             ]
             scene.log_path(np.array(future), recording=rec)

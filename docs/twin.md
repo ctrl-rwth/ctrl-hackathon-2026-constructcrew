@@ -133,7 +133,7 @@ The default blueprint (`session.default_blueprint()`) shows the 3D view of `worl
 ```python
 from ctrl_weld.viz import scene, session
 from ctrl_weld.viz.robot import RobotLogger
-from ctrl_weld.viz.urdf import UrdfModel
+from ctrl_weld.urdf import UrdfModel
 
 rec = session.start("ctrl_weld_twin", "web")  # once
 scene.log_world(rec)

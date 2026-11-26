@@ -33,8 +33,8 @@ from builtin_interfaces.msg import Duration, Time
 from ctrl_weld.cage.generator import generate_from_config
 from ctrl_weld.cage.model import Cage, CrossingState
 from ctrl_weld.hardware import load_camera_config, load_robot_config
+from ctrl_weld.urdf import UrdfModel
 from ctrl_weld.viz import demo, live, ros_convert
-from ctrl_weld.viz.urdf import UrdfModel
 from geometry_msgs.msg import Point, Vector3
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
@@ -209,7 +209,7 @@ class FakeSources(Node):
 
     def _tick_camera(self) -> None:
         t = self._now()
-        T = self.model.fk(self._q(t))[self.p["camera_frame"]]
+        T = self.model.fk_all(self._q(t))[self.p["camera_frame"]]
         depth, rgb, visible = demo.render_camera(
             self.surface,
             T,
@@ -252,7 +252,7 @@ class FakeSources(Node):
 
     def _tick_contacts(self) -> None:
         t = self._now()
-        tcp = self.model.fk(self._q(t))[self.p["tcp_frame"]][:3, 3]
+        tcp = self.model.fk_all(self._q(t))[self.p["tcp_frame"]][:3, 3]
         dist, i = self.surface_tree.query(tcp)
         contacts = []
         if dist < 0.015:  # m: nozzle tip "touching" a bar

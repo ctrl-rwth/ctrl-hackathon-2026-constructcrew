@@ -108,7 +108,6 @@ P1–P4 deliver the "visual" and the sim the team develops against. P5–P6 deli
 - P1–P4 merged. Sim: RTF 1.0 with the D405 at 30 Hz full res, FJT tracking error ≤ 0.3 mrad (see `data/runs/RUNS.md`).
 - P5 perception v0 merged (synthetic raycast scans, 8 views, held-out seeds 0–19): open-crossing recall on seen crossings 0.97 (beam) / 0.98 (mat), open precision 0.83 / 0.86, median position error 0.25 mm, detect ≈ 4–5 s/scene. Gaps: ~20% of beam crossings are never seen (bottom/far face); weld beads are a weak geometric signal (≈55% called open); perception still runs on the Open3D synthetic camera, not yet on MuJoCo frames via ROS.
 - Known issue: the robot's home pose puts the torch inside the 0.4 m beam cage; the sim lifts the start pose 0.30 m. P5/P6 need a proper scan start pose / beam placement.
-- Two URDF parsers exist (`ctrl_weld/urdf.py`, `ctrl_weld/viz/urdf.py`); merge them (viz one is the superset).
 
 ## Open items (verify)
 - Does EGM run on the GoFa controller, and is the RobotWare option installed? If not, RAPID/RWS is the main path. Ask the organizers.
