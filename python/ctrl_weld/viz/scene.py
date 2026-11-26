@@ -65,6 +65,7 @@ STATE_COLORS: dict[CrossingState, Color] = {
 }
 COLOR_BAR: Color = (150, 105, 80)  # rusty steel
 COLOR_TIE_WIRE: Color = (70, 70, 75)
+COLOR_WELD_BEAD: Color = (90, 90, 100)  # dark grey slag/bead
 COLOR_CLOUD: Color = (120, 170, 230)
 COLOR_PLAN: Color = (40, 140, 255)
 COLOR_GHOST: Color = (60, 150, 255)
@@ -134,7 +135,7 @@ def log_cage(
     time: float | None = None,
     recording: rr.RecordingStream | None = None,
 ) -> None:
-    """Log cage geometry (bars, tie wires) and crossings.
+    """Log cage geometry (bars, tie wires, weld beads) and crossings.
 
     ``bar_style``: ``"capsules"`` (shaded ``Capsules3D``) or ``"lines"``
     (``LineStrips3D`` with radii, cheaper). Geometry is static by default;
@@ -177,7 +178,31 @@ def log_cage(
             static=static,
             recording=recording,
         )
+    if cage.weld_beads:
+        rr.log(
+            f"{path}/weld_beads",
+            rr.Ellipsoids3D(
+                centers=[b.center for b in cage.weld_beads],
+                half_sizes=[b.radii for b in cage.weld_beads],
+                quaternions=[_matrix_to_quat_xyzw(b.axes) for b in cage.weld_beads],
+                colors=COLOR_WELD_BEAD,
+                fill_mode=rr.components.FillMode.Solid,
+            ),
+            static=static,
+            recording=recording,
+        )
     log_crossing_states(cage, path, show_states=show_states, recording=recording)
+
+
+def _matrix_to_quat_xyzw(R: NDArray[np.float64]) -> NDArray[np.float32]:
+    """Rotation matrix (columns = principal axes) -> Rerun quaternion (xyzw)."""
+    from scipy.spatial.transform import Rotation
+
+    return (
+        Rotation.from_matrix(np.asarray(R, dtype=np.float64))
+        .as_quat()
+        .astype(np.float32)
+    )
 
 
 def log_crossing_states(

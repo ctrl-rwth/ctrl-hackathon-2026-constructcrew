@@ -21,6 +21,7 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.spatial import cKDTree
 
+from ctrl_weld.cage.generator import generate_from_config
 from ctrl_weld.cage.model import Bar, Cage, Crossing, CrossingState, TieWire
 from ctrl_weld.viz import scene, session
 from ctrl_weld.viz.robot import RobotLogger
@@ -262,6 +263,7 @@ def run(
     camera_fps: float = 5.0,
     seed: int = 0,
     description: str | Path | None = None,
+    cage_source: str = "mat",
     camera_frame: str = "camera_optical_frame",
     tcp_frame: str = "weld_tcp",
     web_port: int = session.DEFAULT_WEB_PORT,
@@ -274,7 +276,7 @@ def run(
     links = set(model.links)
     camera_frame = camera_frame if camera_frame in links else "tool0"
     tcp_frame = tcp_frame if tcp_frame in links else "tool0"
-    cage = build_demo_cage(seed)
+    cage = load_demo_cage(cage_source, seed)
     surface = sample_bar_surfaces(cage, 150_000, rng)
     surface_tree = cKDTree(surface)
     crossing_world = (
@@ -376,6 +378,15 @@ def run(
         session.wait_forever()
 
 
+def load_demo_cage(source: str, seed: int) -> Cage:
+    """``demo`` = small hand-built grid; a cage JSON file; else a generator config."""
+    if source == "demo":
+        return build_demo_cage(seed)
+    if source.endswith(".json"):
+        return Cage.load(source)
+    return generate_from_config(source, seed)
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -396,6 +407,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         default=None,
         help="URDF or xacro file (default: ABB GoFa + demo tool)",
     )
+    p.add_argument(
+        "--cage",
+        default="mat",
+        help="generator config (beam | mat | <yaml>), a cage .json, or 'demo'",
+    )
     p.add_argument("--web-port", type=int, default=session.DEFAULT_WEB_PORT)
     p.add_argument("--ws-port", type=int, default=session.DEFAULT_WS_PORT)
     a = p.parse_args(argv)
@@ -406,6 +422,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         a.camera_fps,
         a.seed,
         a.description,
+        cage_source=a.cage,
         web_port=a.web_port,
         ws_port=a.ws_port,
     )

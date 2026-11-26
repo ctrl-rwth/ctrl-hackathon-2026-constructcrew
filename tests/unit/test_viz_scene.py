@@ -131,3 +131,14 @@ def test_session_modes(tmp_path: Path) -> None:
     rec = session.start("x", f"save:{rrd}", make_default=False)
     session.finish(rec, f"save:{rrd}")
     assert rrd.exists()
+
+
+def test_log_cage_with_generated_beads() -> None:
+    from ctrl_weld.cage.generator import generate_from_config
+
+    cage = generate_from_config("beam", 0)
+    assert cage.weld_beads
+    rec = rr.new_recording("test_beads")
+    mem = rec.memory_recording()
+    scene.log_cage(cage, recording=rec)
+    assert mem.num_msgs() > 0

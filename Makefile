@@ -76,7 +76,7 @@ viz: ## Rerun digital twin (web viewer).
 
 MODE ?= save:data/twin_demo.rrd
 viz-demo: ## Offline Rerun twin demo; MODE=save:<f.rrd> (default) | web | spawn | connect[:addr].
-	$(RUN) python3 -m ctrl_weld.viz.demo --mode '$(MODE)'
+	$(RUN) python3 -m ctrl_weld.viz.demo --mode '$(MODE)' --cage $(or $(CAGE),mat) --seed $(or $(SEED),0)
 
 eval: ## Perception metrics against sim ground truth.
 	$(call DEFERRED,Phase 5)
