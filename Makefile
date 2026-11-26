@@ -20,7 +20,7 @@ define DEFERRED
 endef
 
 .PHONY: help setup build doctor test test-py test-ros lint format shell up down clean \
-        urdf sim viz viz-fake viz-demo eval demo rapid
+        urdf sim sim-smoke viz viz-fake viz-demo eval demo rapid
 
 help: ## List available targets.
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -76,8 +76,14 @@ urdf: ## Cell URDF from configs -> data/urdf/cell.urdf (ROBOT= CAMERA= WELD_HEAD
 	$(RUN) python3 -m ctrl_weld.description --robot $(ROBOT) --camera $(CAMERA) \
 	  --weld-head $(WELD_HEAD) --out data/urdf/cell.urdf
 
-sim: ## MuJoCo cell: robot + weld head + camera + cage.
-	$(call DEFERRED,Phase 3)
+# Phase 3: MuJoCo cell sim (ctrl_weld_bringup/launch/sim.launch.py).
+SIM_ARGS ?=
+sim: build ## MuJoCo cell sim: CAGE=beam|mat|<json>|none SEED=n [SIM_ARGS="rviz:=true twin:=true"].
+	$(RUN) ros2 launch ctrl_weld_bringup sim.launch.py cage:=$(or $(CAGE),beam) seed:=$(SEED) $(SIM_ARGS)
+
+sim-smoke: build ## Headless sim smoke test (joint_states, RGB-D, FJT, gt/cage, RTF).
+	$(RUN) env CAGE=$(or $(CAGE),beam) SEED=$(SEED) SIM_ARGS='$(SIM_ARGS)' \
+	  bash /ws/ros2_ws/src/ctrl_weld_bringup/scripts/sim_smoke.sh
 
 # Live twin (Phase 4). VIZ_ARGS are ros2 launch args, e.g.
 # VIZ_ARGS="web_port:=9190 ws_port:=9977" or VIZ_ARGS="mode:=save:data/twin.rrd".

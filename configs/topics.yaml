@@ -7,6 +7,9 @@ robot:
   joint_states: /joint_states                      # sensor_msgs/JointState
   follow_joint_trajectory: /joint_trajectory_controller/follow_joint_trajectory  # control_msgs/action/FollowJointTrajectory
   robot_description: /robot_description            # std_msgs/String (robot_state_publisher)
+# MuJoCo sim node control (ctrl_weld_sim). Sim time is the standard /clock.
+sim:
+  reset: /sim/reset                                # std_srvs/Trigger: robot back to the start pose
 # Wrist camera (realsense2_camera naming, aligned depth):
 camera:
   color_image: /camera/color/image_raw             # sensor_msgs/Image, rgb8
