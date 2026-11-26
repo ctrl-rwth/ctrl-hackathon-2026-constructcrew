@@ -104,6 +104,11 @@ Hard rules taken over from `ctrl_insulation/AGENTS.md`:
 
 P1–P4 deliver the "visual" and the sim the team develops against. P5–P6 deliver the pipeline. P7 is insurance.
 
+## Progress (2026-11-26)
+- P1–P4 merged. Sim: RTF 1.0 with the D405 at 30 Hz full res, FJT tracking error ≤ 0.3 mrad (see `data/runs/RUNS.md`).
+- Known issue: the robot's home pose puts the torch inside the 0.4 m beam cage; the sim lifts the start pose 0.30 m. P5/P6 need a proper scan start pose / beam placement.
+- Two URDF parsers exist (`ctrl_weld/urdf.py`, `ctrl_weld/viz/urdf.py`); merge them (viz one is the superset).
+
 ## Open items (verify)
 - Does EGM run on the GoFa controller, and is the RobotWare option installed? If not, RAPID/RWS is the main path. Ask the organizers.
 - The `abb_crb15000_support` xacro is ROS 1 era. Check that it processes cleanly under Jazzy xacro and that its joint limits match ABB's datasheet.
