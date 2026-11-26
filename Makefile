@@ -61,6 +61,13 @@ down: ## Stop the long-lived container.
 clean: ## Remove this checkout's colcon build tree.
 	rm -rf ros2_ws/build ros2_ws/install ros2_ws/log
 
+# Phase 2: seeded cage ground truth -> data/cages/<config>_s<seed>.json
+.PHONY: cage
+CONFIG ?= beam
+SEED ?= 0
+cage: ## Generate a cage: CONFIG=beam|mat|<yaml> SEED=<n> -> data/cages/.
+	$(RUN) python3 -m ctrl_weld.cage.generate --config $(CONFIG) --seed $(SEED)
+
 sim: ## MuJoCo cell: robot + weld head + camera + cage.
 	$(call DEFERRED,Phase 3)
 

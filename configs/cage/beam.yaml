@@ -1,0 +1,46 @@
+# Beam cage: longitudinal bars along the cage x axis inside closed stirrups.
+# Units: metres, radians. Cage frame: x along the beam, y across, z up; origin
+# at the centre of the footprint on the support plane (z = 0 = underside of the
+# stirrups). Loaded by ctrl_weld.cage.generator (keys mirror cage/params.py).
+type: beam
+
+# Cage frame -> world (robot base) frame. Robot base at the world origin, both
+# on the same table top (z = 0). yaw = 90 deg turns the beam across the front
+# of the robot: centre 0.50 m in front, ends at world y = +-0.55 m, so every
+# crossing is within ~0.85 m of the base axis (GoFa CRB 15000-5/0.95 reach 0.95 m).
+placement:
+  xyz: [0.50, 0.0, 0.0]        # [m]
+  rpy: [0.0, 0.0, 1.5708]      # [rad] roll, pitch, yaw (URDF convention)
+
+beam:
+  length: 1.10                 # longitudinal bar length [m]
+  width: 0.30                  # outer stirrup width, along y [m]
+  height: 0.40                 # outer stirrup height, along z [m]
+  longitudinal_diameter: 0.016 # 4 corner bars, 16 mm [m]
+  intermediate_diameter: 0.016 # intermediate longitudinal bars [m]
+  intermediate:                # intermediate bars per face (between the corners)
+    left: 1                    # -y face
+    right: 1                   # +y face
+    top: 0
+    bottom: 0
+  stirrup_diameter: 0.008      # 8 mm [m]
+  stirrup_spacing: 0.15        # centre to centre along x [m]
+  end_offset: 0.05             # min distance bar end -> first stirrup [m]
+  bend_segments: 6             # polyline chords per 90 deg stirrup bend (even)
+
+# Uniform +- amplitudes; every shift keeps bars in contact.
+jitter:
+  bar_end: 0.005               # each bar end along its own axis [m]
+  spacing: 0.006               # each stirrup along x [m]
+  lateral: 0.004               # intermediate bars sliding along their face [m]
+
+# "Tied just enough to stand": corner bars and end stirrups get tied first.
+states:
+  pattern: corners             # corners | random | checker
+  tied_fraction: 0.35          # share of crossings with a tie wire
+  welded_fraction: 0.10        # share with a weld bead; the rest are OPEN
+
+ties:
+  styles: {snap: 0.5, saddle: 0.5}  # relative weights of tie styles
+  wire_radius: 0.0007          # 1.4 mm annealed tie wire [m]
+  pigtail_length: [0.012, 0.025]    # twisted end length range [m]

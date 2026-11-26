@@ -2,7 +2,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from ctrl_weld.cage import Bar, Cage, Crossing, CrossingState, TieWire
+from ctrl_weld.cage import Bar, Cage, Crossing, CrossingState, TieWire, WeldBead
 
 
 def _cage() -> Cage:
@@ -40,3 +40,28 @@ def test_invalid_bar_rejected() -> None:
         Bar(0, [[0, 0, 0]], 0.006)
     with pytest.raises(ValueError):
         Bar(0, [[0, 0, 0], [1, 0, 0]], 0.0)
+
+
+def test_weld_bead_roundtrip(tmp_path: Path) -> None:
+    cage = _cage()
+    axes = np.array([[0, 1, 0], [-1, 0, 0], [0, 0, 1]], dtype=float)
+    cage.weld_beads.append(WeldBead(0, [0.5, 0, 0.008], [0.01, 0.008, 0.004], axes))
+    path = tmp_path / "cage.json"
+    cage.save(path)
+    loaded = Cage.load(path)
+    assert len(loaded.weld_beads) == 1
+    bead = loaded.weld_beads[0]
+    assert bead.crossing_id == 0
+    assert np.allclose(bead.center, [0.5, 0, 0.008])
+    assert np.allclose(bead.radii, [0.01, 0.008, 0.004])
+    assert np.allclose(bead.axes, axes)
+
+
+def test_weld_beads_backward_compatible() -> None:
+    d = _cage().to_dict()
+    del d["weld_beads"]
+    loaded = Cage.from_dict(d)
+    assert loaded.weld_beads == []
+    assert np.allclose(WeldBead(1, [0, 0, 0], [1, 1, 1]).axes, np.eye(3))
+    with pytest.raises(ValueError):
+        WeldBead(1, [0, 0, 0], [0.01, 0.0, 0.01])

@@ -1,0 +1,45 @@
+# Mat cage: two-layer grid (x-bars below, y-bars resting on top), plus an
+# optional smaller upper mat on vertical chair bars so the cage is partly 3D.
+# Units: metres, radians. Cage frame: x, y in the mat plane, z up; origin at the
+# centre of the footprint on the support plane (z = 0). Keys mirror cage/params.py.
+type: mat
+
+# Cage frame -> world (robot base) frame. Robot base at the world origin on the
+# same table (z = 0). yaw = 90 deg: the 0.8 m side runs along world y (+-0.4 m),
+# the 0.6 m side spans world x 0.20..0.80 m; the farthest bar end is ~0.89 m
+# from the base axis (GoFa CRB 15000-5/0.95 reach 0.95 m). A 1.0 x 0.8 m mat
+# would not fit in reach from one base position.
+placement:
+  xyz: [0.50, 0.0, 0.0]        # [m]
+  rpy: [0.0, 0.0, 1.5708]      # [rad] roll, pitch, yaw (URDF convention)
+
+mat:
+  size: [0.80, 0.60]           # bar extents along x, y [m]
+  x_bar_diameter: 0.010        # lower layer, bars along x, 10 mm [m]
+  y_bar_diameter: 0.010        # upper layer, bars along y, 10 mm [m]
+  x_bar_spacing: 0.15          # x-bar spacing, measured along y [m]
+  y_bar_spacing: 0.15          # y-bar spacing, measured along x [m]
+  edge_cover: 0.05             # min bar overhang past the outermost crossing [m]
+  base_height: 0.025           # underside of the mat above z = 0 (cover blocks, not modelled) [m]
+  top_mat:
+    enabled: true
+    size: [0.45, 0.30]         # upper mat bar extents along x, y [m] (same bars/spacing)
+    height: 0.12               # underside of the upper mat above z = 0 [m]
+    chair_diameter: 0.010      # vertical chair bars [m]
+    chair_spacing: 0.30        # approx. chair spacing along x [m]
+
+jitter:
+  bar_end: 0.005               # each bar end along its own axis [m]
+  spacing: 0.006               # each grid bar across its axis [m]
+  lateral: 0.0                 # unused for mats [m]
+
+# "Tied just enough to stand": chairs first, then the mat perimeter.
+states:
+  pattern: corners             # corners | random | checker
+  tied_fraction: 0.35          # share of crossings with a tie wire
+  welded_fraction: 0.10        # share with a weld bead; the rest are OPEN
+
+ties:
+  styles: {snap: 0.6, saddle: 0.4}  # relative weights of tie styles
+  wire_radius: 0.0007          # 1.4 mm annealed tie wire [m]
+  pigtail_length: [0.012, 0.025]    # twisted end length range [m]
