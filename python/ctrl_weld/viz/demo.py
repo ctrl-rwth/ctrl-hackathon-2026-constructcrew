@@ -224,18 +224,27 @@ def render_camera(
     T_world_cam: NDArray[np.float64],
     rng: np.random.Generator,
     noise_sigma: float = 0.0008,  # axial depth noise [m]
+    *,
+    K: NDArray[np.float64] = CAM_K,  # 3x3 intrinsics [px]
+    width: int = CAM_W,  # px
+    height: int = CAM_H,  # px
+    near: float = CAM_NEAR,  # m
+    far: float = CAM_FAR,  # m
 ) -> tuple[NDArray[np.uint16], NDArray[np.uint8], NDArray[np.float64]]:
-    """Z-buffer splat of surface points: depth [mm], RGB, visible world points."""
+    """Z-buffer splat of surface points: depth [mm], RGB, visible world points.
+
+    Pixels without a surface point are 0 (invalid, as on a RealSense).
+    """
     T_cam_world = np.linalg.inv(T_world_cam)
     pc = points_world @ T_cam_world[:3, :3].T + T_cam_world[:3, 3]
     z = pc[:, 2]
-    keep = (z > CAM_NEAR) & (z < CAM_FAR)
+    keep = (z > near) & (z < far)
     pc, z = pc[keep], z[keep]
-    u = np.round(CAM_K[0, 0] * pc[:, 0] / z + CAM_K[0, 2]).astype(int)
-    v = np.round(CAM_K[1, 1] * pc[:, 1] / z + CAM_K[1, 2]).astype(int)
-    inside = (u >= 0) & (u < CAM_W) & (v >= 0) & (v < CAM_H)
+    u = np.round(K[0, 0] * pc[:, 0] / z + K[0, 2]).astype(int)
+    v = np.round(K[1, 1] * pc[:, 1] / z + K[1, 2]).astype(int)
+    inside = (u >= 0) & (u < width) & (v >= 0) & (v < height)
     pc, z, u, v = pc[inside], z[inside], u[inside], v[inside]
-    depth = np.full((CAM_H, CAM_W), np.inf)
+    depth = np.full((height, width), np.inf)
     np.minimum.at(depth, (v, u), z)
     visible = z <= depth[v, u] + 0.004  # front surface (+ tolerance) per pixel
     z_noisy = depth + rng.normal(0.0, noise_sigma, depth.shape)
@@ -243,9 +252,9 @@ def render_camera(
         np.uint16
     )
     # Shade by distance on a neutral background (stand-in for a colour image).
-    rgb = np.full((CAM_H, CAM_W, 3), (55, 60, 70), np.uint8)
+    rgb = np.full((height, width, 3), (55, 60, 70), np.uint8)
     hit = np.isfinite(depth)
-    shade = np.clip(1.2 - (depth[hit] - CAM_NEAR) / (CAM_FAR - CAM_NEAR), 0.3, 1.0)
+    shade = np.clip(1.2 - (depth[hit] - near) / (far - near), 0.3, 1.0)
     rgb[hit] = (np.array(scene.COLOR_BAR)[None, :] * shade[:, None]).astype(np.uint8)
     pts = pc[visible]
     pts = pts + rng.normal(0.0, noise_sigma, pts.shape) * np.array([0.3, 0.3, 1.0])
