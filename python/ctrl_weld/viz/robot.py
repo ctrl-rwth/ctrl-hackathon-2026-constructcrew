@@ -24,7 +24,7 @@ import rerun as rr
 import trimesh
 from numpy.typing import NDArray
 
-from ctrl_weld.viz.urdf import Geometry, Mat4, UrdfModel, Visual, resolve_uri
+from ctrl_weld.urdf import Geometry, Mat4, UrdfModel, Visual, resolve_uri
 
 log = logging.getLogger(__name__)
 

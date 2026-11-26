@@ -3,7 +3,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from ctrl_weld.viz.urdf import (
+from ctrl_weld.urdf import (
     UrdfModel,
     find_package_share,
     make_transform,
@@ -68,7 +68,7 @@ def test_parse_tree_and_joints(toy: UrdfModel) -> None:
     assert toy.root == "base"
     assert toy.order == ["base", "link1", "link2", "tool", "finger"]
     assert toy.joint_names == ["j1", "j2"]  # mimic j4 is not actuated
-    assert toy.chain("finger") == ["base", "link1", "link2", "tool", "finger"]
+    assert toy.link_chain("finger") == ["base", "link1", "link2", "tool", "finger"]
     j1 = toy.joints["j1"]
     assert (j1.type, j1.lower, j1.upper) == ("revolute", -3.0, 3.0)
     np.testing.assert_allclose(toy.joints["j4"].axis, [0, 0, 1])  # normalised
@@ -93,7 +93,7 @@ def test_parse_visuals(toy: UrdfModel) -> None:
 
 
 def test_fk_zero(toy: UrdfModel) -> None:
-    T = toy.fk({})
+    T = toy.fk_all({})
     np.testing.assert_allclose(T["base"], np.eye(4))
     np.testing.assert_allclose(T["link1"][:3, 3], [0, 0, 1])
     np.testing.assert_allclose(T["link2"][:3, 3], [1, 0, 1], atol=1e-12)
@@ -102,7 +102,7 @@ def test_fk_zero(toy: UrdfModel) -> None:
 
 def test_fk_known_values(toy: UrdfModel) -> None:
     q1, q2 = np.pi / 2, 0.3
-    T = toy.fk({"j1": q1, "j2": q2})
+    T = toy.fk_all({"j1": q1, "j2": q2})
     # link2 = (0,0,1) + Rz(q1) @ ((1,0,0) + Rz(pi/2) @ (q2,0,0)) = (-q2, 1, 1)
     np.testing.assert_allclose(T["link2"][:3, 3], [-q2, 1, 1], atol=1e-12)
     np.testing.assert_allclose(
@@ -120,7 +120,7 @@ def test_local_transforms_compose_to_fk(toy: UrdfModel) -> None:
     q = {"j1": 0.4, "j2": 0.1}
     local = toy.local_transforms(q)
     T = make_transform() @ local["link1"] @ local["link2"] @ local["tool"]
-    np.testing.assert_allclose(T, toy.fk(q)["tool"], atol=1e-12)
+    np.testing.assert_allclose(T, toy.fk_all(q)["tool"], atol=1e-12)
 
 
 def test_invalid_trees() -> None:
@@ -162,7 +162,7 @@ def test_abb_crb15000_xacro_smoke() -> None:
     model = UrdfModel.from_xacro(ABB_SHARE / "urdf" / "crb15000_5_95.xacro")
     assert model.root == "base_link"
     assert model.joint_names == [f"joint_{i}" for i in range(1, 7)]
-    T = model.fk({})["tool0"]
+    T = model.fk_all({})["tool0"]
     np.testing.assert_allclose(T[:3, 3], [0.571, 0.0, 0.899], atol=1e-9)
     np.testing.assert_allclose(T[:3, 2], [1.0, 0.0, 0.0], atol=1e-9)  # tool z out
     meshes = [v.geometry for link in model.links.values() for v in link.visuals]

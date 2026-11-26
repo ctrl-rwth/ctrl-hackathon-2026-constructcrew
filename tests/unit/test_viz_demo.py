@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 import rerun as rr
 from ctrl_weld.cage.model import CrossingState
+from ctrl_weld.urdf import find_package_share
 from ctrl_weld.viz import demo
-from ctrl_weld.viz.urdf import find_package_share
 
 needs_abb = pytest.mark.skipif(
     find_package_share(demo.ABB_PACKAGE) is None or shutil.which("xacro") is None,

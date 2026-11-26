@@ -45,3 +45,25 @@ def test_rpy_round_trip(rpy: tuple[float, float, float]) -> None:
     np.testing.assert_allclose(
         rpy_to_matrix(matrix_to_rpy(rpy_to_matrix(rpy))), rpy_to_matrix(rpy)
     )
+
+
+def test_cell_fk_matches_golden() -> None:
+    """FK of the cell URDF at random joint configs, recorded before the parser merge."""
+    import json
+    from pathlib import Path
+
+    from ctrl_weld.description import build_cell_urdf, xacro_available
+
+    if not xacro_available():
+        pytest.skip("xacro not available")
+    gold = json.loads((Path(__file__).parent / "data/cell_fk_golden.json").read_text())
+    model = UrdfModel(build_cell_urdf())
+    assert [j.name for j in model.movable_joints] == gold["joints"]
+    for case in gold["cases"]:
+        for tip, key in (("weld_tcp", "tcp"), ("camera_color_optical_frame", "cam")):
+            np.testing.assert_allclose(
+                model.fk(tip, case["q"]), case[key], atol=1e-12, rtol=0
+            )
+            np.testing.assert_allclose(
+                model.fk_all(case["q"])[tip], case[key], atol=1e-12, rtol=0
+            )

@@ -24,9 +24,9 @@ from typing import Any
 import numpy as np
 import rclpy
 from ctrl_weld.cage.model import Cage, CrossingState
+from ctrl_weld.urdf import UrdfModel
 from ctrl_weld.viz import live, ros_convert, scene, session
 from ctrl_weld.viz.robot import RobotLogger
-from ctrl_weld.viz.urdf import UrdfModel
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.clock import Clock, ClockType
 from rclpy.executors import ExternalShutdownException, MultiThreadedExecutor
@@ -421,7 +421,7 @@ class TwinNode(Node):
         model = self.model
         if model is not None and frame in model.links and model.root == world:
             self._pose_source["fk"] += 1
-            return model.fk(dict(self._q))[frame]
+            return model.fk_all(dict(self._q))[frame]
         return None
 
     # --------------------------------------------------------------- camera
@@ -561,7 +561,7 @@ class TwinNode(Node):
         links = sorted(
             {b for c in contacts for b in (c.body1, c.body2) if b in model.links}
         )
-        fk = model.fk(dict(self._q)) if links else {}
+        fk = model.fk_all(dict(self._q)) if links else {}
         scene.log_contacts(
             np.array([fk[n][:3, 3] for n in links]).reshape(-1, 3),
             links,
@@ -644,7 +644,7 @@ class TwinNode(Node):
             idx = np.unique(
                 np.linspace(0, len(waypoints) - 1, MAX_PATH_WAYPOINTS).astype(int)
             )
-            path = np.array([model.fk(waypoints[i])[tcp][:3, 3] for i in idx])
+            path = np.array([model.fk_all(waypoints[i])[tcp][:3, 3] for i in idx])
             scene.log_path(path, time=t, recording=self.rec)
         scene.log_scalar("plan_duration_s", times[-1], recording=self.rec)
 
