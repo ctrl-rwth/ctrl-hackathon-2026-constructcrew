@@ -1,0 +1,8 @@
+#!/usr/bin/env python3
+"""Entry point: ctrl_weld_sim.smoke."""
+
+import sys
+
+from ctrl_weld_sim.smoke import main
+
+sys.exit(main())
