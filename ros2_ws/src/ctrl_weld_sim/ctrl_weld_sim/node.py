@@ -42,6 +42,7 @@ from ctrl_weld.sim.runner import (
 )
 from ctrl_weld.sim.scene import CAGE_BODY, build_cell_scene, load_cage, scene_summary
 from ctrl_weld.sim.trajectory import FJTErrorCode, TrajectoryError
+from rclpy._rclpy_pybind11 import RCLError  # raised when publishing after shutdown
 from rclpy.action import ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
@@ -221,6 +222,20 @@ class SimNode(Node):
 
     # ------------------------------------------------------------ sim loop
     def _sim_loop(self) -> None:
+        try:
+            self._sim_loop_body()
+        except RCLError:
+            if rclpy.ok():
+                raise  # a real error, not a publish after Ctrl-C
+
+    def _render_loop(self) -> None:
+        try:
+            self._render_loop_body()
+        except RCLError:
+            if rclpy.ok():
+                raise
+
+    def _sim_loop_body(self) -> None:
         runner = self.runner
         pacer = RealTimePacer(runner.timestep, rtf=float(self.p["rtf"]))
         next_js = next_clock = next_cam = next_contacts = runner.time
@@ -274,7 +289,7 @@ class SimNode(Node):
                 time.sleep(min(max(sleep, 2e-4), 0.005))
 
     # --------------------------------------------------------- render loop
-    def _render_loop(self) -> None:
+    def _render_loop_body(self) -> None:
         model = self.scene.model
         data = mujoco.MjData(model)
         cfg = self.scene.camera_cfg
