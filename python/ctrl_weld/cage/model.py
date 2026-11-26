@@ -98,6 +98,27 @@ class TieWire:
 
 
 @dataclass
+class WeldBead:
+    """Weld bead at a welded crossing, modelled as an ellipsoid (cage frame).
+
+    ``radii`` are the semi-axes [m] along the columns of ``axes`` (a 3x3
+    rotation matrix whose columns are the principal axes in the cage frame).
+    """
+
+    crossing_id: int
+    center: Vec3
+    radii: Vec3
+    axes: NDArray[np.float64] = field(default_factory=lambda: np.eye(3))
+
+    def __post_init__(self) -> None:
+        self.center = np.asarray(self.center, dtype=np.float64).reshape(3)
+        self.radii = np.asarray(self.radii, dtype=np.float64).reshape(3)
+        self.axes = np.asarray(self.axes, dtype=np.float64).reshape(3, 3)
+        if np.any(self.radii <= 0):
+            raise ValueError(f"weld bead {self.crossing_id}: radii must be positive")
+
+
+@dataclass
 class Cage:
     """A generated or reconstructed rebar cage."""
 
@@ -107,6 +128,7 @@ class Cage:
     # 4x4 homogeneous transform: cage frame -> world (robot base) frame.
     T_world_cage: NDArray[np.float64] = field(default_factory=lambda: np.eye(4))
     meta: dict[str, Any] = field(default_factory=dict)  # seed, params, generator
+    weld_beads: list[WeldBead] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.T_world_cage = np.asarray(self.T_world_cage, dtype=np.float64)
@@ -155,6 +177,15 @@ class Cage:
                 }
                 for t in self.tie_wires
             ],
+            "weld_beads": [
+                {
+                    "crossing_id": w.crossing_id,
+                    "center": w.center.tolist(),
+                    "radii": w.radii.tolist(),
+                    "axes": w.axes.tolist(),
+                }
+                for w in self.weld_beads
+            ],
             "T_world_cage": self.T_world_cage.tolist(),
             "meta": self.meta,
         }
@@ -167,6 +198,7 @@ class Cage:
             tie_wires=[TieWire(**t) for t in d.get("tie_wires", [])],
             T_world_cage=np.asarray(d.get("T_world_cage", np.eye(4))),
             meta=d.get("meta", {}),
+            weld_beads=[WeldBead(**w) for w in d.get("weld_beads", [])],
         )
 
     def save(self, path: str | Path) -> None:
