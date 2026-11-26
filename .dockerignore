@@ -1,0 +1,10 @@
+# The image holds dependencies only; the repo is bind-mounted at runtime.
+.git
+.worktrees
+data/
+**/build/
+**/install/
+**/log/
+**/__pycache__/
+**/.pytest_cache/
+**/.ruff_cache/

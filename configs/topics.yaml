@@ -1,0 +1,23 @@
+# Single source of truth for ROS names. Nodes read names from here (or from
+# launch remaps), never hardcode them. No namespaces: remap at launch if the
+# hackathon base repo uses the same names.
+#
+# Robot boundary (identical for sim and real, see ADR-004):
+robot:
+  joint_states: /joint_states                      # sensor_msgs/JointState
+  follow_joint_trajectory: /joint_trajectory_controller/follow_joint_trajectory  # control_msgs/action/FollowJointTrajectory
+  robot_description: /robot_description            # std_msgs/String (robot_state_publisher)
+# Wrist camera (realsense2_camera naming, aligned depth):
+camera:
+  color_image: /camera/color/image_raw             # sensor_msgs/Image, rgb8
+  color_info: /camera/color/camera_info            # sensor_msgs/CameraInfo
+  depth_image: /camera/aligned_depth_to_color/image_raw  # sensor_msgs/Image, 16UC1 [mm]
+  depth_info: /camera/aligned_depth_to_color/camera_info
+  points: /camera/depth/color/points               # sensor_msgs/PointCloud2 (optional)
+# Pipeline:
+pipeline:
+  crossings: /ctrl_weld/crossings                  # ctrl_weld_interfaces/CrossingArray
+  scan_cloud: /ctrl_weld/scan_cloud                # sensor_msgs/PointCloud2, fused, base frame
+# Simulation ground truth: metrics and debugging ONLY, never perception input.
+sim_gt:
+  cage: /sim/gt/cage                               # std_msgs/String (Cage JSON)

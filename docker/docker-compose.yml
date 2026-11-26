@@ -1,0 +1,32 @@
+# Docker-first workflow: no host ROS 2, MuJoCo or Python deps are used.
+# All `make` targets call `docker compose -f docker/docker-compose.yml run --rm ros2 ...`.
+# The image is shared by every checkout/worktree; the repo is bind-mounted at /ws.
+services:
+  ros2:
+    build:
+      context: ..
+      dockerfile: docker/ros2.Dockerfile
+    image: ctrl-weld/ros2:jazzy
+    # Host UID so files written to the bind mount (colcon build, data/) are not root-owned.
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    # EGL depth rendering for the wrist camera and the GPU-backed viewer.
+    gpus: all
+    # Host networking: DDS discovery with the real robot / other machines,
+    # ABB EGM (UDP) and the Rerun web viewer on localhost.
+    network_mode: host
+    ipc: host
+    command: ["sleep", "infinity"]
+    volumes:
+      - ..:/ws
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+    working_dir: /ws
+    environment:
+      HOME: /tmp/home
+      RMW_IMPLEMENTATION: rmw_cyclonedds_cpp
+      # Separate domains let parallel checkouts run sims without cross-talk.
+      ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-0}
+      MUJOCO_GL: ${MUJOCO_GL:-egl}
+      DISPLAY: ${DISPLAY:-:0}
+      QT_X11_NO_MITSHM: "1"
+    stdin_open: true
+    tty: true

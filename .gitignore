@@ -1,0 +1,29 @@
+# Agent worktrees (created under the main checkout)
+.worktrees/
+
+# Python
+__pycache__/
+.pytest_cache/
+*.py[cod]
+.venv/
+*.egg-info/
+.ruff_cache/
+
+# ROS 2 / colcon build output (built at runtime inside the container)
+build/
+install/
+log/
+
+# Data artifacts: scans, bags, recordings, datasets. Only RUNS.md is tracked.
+data/*
+!data/runs/
+data/runs/*
+!data/runs/RUNS.md
+*.mcap
+*.db3
+*.rrd
+
+# Editor / OS
+*.swp
+.DS_Store
+.vscode/

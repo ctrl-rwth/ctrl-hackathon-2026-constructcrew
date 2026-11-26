@@ -1,0 +1,39 @@
+# AGENTS.md — ctrl_weld
+
+Instructions for coding agents (and humans) working in this repo. The roadmap is [`PLAN.md`](PLAN.md); read it before starting a task.
+
+## What this is
+Hackathon prep for the nesseler challenge. An ABB 6-axis cobot with a wrist-mounted 3D camera and a dummy weld head has to find every **open** crossing on a partly tied rebar cage and reach each one at a good torch angle, without collisions. The exact robot, the camera and the hackathon base repo are **unknown**, so everything hardware-specific is config (`configs/robot`, `configs/camera`) behind standard ROS interfaces. Simulation is MuJoCo; the digital twin is Rerun.
+
+## Repo map
+| Path | Contents |
+|---|---|
+| `python/ctrl_weld/` | Pure Python, **no ROS imports**, unit-tested: `config`, `cage` (model + generator), `sim`, `perception`, `planning`, `robot`, `eval`, `viz` |
+| `ros2_ws/src/ctrl_weld_*` | Thin ROS 2 nodes and packages: `interfaces`, `description`, `moveit_config`, `sim`, `perception`, `planner`, `viz`, `bringup` |
+| `configs/` | `topics.yaml` (all ROS names), `robot/`, `camera/`, `cage/`, ... YAML with units and frames commented |
+| `docker/` | `ros2.Dockerfile` (deps only), `docker-compose.yml`, `doctor.sh`, `entrypoint.sh` |
+| `tests/unit/` | pytest for `python/ctrl_weld` |
+| `docs/` | `VERSIONS.md` (all pins), `decisions/` (ADRs), `hackathon/` (pitch, one-pager, dataset card) |
+| `data/` | gitignored scans, bags, `.rrd` recordings; `data/runs/RUNS.md` is tracked |
+
+## Commands (Docker only; never use a host ROS install)
+`make setup` (image) · `make build` (colcon) · `make doctor` · `make test` / `test-py` / `test-ros` · `make lint` / `format` · `make shell` · `make up` / `down`. Phase targets (`sim`, `viz`, `eval`, `demo`, `rapid`) print "not implemented yet" until their phase lands.
+
+- The image holds dependencies only; the repo is bind-mounted at `/ws` and colcon builds into `ros2_ws/{build,install,log}` of the current checkout. A new apt/pip dependency means editing `docker/ros2.Dockerfile` + `docs/VERSIONS.md` and rebuilding with `make setup`.
+- The container runs as your host UID, `HOME=/tmp/home`.
+- **Worktrees:** create them under `.worktrees/<branch with / replaced by ->` (for example `.worktrees/feature-cage-generator` for `feature/cage-generator`). `make` works unchanged inside a worktree. When running ROS nodes in several worktrees at once, give each a different `ROS_DOMAIN_ID=<n> make ...` (host networking is shared).
+
+## Rules
+1. **Config over code.** ROS names come from `configs/topics.yaml` or launch remaps. Robot, camera, cage and weld parameters come from YAML. Comment units (m, rad) and frames on every parameter.
+2. **Pure core, thin nodes.** Logic goes in `python/ctrl_weld/` with unit tests; ROS nodes only convert messages and call it.
+3. **Sim ground truth is never a perception input.** `/sim/gt/*` and generator ground truth are for metrics, debugging and labels only.
+4. **Real robot:** no code path moves real hardware unless launched with an explicit `robot:=real`, at reduced speed. Never weaken collision margins, limits or speed caps to make a demo pass.
+5. **Seeded and logged.** Anything random takes `--seed`. Measured numbers (recall, mm error, s/crossing, RTF) go into `data/runs/RUNS.md` and PLAN.md.
+6. **Pin versions.** Changing a pin needs an ADR in `docs/decisions/` and a green `make doctor && make test`.
+7. **Shared data model.** `ctrl_weld.cage.model` (`Bar`, `Crossing`, `Cage`, `TieWire`) is the contract between generator, sim, perception and viz. Change it deliberately and update all users and tests.
+
+## Code style
+Python 3.12, type hints, `ruff format` with the default config, `ruff check`, pytest. Small synthetic fixtures in tests. Commit messages: Conventional Commits (`feat(cage): ...`), no AI attribution lines.
+
+## Definition of done
+`make lint`, `make test` (and `make doctor` after Docker changes) pass; new logic has unit tests; README/AGENTS/PLAN updated if commands or design changed. If code and PLAN.md disagree, don't guess: write the assumption into an ADR.

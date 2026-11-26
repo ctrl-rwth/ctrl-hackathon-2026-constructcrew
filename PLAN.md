@@ -1,0 +1,118 @@
+# ctrl_weld — Prep plan (before the hackathon base repo arrives)
+
+## Context
+nesseler's challenge: a 6-axis ABB cobot with a wrist-mounted 3D camera and a dummy weld head has to find every **open** crossing on a partly tied rebar cage and reach each one at a good torch angle without collisions. The jury scores four things: open crossings found, accuracy at the crossing, safe motion, and time per crossing.
+
+We don't know the base repo, the exact ABB model or the camera yet. So the goal now is a **Docker-first ROS 2 Jazzy repo** with two properties:
+1. It runs the **whole pipeline in simulation**: scan, find crossings, classify them, plan, execute, and measure the result.
+2. It has a **live digital twin view** for the pitch.
+
+Everything robot- and camera-specific sits behind YAML config and standard ROS interfaces. Swapping in the real hardware, or merging into the base repo, then means config and remapping, not rewrites.
+
+Structure, Docker pattern and conventions are copied from the sibling repo `../ctrl_insulation`: `docker/ros2.Dockerfile`, compose, Makefile, `docker/doctor.sh`, `docs/VERSIONS.md`, ADRs, and pure-Python core plus thin ROS nodes. That pattern is already proven on this machine: Ubuntu 24.04, RTX 5070, Docker 29, `gpus: all`, X11 forwarding.
+
+## Design decisions
+| Topic | Decision | Why |
+|---|---|---|
+| Robot model unknown | `configs/robot/<name>.yaml` selects the description package, xacro args, joint names, controller names and TCP. Default is **GoFa CRB 15000-5/0.95**, from `ros-industrial/abb` (`ros2` branch, `abb_crb15000_support`, which also has the 12/1.27 variant). | It is ABB's main 6-DOF cobot, and a description already exists. A different arm (SWIFTI CRB 1100, CRB 1300) needs only one new YAML file and its description. |
+| Camera unknown | `configs/camera/<name>.yaml` holds resolution, intrinsics, depth range, noise model and mount offset. Presets: **RealSense D405** (default, best at 7–50 cm), D435i, Zivid 2+ M60. | The sim renders with these values. Topic names follow `realsense2_camera` conventions (`/camera/color/image_raw`, `/camera/depth/image_rect_raw`, `/camera/camera_info`) and can be remapped. |
+| Weld head unknown | `ctrl_weld_description/urdf/weld_head.xacro`, built from cylinders and boxes with all sizes as parameters, attached to `tool0`, with a `weld_tcp` link and a `camera_link`. | Plan section 7b. Real measurements go in on day 1. |
+| Sim | **MuJoCo 4.0.1** (same pin as the sibling). The scene is built with `MjSpec`: robot (URDF → MJCF), weld head, wrist camera, table, generated cage. | Light and headless (EGL), with fast depth rendering. Isaac Sim is too heavy for the payoff. |
+| Robot control boundary | Sim and real expose the **same interface**: `/joint_states` plus the `FollowJointTrajectory` action on `/joint_trajectory_controller/follow_joint_trajectory`. | `abb_ros2` uses `joint_trajectory_controller` through ros2_control, so MoveIt and the executor don't care which side they talk to. |
+| Motion planning | **MoveIt 2** (apt `ros-jazzy-moveit`), with `pick_ik` for IK and Pilz for straight approach/retreat moves. The MoveIt config is generated per robot YAML. | Standard tooling, and the base repo will likely use it too. |
+| Twin / visualization | **Rerun 0.44** in a `ctrl_weld_viz` node. It shows the URDF with live joints, the camera frustum, depth clouds, the fused cloud, fitted bars, crossings colored by state, the planned path and clearance. It serves the **web viewer**, so you open a browser on the host and need no GUI in the container. RViz2 in the container (X11) is the fallback. | Looks good on a projector, records `.rrd` files for replay and the demo video. |
+| Robot fallback | Pure-Python **RAPID exporter** (`MoveAbsJ` / `MoveL` module from the planned trajectory). | Works without EGM or the ROS driver. It is the hackathon insurance from the strategy plan. |
+| Perception libs | Open3D 0.20 (cp312 wheels exist), numpy, scipy, scikit-image. | — |
+
+All pins go into `docs/VERSIONS.md`. The ROS venv keeps `numpy==1.26.4` to match Jazzy's apt numpy (lesson from the sibling repo). **(verify)** that Open3D 0.20 and Rerun 0.44 accept numpy 1.26. If not, pin compatible versions.
+
+## Repo layout
+```
+docker/            ros2.Dockerfile, docker-compose.yml, doctor.sh
+Makefile           setup doctor sim viz scan detect demo eval test shell rapid
+configs/           robot/  camera/  cage/  weld/  scan/   (YAML, units + frames commented)
+python/ctrl_weld/  pure Python, no ROS imports, unit-tested
+  cage/            procedural cage generator + ground-truth crossings
+  sim/             MjSpec scene builder, depth noise model, renderer
+  perception/      fusion, bar fitting, crossing extraction, open/tied classification
+  planning/        weld-pose sampler, sequencing (NN + 2-opt), scan viewpoints
+  robot/           RAPID exporter
+  eval/            recall/precision, position error, timing report
+  viz/             Rerun logging helpers (shared by the node and offline scripts)
+ros2_ws/src/
+  ctrl_weld_interfaces   msg: Crossing, CrossingArray (pose, bar dirs, state, confidence)
+  ctrl_weld_description  weld_head.xacro, cell.xacro (robot + head + table), robot YAML → xacro args
+  ctrl_weld_moveit_config generated for the default robot; regeneration documented
+  ctrl_weld_sim          MuJoCo node: joint_states, FJT action, RGB-D + camera_info, /sim/gt/*
+  ctrl_weld_perception   scan → crossings node (wraps python/ctrl_weld/perception)
+  ctrl_weld_planner      crossings → weld poses → MoveIt plans → execute, per-crossing timing
+  ctrl_weld_viz          Rerun twin node
+  ctrl_weld_bringup      launch: sim.launch.py, demo.launch.py, real.launch.py (stub, needs robot:=real)
+third_party/       abb.repos (vcs import of ros-industrial/abb@ros2, pinned commit)
+tests/unit         pytest on python/ctrl_weld
+docs/              VERSIONS.md, decisions/, hackathon/ (pitch, one-pager, dataset card stubs)
+data/              gitignored: scans, bags, .rrd recordings
+```
+Hard rules taken over from `ctrl_insulation/AGENTS.md`:
+- Config over code. Topic names come from config or launch files, never hardcoded.
+- Sim ground truth (`/sim/gt/*`) is only for metrics and debugging, never input to perception.
+- No code path drives a real robot without an explicit `robot:=real` launch argument and reduced speed.
+- Every run is seeded and logged.
+
+## Phases (each one is one commit-sized chunk for review)
+
+**P1 – Scaffold and Docker**
+- Dockerfile: Jazzy, MoveIt 2, ros2_control and `joint_trajectory_controller`, xacro, `pick_ik`, rviz2, rosbag2-mcap, CycloneDDS. Venv: mujoco, open3d, rerun-sdk, scipy, scikit-image, pytest, ruff.
+- Compose service `ros2` (host network, GPU, X11), Makefile, `doctor.sh`, `.gitignore` (including `.worktrees/`), README, AGENTS.md, VERSIONS.md.
+- Done when: `make setup && make doctor` is green.
+
+**P2 – Cage generator**
+- Seeded, YAML-driven. Cage types: `beam` (longitudinal bars plus closed stirrups with bent corners) and `mat` (two grids plus spacers, partly 3D).
+- Parameters: diameters, spacing, placement jitter, and the share of crossings that are tied, welded or open.
+- Outputs: a list of bars (as polylines with radius), ground-truth crossings (point, bar ids, normal, state) and tie-wire geometry.
+- Done when: unit tests pass for crossing count and uniqueness, and an offline Rerun script shows a generated cage.
+
+**P3 – MuJoCo cell and sim node**
+- `MjSpec` scene: the CRB 15000 converted from xacro → URDF → MJCF, plus the weld head, wrist camera, table and cage. Bars are capsules; tie wires are small twisted capsule loops.
+- Depth noise model from the camera YAML: axial σ(z), edge dropout, flying pixels, dropout on thin structures.
+- The sim node publishes `/joint_states`, RGB-D and `camera_info`, provides the FJT action server and `/sim/gt/crossings`, and publishes tf for the camera.
+- Done when: `make sim` runs headless at real-time factor ≥ 1, and a smoke test sends a trajectory and receives a depth frame.
+
+**P4 – Rerun digital twin**
+- The `ctrl_weld_viz` node logs the URDF, live joints, camera frustum and image, the depth cloud and, once they exist, crossings and plans.
+- `make viz` prints the web viewer URL. Every session also records a `.rrd` file.
+- Done when: the robot moves in the sim and the browser twin mirrors it with the live depth cloud.
+
+**P5 – Scan and perception v0**
+- Scan viewpoints are sampled around the cage bounding box and checked for reachability.
+- Steps: fusion in the base frame, then sequential RANSAC lines, cylinder refinement, segment–segment closest points to get crossings, and the geometric residual to tell open from tied.
+- `make eval` reports recall, precision and position error (mm) against ground truth over N seeded cages.
+- Done when: the eval numbers are logged in PLAN.md.
+
+**P6 – Weld poses, planning and execution**
+- Use the cone sampler around the nominal torch axis. For each crossing, check IK and collisions against the planning scene (fitted cylinders inflated by a margin).
+- Order the crossings by joint-space distance with nearest-neighbour plus 2-opt.
+- Motion per crossing: MoveIt free-space moves, a Pilz LIN approach, dwell, then retreat.
+- Add a close-up re-scan refinement step that can be switched on and off.
+- Done when: `make demo` visits every detected open crossing in sim with zero collisions and reports time per crossing.
+
+**P7 – Real-robot readiness and data**
+- RAPID exporter with unit tests on a fixed trajectory, giving golden-file output.
+- `real.launch.py` stub wired to `abb_ros2` (`abb_hardware_interface`, EGM + RWS) with the robot YAML.
+- Recorder (MCAP) plus a converter to the HF dataset layout: per view, RGB PNG, 16-bit depth PNG, intrinsics, `T_base_cam` and joints; per cage, labels.
+- Draft the dataset card.
+
+P1–P4 deliver the "visual" and the sim the team develops against. P5–P6 deliver the pipeline. P7 is insurance.
+
+## Open items (verify)
+- Does EGM run on the GoFa controller, and is the RobotWare option installed? If not, RAPID/RWS is the main path. Ask the organizers.
+- The `abb_crb15000_support` xacro is ROS 1 era. Check that it processes cleanly under Jazzy xacro and that its joint limits match ABB's datasheet.
+- MuJoCo URDF import of STL meshes: check mesh path handling and contype/conaffinity for self-collision.
+- The Rerun 0.44 API for the URDF loader and web viewer serving (it changed across 0.2x releases). Check against the installed version.
+
+## Verification
+- `make doctor` shows versions and passes a DDS loopback test.
+- `make test` runs pytest (generator, perception, sampler, sequencing, RAPID exporter) and colcon tests.
+- `make sim` + `make viz` show the twin in a host browser, mirroring the robot in the sim.
+- `make eval SEEDS=20` reports perception recall, precision and mm error.
+- `make demo` runs the full sim run with per-crossing timing, zero collisions, and a `.rrd` recording saved under `data/`.
