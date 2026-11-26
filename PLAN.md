@@ -20,11 +20,11 @@ Structure, Docker pattern and conventions are copied from the sibling repo `../c
 | Sim | **MuJoCo 4.0.1** (same pin as the sibling). The scene is built with `MjSpec`: robot (URDF → MJCF), weld head, wrist camera, table, generated cage. | Light and headless (EGL), with fast depth rendering. Isaac Sim is too heavy for the payoff. |
 | Robot control boundary | Sim and real expose the **same interface**: `/joint_states` plus the `FollowJointTrajectory` action on `/joint_trajectory_controller/follow_joint_trajectory`. | `abb_ros2` uses `joint_trajectory_controller` through ros2_control, so MoveIt and the executor don't care which side they talk to. |
 | Motion planning | **MoveIt 2** (apt `ros-jazzy-moveit`), with `pick_ik` for IK and Pilz for straight approach/retreat moves. The MoveIt config is generated per robot YAML. | Standard tooling, and the base repo will likely use it too. |
-| Twin / visualization | **Rerun 0.44** in a `ctrl_weld_viz` node. It shows the URDF with live joints, the camera frustum, depth clouds, the fused cloud, fitted bars, crossings colored by state, the planned path and clearance. It serves the **web viewer**, so you open a browser on the host and need no GUI in the container. RViz2 in the container (X11) is the fallback. | Looks good on a projector, records `.rrd` files for replay and the demo video. |
+| Twin / visualization | **Rerun 0.22.1** (ADR-002) in a `ctrl_weld_viz` node, with our own URDF logger (`ctrl_weld.viz`). It shows the URDF with live joints, the camera frustum, depth clouds, the fused cloud, fitted bars, crossings colored by state, the planned path and clearance. It serves the **web viewer**, so you open a browser on the host and need no GUI in the container. RViz2 in the container (X11) is the fallback. | Looks good on a projector, records `.rrd` files for replay and the demo video. |
 | Robot fallback | Pure-Python **RAPID exporter** (`MoveAbsJ` / `MoveL` module from the planned trajectory). | Works without EGM or the ROS driver. It is the hackathon insurance from the strategy plan. |
 | Perception libs | Open3D 0.20 (cp312 wheels exist), numpy, scipy, scikit-image. | — |
 
-All pins go into `docs/VERSIONS.md`. The ROS venv keeps `numpy==1.26.4` to match Jazzy's apt numpy (lesson from the sibling repo). **(verify)** that Open3D 0.20 and Rerun 0.44 accept numpy 1.26. If not, pin compatible versions.
+All pins go into `docs/VERSIONS.md`. The ROS venv keeps `numpy==1.26.4` to match Jazzy's apt numpy (lesson from the sibling repo). Checked: Open3D 0.20 works with numpy 1.26. Rerun 0.23+ needs numpy 2, so Rerun is pinned to 0.22.1 with pyarrow 21 (ADR-002).
 
 ## Repo layout
 ```
@@ -108,7 +108,7 @@ P1–P4 deliver the "visual" and the sim the team develops against. P5–P6 deli
 - Does EGM run on the GoFa controller, and is the RobotWare option installed? If not, RAPID/RWS is the main path. Ask the organizers.
 - The `abb_crb15000_support` xacro is ROS 1 era. Check that it processes cleanly under Jazzy xacro and that its joint limits match ABB's datasheet.
 - MuJoCo URDF import of STL meshes: check mesh path handling and contype/conaffinity for self-collision.
-- The Rerun 0.44 API for the URDF loader and web viewer serving (it changed across 0.2x releases). Check against the installed version.
+- ~~Rerun API~~ resolved: 0.22.1 has no URDF loader (we ship our own); web viewer at `http://localhost:9090/?url=ws://localhost:9877` (see `docs/twin.md`).
 
 ## Verification
 - `make doctor` shows versions and passes a DDS loopback test.
