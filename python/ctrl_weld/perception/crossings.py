@@ -12,12 +12,19 @@ Pipeline (world frame, metres):
    (``r_a + r_b + contact_tol``) give the mean contact direction. This puts a
    stirrup bend wrapped around a corner bar (a line contact) at the middle of
    the bend with the diagonal as normal, and changes nothing at an ordinary
-   crossing of two straight bars.
-3. **Torch side.** The normal is flipped to point towards the cameras that saw
+   crossing of two straight bars. *Corner prior*: when the thinner bar ends
+   freely just past the other bar (``corner_end_dist``; a stirrup leg whose
+   bend around a corner bar was not seen, e.g. at the bottom of a beam), the
+   bar is assumed to wrap the other one there: the normal is turned 45 deg
+   towards the free end and the point moved onto that diagonal.
+3. **Torch side** (before the corner prior). The normal is flipped to point towards the cameras that saw
    the crossing (mean ``view_dirs`` of nearby points); ``bar_ids`` are ordered
-   so the normal points from bar a to bar b, as in the ground truth. A
-   crossing only ever seen from inside the cage therefore gets an inward
-   normal.
+   so the normal points from bar a to bar b, as in the ground truth. With
+   ``torch_side: thinner`` (default) the torch side is the side of the
+   thinner bar when the radii differ by ``thinner_ratio`` (stirrups wrap longitudinal bars from
+   outside): a crossing seen only from inside the cage then gets the outward
+   normal, ``back_side`` and ``needs_review`` (its tie or bead would be on
+   the unseen side, so the state is a guess).
 4. **State** from the fused points near the contact. A point is *explained*
    if it lies within ``max(explain_margin, sigma_k * sigma(range))`` of a
    fitted bar surface (``sigma`` the depth noise prior at the point's camera
@@ -74,8 +81,11 @@ class CrossingParams:
     )
     refine_radius: float = 0.03  # contact refinement window around the contact [m]
     refine_step: float = 0.001  # sample spacing along the curved bar [m]
+    corner_end_dist: float = 0.012  # corner prior: free end at most r_a + r_b + this past the contact [m] (0 = off)
     # torch side
-    view_radius: float = 0.03  # points within this give the torch side [m]
+    view_radius: float = 0.03  # points within this give the seen side [m]
+    torch_side: str = "thinner"  # "view": the seen side; "thinner": the thinner bar's side if radii differ enough, else the seen side
+    thinner_ratio: float = 1.4  # "thinner" needs r_thick / r_thin >= this (robust to a one-size radius error) [-]
     # state: residual
     cls_radius: float = 0.035  # neighbourhood for the state residual [m]
     explain_margin: float = 0.002  # min margin around bar surfaces [m]
@@ -102,10 +112,10 @@ class CrossingParams:
     bead_off_k: float = 1.0  # off the bars: farther than k sigma [-]
     # decision
     min_support: int = 40  # fewer points within view_radius: needs_review [-]
-    tie_min_high: int = 6  # at least this many high points: tied [-]
-    tie_min_extra: int = 30  # or at least this many unexplained points: tied [-]
-    bead_min_hits: int = 8  # welded needs this many template hits [-]
-    bead_min_score: float = 0.3  # ... and this bead score [-]
+    tie_min_high: int = 10  # at least this many high points: tied [-]
+    tie_min_extra: int = 20  # or at least this many unexplained points: tied [-]
+    bead_min_hits: int = 14  # welded needs this many template hits [-]
+    bead_min_score: float = 0.35  # ... and this bead score [-]
     review_below: float = 0.6  # confidence below this: needs_review [-]
 
     @classmethod
@@ -156,9 +166,12 @@ class DetectedCrossing:
 
     crossing: Crossing
     confidence: float  # [0, 1] confidence in the state
-    needs_review: bool  # little evidence or a close call
+    needs_review: bool  # little evidence, a close call or seen only from the back
     features: CrossingFeatures | None = None
     scores: dict[str, float] = field(default_factory=dict)  # per-state scores
+    back_side: bool = (
+        False  # the cameras saw the crossing only from behind the torch side
+    )
 
     @property
     def state(self) -> CrossingState:
@@ -251,6 +264,46 @@ def refine_contact(
     gap = float(dist[ok].min()) - bar_a.radius - bar_b.radius
     pt = feet[ok].mean(axis=0) + n * (straight.radius + 0.5 * gap)
     return pt, (-n if swap else n)
+
+
+def _free_end_past(bar: Bar, point: Vec3, max_dist: float) -> Vec3 | None:
+    """Unit tangent towards a free end of ``bar`` that lies within ``max_dist``
+    of ``point`` along the bar (None if there is none)."""
+    pts = bar.points
+    if len(pts) >= 3 and np.linalg.norm(pts[0] - pts[-1]) < 1e-9:
+        return None  # closed polyline
+    for end, nxt in ((pts[0], pts[1]), (pts[-1], pts[-2])):
+        t = end - nxt
+        if np.linalg.norm(t) < 1e-12:
+            continue
+        t = unit(t)
+        s = float((end - point) @ t)
+        if 0.0 < s <= max_dist and np.linalg.norm(end - point - s * t) < max_dist:
+            return t
+    return None
+
+
+def corner_prior(
+    point: Vec3, normal: Vec3, bar_a: Bar, bar_b: Bar, p: CrossingParams
+) -> tuple[Vec3, Vec3] | None:
+    """Corner prior (module docstring, step 2): ``(point, normal a -> b)`` or None."""
+    if p.corner_end_dist <= 0:
+        return None
+    reach = bar_a.radius + bar_b.radius + p.corner_end_dist
+    # The wrapping bar is strictly thinner (stirrup around a longitudinal bar).
+    for wrap, other, sign in ((bar_b, bar_a, 1.0), (bar_a, bar_b, -1.0)):
+        if wrap.radius >= other.radius - 1e-9:
+            continue
+        if _free_end_past(other, point, reach) is not None:
+            continue  # both end here: an L-junction, no wrap
+        t = _free_end_past(wrap, point, reach)
+        if t is None:
+            continue
+        out = sign * normal  # from the other bar towards the wrapping bar
+        diag = unit(out + t)
+        foot, _, _ = points_to_polyline(point[None], other.points)
+        return foot[0] + other.radius * diag, sign * diag
+    return None
 
 
 # --- state ----------------------------------------------------------------------
@@ -401,6 +454,17 @@ def detect_crossings(
             if near and float(view_dirs[near].mean(axis=0) @ normal) < 0:
                 normal = -normal
                 ia, ib, dir_a, dir_b = ib, ia, dir_b, dir_a
+        back = False
+        if (
+            p.torch_side == "thinner"
+            and by_id[ib].radius >= p.thinner_ratio * by_id[ia].radius
+        ):
+            # The thinner bar (stirrup) is outside: torch side is behind the view.
+            normal, back = -normal, True
+            ia, ib, dir_a, dir_b = ib, ia, dir_b, dir_a
+        cor = corner_prior(point, normal, by_id[ia], by_id[ib], p)
+        if cor is not None:
+            point, normal = cor
         ra, rb = by_id[ia].radius, by_id[ib].radius
         feats: CrossingFeatures | None = None
         state, conf, scores = CrossingState.OPEN, 0.0, {}
@@ -416,10 +480,13 @@ def detect_crossings(
             )
             state, conf, scores = classify(feats, p)
         review = (
-            feats is None or conf < p.review_below or feats.n_support < p.min_support
+            back
+            or feats is None
+            or conf < p.review_below
+            or feats.n_support < p.min_support
         )
         cr = Crossing(len(out), (ia, ib), point, dir_a, dir_b, unit(normal), state)
-        out.append(DetectedCrossing(cr, conf, bool(review), feats, scores))
+        out.append(DetectedCrossing(cr, conf, bool(review), feats, scores, back))
     return out
 
 
@@ -429,6 +496,7 @@ __all__ = [
     "DetectedCrossing",
     "candidate_contacts",
     "classify",
+    "corner_prior",
     "crossing_features",
     "crossing_frame",
     "detect_crossings",

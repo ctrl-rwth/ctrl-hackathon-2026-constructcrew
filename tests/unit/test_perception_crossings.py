@@ -2,6 +2,7 @@ import numpy as np
 from ctrl_weld.cage.model import Bar, CrossingState
 from ctrl_weld.perception.crossings import (
     CrossingParams,
+    corner_prior,
     detect_crossings,
     refine_contact,
 )
@@ -139,3 +140,41 @@ def test_refine_contact_on_a_bend() -> None:
             np.array(rough, float), stirrup, corner, CrossingParams()
         )
         assert np.allclose(n2, -n)
+
+
+def test_corner_prior_turns_normal_towards_free_end() -> None:
+    ra, rb = 0.008, 0.004
+    corner = Bar(0, [[-0.1, 0, 0], [0.1, 0, 0]], ra)
+    # vertical stirrup leg beside the corner bar (+y side), ending 6 mm below it
+    leg = Bar(1, [[0, ra + rb, 0.2], [0, ra + rb, -0.006]], rb)
+    p = CrossingParams()
+    pt, n = corner_prior(np.array([0, ra, 0.0]), np.array([0, 1.0, 0]), corner, leg, p)
+    diag = np.array([0, 1, -1]) / np.sqrt(2)
+    assert np.allclose(n, diag)
+    assert np.allclose(pt, ra * diag)
+    # a leg that continues far past the bar is an ordinary crossing
+    long_leg = Bar(1, [[0, ra + rb, 0.2], [0, ra + rb, -0.2]], rb)
+    assert (
+        corner_prior(np.array([0, ra, 0.0]), np.array([0, 1.0, 0]), corner, long_leg, p)
+        is None
+    )
+
+
+def test_thinner_bar_side_is_the_torch_side() -> None:
+    """Seen from below (inside a cage), the thin outer bar is still the torch side."""
+    thick = Bar(0, [[-0.06, 0, 0.008], [0.06, 0, 0.008]], 0.008)
+    thin = Bar(1, [[0, -0.06, 0.02], [0, 0.06, 0.02]], 0.004)
+    rng = np.random.default_rng(0)
+    pts = np.vstack([surface(rng, thick, [thin]), surface(rng, thin, [thick])])
+    pts[:, 2] = 0.028 - pts[:, 2]  # mirror: thin bar now below, cameras above
+    thick_m = Bar(0, [[-0.06, 0, 0.02], [0.06, 0, 0.02]], 0.008)
+    thin_m = Bar(1, [[0, -0.06, 0.008], [0, 0.06, 0.008]], 0.004)
+    views = np.tile([0, 0, 1.0], (len(pts), 1))
+    (dc,) = detect_crossings([thick_m, thin_m], pts, views)
+    assert dc.back_side and dc.needs_review
+    assert np.allclose(dc.crossing.normal, [0, 0, -1], atol=1e-6)
+    assert dc.crossing.bar_ids == (0, 1)
+    (dv,) = detect_crossings(
+        [thick_m, thin_m], pts, views, CrossingParams(torch_side="view")
+    )
+    assert not dv.back_side and np.allclose(dv.crossing.normal, [0, 0, 1], atol=1e-6)

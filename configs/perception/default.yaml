@@ -1,5 +1,6 @@
 # Perception v0 parameters (ctrl_weld.perception.pipeline.PerceptionParams).
-# Units: metres, degrees where named *_deg. Frames: input depth is z-depth [m]
+# Thresholds of the state classifier were tuned on seeds 100-109 of both cage
+# configs (eval seeds are 0-19). Units: metres, degrees where named *_deg. Frames: input depth is z-depth [m]
 # in the optical (RDF) camera frame with T_world_cam; everything after fusion
 # is in the world (robot base) frame. Keys left out use the dataclass defaults
 # in perception/{fusion,bars,crossings}.py.
@@ -31,14 +32,17 @@ crossings:
   contact_tol: 0.004         # centreline distance allowed beyond r_a + r_b [m]
   min_angle_deg: 30.0        # min angle between crossing bars [deg]
   nms_dist: 0.015            # duplicate contacts closer than this [m]
+  torch_side: thinner        # "view" (side the cameras saw) or "thinner" (thinner bar's side if r ratio >= thinner_ratio)
+  thinner_ratio: 1.4         # [-]
   cls_radius: 0.035          # neighbourhood for the state residual [m]
   sigma_a: 0.0002            # depth noise prior sigma = a + b z^2: floor [m]
   sigma_b: 0.0068            # ... growth [1/m]
   sigma_k: 2.5               # unexplained = farther than k sigma from every bar surface [-]
-  tie_min_high: 6            # tied: >= this many unexplained points above bar b's top [-]
-  tie_min_extra: 30          # ... or >= this many unexplained points within cls_radius [-]
-  bead_min_hits: 8           # welded: >= this many points on the bead template [-]
-  bead_min_score: 0.3        # ... and (hits - misses) / (hits + misses) >= this [-]
+  tie_min_high: 10           # tied: >= this many unexplained points above bar b's top [-]
+  tie_min_extra: 20          # ... or >= this many unexplained points within cls_radius (minus bead hits) [-]
+  bead_min_hits: 14          # welded: >= this many points on the bead template [-]
+  bead_min_score: 0.35       # ... and (hits - misses) / (hits + misses) >= this [-]
+  corner_end_dist: 0.012     # corner prior: thinner bar ends within r_a + r_b + this past the contact [m]
   review_below: 0.6          # confidence below this: needs_review [-]
 
 # Synthetic scanner used by `make eval` (ctrl_weld.perception.synthetic); not
