@@ -1,0 +1,83 @@
+# Intel RealSense D405 (default wrist camera, ADR-003). Short-range stereo,
+# 18 mm baseline, global-shutter OV9782 imagers; colour comes from the left
+# imager, so colour and depth share one viewpoint.
+# Sources: intelrealsense.com/depth-camera-d405 and the D400 series datasheet
+# (337029): depth/RGB FOV 87 x 58 deg (+-3 deg), up to 1280 x 720 @ 30 fps,
+# 848 x 480 @ up to 90 fps, ideal range 7-50 cm, min-Z 7 cm @ 480p (~10 cm @ 720p),
+# depth accuracy +-2 % at 50 cm, 42 x 42 x 23 mm, ~60 g.
+# Units: m, deg (_deg), px, Hz, kg.
+#
+# Frames (realsense2_description conventions):
+#   camera_link                 body frame: x forward (optical axis), y left, z up
+#   camera_color_frame          colour sensor, same axes as camera_link
+#   camera_color_optical_frame  REP-103 optical: z forward, x right, y down
+# The sim renders colour and depth aligned to the colour stream
+# (/camera/aligned_depth_to_color/*), so `color` intrinsics apply to both.
+name: d405
+model: Intel RealSense D405
+
+color:
+  width: 848           # px
+  height: 480          # px
+  hfov_deg: 87.0       # deg, datasheet horizontal FOV
+  # Intrinsics: derived from hfov with square pixels and a centred principal
+  # point (fx = fy = (width/2) / tan(hfov/2) = 446.8 px). Datasheet vertical FOV
+  # (58 deg) is for the 1280x800 sensor; at 16:9 this gives ~56 deg. Override with
+  # the real camera_info on day 1:
+  # fx: 446.8  # px
+  # fy: 446.8  # px
+  # cx: 424.0  # px
+  # cy: 240.0  # px
+  rate_hz: 30.0        # Hz
+
+depth:
+  width: 848           # px (best depth quality on D4xx is 848x480)
+  height: 480          # px
+  hfov_deg: 87.0       # deg
+  rate_hz: 30.0        # Hz
+  depth_unit: 0.0001   # m per 16-bit count (D405 default 0.1 mm); ROS topic uses mm
+
+range:
+  min: 0.07            # m, min-Z at 848x480
+  max: 0.50            # m, max useful range (accuracy degrades as z^2)
+  optimal: [0.07, 0.50]  # m, datasheet ideal range
+
+# Depth noise model for simulation. Stereo RMS error grows with z^2:
+#   sigma(z) = a + b z^2, b = subpixel / (fx * baseline)
+# with subpixel ~0.08 px (Intel "Tuning depth cameras for best performance",
+# typical 0.05-0.1), fx = 446.8 px, baseline = 0.018 m -> b = 0.0099 1/m.
+# a = 0.2 mm floor (quantisation + texture). sigma(0.2 m) = 0.6 mm,
+# sigma(0.5 m) = 2.7 mm. ASSUMPTION: values are not D405-measured.
+noise:
+  axial:
+    a: 0.0002          # m
+    b: 0.0099          # 1/m
+  lateral_px: 0.3      # px, std of the in-plane pixel jitter applied before back-projection
+  edge:                # depth discontinuities (stereo occlusion / disparity smoothing)
+    jump: 0.010        # m, depth step between neighbours that counts as an edge
+    width_px: 2        # px, band around each edge that is affected
+    dropout_prob: 0.4  # probability that an edge-band pixel is invalid (0)
+    flying_pixel_prob: 0.2  # probability that an edge-band pixel takes an interpolated depth between fg and bg
+  dropout:
+    random_prob: 0.002     # per-pixel probability of an invalid pixel (no texture / glare)
+    thin_width_px: 3       # px, structures narrower than this in the image...
+    thin_prob: 0.5         # ...are dropped with this probability (stereo matching window)
+  invalid_value: 0.0   # m, value written for invalid / out-of-range pixels
+
+# Nominal mount of camera_link in the tool mount frame [m, rad]. Real value comes
+# from hand-eye calibration (gives tool0 -> camera_color_optical_frame; convert
+# with ctrl_weld.hardware.camera_link_pose_from_optical). Here: on the +y side of
+# the torch, 65 mm off axis, looking along tool0 z, tilted 15 deg toward the
+# flange axis so the optical axis crosses it 0.30 m from the flange.
+mount:
+  parent: tool0
+  xyz: [0.0, 0.065, 0.060]               # m
+  rpy: [0.0, -1.3063, -1.5708]           # rad (camera_link x -> optical axis)
+
+optical:
+  color_xyz: [0.0, 0.0, 0.0]   # m, camera_link -> camera_color_frame (colour = left imager = depth origin)
+
+body:
+  size: [0.023, 0.042, 0.042]      # m, box along camera_link x (depth), y (width), z (height)
+  center: [-0.0115, -0.009, 0.0]   # m, box centre in camera_link (origin at the left imager, front glass)
+  mass: 0.060                      # kg

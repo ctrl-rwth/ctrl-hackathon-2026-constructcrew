@@ -1,0 +1,658 @@
+"""Typed, validated hardware configs: robot, wrist camera, weld head, cell.
+
+YAML lives in ``configs/{robot,camera,weld_head,cell}/<name>.yaml`` (units and
+frames are commented there). Loaders take a name or a path and raise
+:class:`ConfigError` with the file and key on bad input.
+
+Units: m, rad, kg, s, px. Poses are ``xyz`` [m] + URDF ``rpy`` [rad].
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from ctrl_weld.config import config_path, load_config
+from ctrl_weld.urdf import matrix_to_rpy, transform
+
+Vec3 = tuple[float, float, float]
+
+# camera_link (x forward, y left, z up) -> *_optical_frame (z forward, x right,
+# y down), as in realsense2_description / REP-103.
+OPTICAL_RPY: Vec3 = (-math.pi / 2, 0.0, -math.pi / 2)
+
+
+class ConfigError(ValueError):
+    """A hardware config is missing a key or has an invalid value."""
+
+
+# --------------------------------------------------------------------------- #
+# Small validated readers
+# --------------------------------------------------------------------------- #
+class _Reader:
+    """Reads keys from a nested mapping and reports errors with their path."""
+
+    def __init__(self, data: Mapping[str, Any], where: str) -> None:
+        self.data = data
+        self.where = where
+
+    def _fail(self, key: str, msg: str) -> ConfigError:
+        return ConfigError(f"{self.where}: '{key}' {msg}")
+
+    def has(self, key: str) -> bool:
+        return key in self.data
+
+    def raw(self, key: str, default: Any = ...) -> Any:
+        if key not in self.data:
+            if default is ...:
+                raise self._fail(key, "is missing")
+            return default
+        return self.data[key]
+
+    def sub(self, key: str) -> _Reader:
+        value = self.raw(key)
+        if not isinstance(value, Mapping):
+            raise self._fail(key, f"must be a mapping, got {type(value).__name__}")
+        return _Reader(value, f"{self.where}.{key}")
+
+    def text(self, key: str, default: Any = ...) -> str:
+        value = self.raw(key, default)
+        if not isinstance(value, str):
+            raise self._fail(key, f"must be a string, got {value!r}")
+        return value
+
+    def number(
+        self,
+        key: str,
+        default: Any = ...,
+        *,
+        positive: bool = False,
+        nonnegative: bool = False,
+        lo: float | None = None,
+        hi: float | None = None,
+    ) -> float:
+        value = self.raw(key, default)
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            raise self._fail(key, f"must be a number, got {value!r}")
+        value = float(value)
+        if not math.isfinite(value):
+            raise self._fail(key, f"must be finite, got {value}")
+        if positive and value <= 0:
+            raise self._fail(key, f"must be > 0, got {value}")
+        if nonnegative and value < 0:
+            raise self._fail(key, f"must be >= 0, got {value}")
+        if lo is not None and value < lo:
+            raise self._fail(key, f"must be >= {lo}, got {value}")
+        if hi is not None and value > hi:
+            raise self._fail(key, f"must be <= {hi}, got {value}")
+        return value
+
+    def integer(self, key: str, default: Any = ..., *, positive: bool = False) -> int:
+        value = self.raw(key, default)
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise self._fail(key, f"must be an integer, got {value!r}")
+        if positive and value <= 0:
+            raise self._fail(key, f"must be > 0, got {value}")
+        return value
+
+    def prob(self, key: str, default: Any = ...) -> float:
+        return self.number(key, default, lo=0.0, hi=1.0)
+
+    def vec(
+        self, key: str, n: int, default: Any = ..., *, positive: bool = False
+    ) -> tuple[float, ...]:
+        value = self.raw(key, default)
+        if not isinstance(value, Sequence) or isinstance(value, str) or len(value) != n:
+            raise self._fail(key, f"must be a list of {n} numbers, got {value!r}")
+        out = []
+        for item in value:
+            if isinstance(item, bool) or not isinstance(item, int | float):
+                raise self._fail(key, f"must be a list of {n} numbers, got {value!r}")
+            if not math.isfinite(float(item)) or (positive and item <= 0):
+                raise self._fail(key, f"has an invalid entry {item!r}")
+            out.append(float(item))
+        return tuple(out)
+
+    def vec3(self, key: str, default: Any = ..., *, positive: bool = False) -> Vec3:
+        return self.vec(key, 3, default, positive=positive)  # type: ignore[return-value]
+
+    def per_joint(
+        self, key: str, joints: Sequence[str], *, positive: bool = False
+    ) -> dict[str, float]:
+        """A ``{joint: number}`` mapping that covers exactly ``joints``."""
+        sub = self.sub(key)
+        names = set(sub.data)
+        if names != set(joints):
+            missing = sorted(set(joints) - names)
+            extra = sorted(names - set(joints))
+            raise self._fail(
+                key, f"must list every joint: missing {missing}, unknown {extra}"
+            )
+        return {j: sub.number(j, positive=positive) for j in joints}
+
+
+def _reader(kind: str, name_or_path: str | Path) -> tuple[_Reader, Path]:
+    path = config_path(kind, name_or_path)
+    return _Reader(load_config(kind, path), f"{kind} config {str(path)!r}"), path
+
+
+# --------------------------------------------------------------------------- #
+# Shared value types
+# --------------------------------------------------------------------------- #
+@dataclass(frozen=True)
+class Pose:
+    """Translation [m] + URDF roll-pitch-yaw [rad] of a child in its parent."""
+
+    xyz: Vec3 = (0.0, 0.0, 0.0)
+    rpy: Vec3 = (0.0, 0.0, 0.0)
+
+    def matrix(self) -> np.ndarray:
+        return transform(self.xyz, self.rpy)
+
+    @classmethod
+    def from_matrix(cls, matrix: np.ndarray) -> Pose:
+        matrix = np.asarray(matrix, dtype=float)
+        xyz = tuple(float(v) for v in matrix[:3, 3])
+        return cls(xyz, matrix_to_rpy(matrix[:3, :3]))  # type: ignore[arg-type]
+
+    @classmethod
+    def read(cls, r: _Reader) -> Pose:
+        return cls(r.vec3("xyz"), r.vec3("rpy", (0.0, 0.0, 0.0)))
+
+
+@dataclass(frozen=True)
+class Inertial:
+    """Rigid-body inertial: mass [kg], centre of mass [m] and inertia [kg m^2].
+
+    ``inertia`` is ``(ixx, iyy, izz, ixy, ixz, iyz)`` about the COM, in the link
+    frame axes (URDF ``<inertia>``).
+    """
+
+    mass: float
+    com: Vec3
+    inertia: tuple[float, float, float, float, float, float]
+
+    def __post_init__(self) -> None:
+        ixx, iyy, izz = self.inertia[:3]
+        if self.mass <= 0 or min(ixx, iyy, izz) <= 0:
+            raise ConfigError(f"inertial needs mass > 0 and positive inertia: {self}")
+        tol = 1e-12
+        if ixx + iyy < izz - tol or iyy + izz < ixx - tol or ixx + izz < iyy - tol:
+            raise ConfigError(
+                f"inertia violates the triangle inequality: {self.inertia}"
+            )
+
+    @classmethod
+    def read(cls, r: _Reader) -> Inertial:
+        mass = r.number("mass", positive=True)
+        com = r.vec3("com")
+        raw = r.raw("inertia")
+        n = len(raw) if isinstance(raw, Sequence) else 0
+        if n not in (3, 6):
+            raise ConfigError(
+                f"{r.where}: 'inertia' must be [ixx, iyy, izz] or 6 values"
+            )
+        values = r.vec("inertia", n)
+        full = values if n == 6 else (*values, 0.0, 0.0, 0.0)
+        return cls(mass, com, full)  # type: ignore[arg-type]
+
+    @classmethod
+    def solid_box(
+        cls, mass: float, size: Vec3, com: Vec3 = (0.0, 0.0, 0.0)
+    ) -> Inertial:
+        x, y, z = size
+        k = mass / 12.0
+        return cls(
+            mass,
+            com,
+            (k * (y * y + z * z), k * (x * x + z * z), k * (x * x + y * y), 0, 0, 0),
+        )
+
+    @classmethod
+    def solid_cylinder(
+        cls, mass: float, radius: float, length: float, com: Vec3 = (0.0, 0.0, 0.0)
+    ) -> Inertial:
+        """Cylinder with its axis along z."""
+        side = mass * (3 * radius * radius + length * length) / 12.0
+        return cls(mass, com, (side, side, 0.5 * mass * radius * radius, 0, 0, 0))
+
+
+# --------------------------------------------------------------------------- #
+# Robot
+# --------------------------------------------------------------------------- #
+@dataclass(frozen=True)
+class RobotSimConfig:
+    """MuJoCo-only parameters (per joint dicts keyed by joint name)."""
+
+    timestep: float  # s
+    gravity_compensation: bool
+    kp: dict[str, float]  # N m / rad
+    kv: dict[str, float]  # N m s / rad
+    damping: dict[str, float]  # N m s / rad
+    armature: dict[str, float]  # kg m^2
+    inertials: dict[str, Inertial]  # link name -> estimate
+
+
+@dataclass(frozen=True)
+class RobotConfig:
+    name: str
+    description_package: str
+    xacro_file: str  # relative to the package share directory
+    macro: str
+    prefix: str
+    joint_names: tuple[str, ...]
+    base_frame: str
+    flange_frame: str
+    tool_mount_frame: str
+    controller_name: str
+    follow_joint_trajectory_action: str
+    mount: Pose  # base_frame in world
+    home: dict[str, float]  # rad
+    velocity_scaling: float
+    acceleration_scaling: float
+    max_acceleration: dict[str, float]  # rad/s^2
+    sim: RobotSimConfig
+    source: Path | None = field(default=None, compare=False)
+
+    @property
+    def home_positions(self) -> tuple[float, ...]:
+        """Home joint positions [rad] in ``joint_names`` order."""
+        return tuple(self.home[j] for j in self.joint_names)
+
+
+def load_robot_config(name_or_path: str | Path = "gofa_crb15000_5_95") -> RobotConfig:
+    r, path = _reader("robot", name_or_path)
+    desc = r.sub("description")
+    joints_raw = r.raw("joints")
+    if (
+        not isinstance(joints_raw, list)
+        or not joints_raw
+        or not all(isinstance(j, str) for j in joints_raw)
+    ):
+        raise ConfigError(f"{r.where}: 'joints' must be a non-empty list of names")
+    if len(set(joints_raw)) != len(joints_raw):
+        raise ConfigError(f"{r.where}: 'joints' has duplicates: {joints_raw}")
+    joints = tuple(joints_raw)
+    frames = r.sub("frames")
+    controller = r.sub("controller")
+    motion = r.sub("motion")
+    sim = r.sub("sim")
+    actuator = sim.sub("actuator")
+    joint = sim.sub("joint")
+    inertials_r = sim.sub("inertials")
+    inertials = {
+        link: Inertial.read(inertials_r.sub(link)) for link in inertials_r.data
+    }
+    action = controller.text("follow_joint_trajectory")
+    if not action.startswith("/"):
+        raise ConfigError(
+            f"{controller.where}: 'follow_joint_trajectory' must be absolute"
+        )
+    gravcomp = sim.raw("gravity_compensation", True)
+    if not isinstance(gravcomp, bool):
+        raise ConfigError(f"{sim.where}: 'gravity_compensation' must be true/false")
+    return RobotConfig(
+        name=r.text("name"),
+        description_package=desc.text("package"),
+        xacro_file=desc.text("xacro_file"),
+        macro=desc.text("macro"),
+        prefix=desc.text("prefix", ""),
+        joint_names=joints,
+        base_frame=frames.text("base"),
+        flange_frame=frames.text("flange"),
+        tool_mount_frame=frames.text("tool_mount"),
+        controller_name=controller.text("name"),
+        follow_joint_trajectory_action=action,
+        mount=Pose.read(r.sub("mount")),
+        home=r.per_joint("home", joints),
+        velocity_scaling=motion.number("velocity_scaling", lo=1e-3, hi=1.0),
+        acceleration_scaling=motion.number("acceleration_scaling", lo=1e-3, hi=1.0),
+        max_acceleration=motion.per_joint("max_acceleration", joints, positive=True),
+        sim=RobotSimConfig(
+            timestep=sim.number("timestep", positive=True),
+            gravity_compensation=gravcomp,
+            kp=actuator.per_joint("kp", joints, positive=True),
+            kv=actuator.per_joint("kv", joints, positive=True),
+            damping=joint.per_joint("damping", joints),
+            armature=joint.per_joint("armature", joints),
+            inertials=inertials,
+        ),
+        source=path,
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Camera
+# --------------------------------------------------------------------------- #
+@dataclass(frozen=True)
+class StreamIntrinsics:
+    """Pinhole intrinsics of one image stream [px]."""
+
+    width: int
+    height: int
+    fx: float
+    fy: float
+    cx: float
+    cy: float
+    rate_hz: float
+
+    @property
+    def K(self) -> np.ndarray:
+        """3x3 camera matrix (sensor_msgs/CameraInfo ``k``)."""
+        return np.array(
+            [[self.fx, 0.0, self.cx], [0.0, self.fy, self.cy], [0.0, 0.0, 1.0]]
+        )
+
+    @property
+    def hfov_deg(self) -> float:
+        return math.degrees(2.0 * math.atan(self.width / (2.0 * self.fx)))
+
+    @property
+    def vfov_deg(self) -> float:
+        """Vertical FOV [deg]; this is MuJoCo's ``fovy`` for a centred camera."""
+        return math.degrees(2.0 * math.atan(self.height / (2.0 * self.fy)))
+
+    @classmethod
+    def read(cls, r: _Reader) -> StreamIntrinsics:
+        width = r.integer("width", positive=True)
+        height = r.integer("height", positive=True)
+        if r.has("fx"):
+            fx = r.number("fx", positive=True)
+            fy = r.number("fy", fx, positive=True)
+        elif r.has("hfov_deg"):
+            hfov = r.number("hfov_deg", lo=1.0, hi=179.0)
+            fx = (width / 2.0) / math.tan(math.radians(hfov) / 2.0)
+            if r.has("vfov_deg"):
+                vfov = r.number("vfov_deg", lo=1.0, hi=179.0)
+                fy = (height / 2.0) / math.tan(math.radians(vfov) / 2.0)
+            else:
+                fy = fx  # square pixels
+        else:
+            raise ConfigError(
+                f"{r.where}: give either 'fx' (+ fy, cx, cy) or 'hfov_deg'"
+            )
+        return cls(
+            width=width,
+            height=height,
+            fx=fx,
+            fy=fy,
+            cx=r.number("cx", width / 2.0),
+            cy=r.number("cy", height / 2.0),
+            rate_hz=r.number("rate_hz", positive=True),
+        )
+
+
+@dataclass(frozen=True)
+class DepthNoiseModel:
+    """Parameters of the simulated depth noise (applied by the sim renderer).
+
+    Axial noise is ``sigma(z) = a + b z^2`` [m]; see the camera YAML for sources.
+    """
+
+    a: float  # m
+    b: float  # 1/m
+    lateral_px: float  # px
+    edge_jump: float  # m
+    edge_width_px: int  # px
+    edge_dropout_prob: float
+    flying_pixel_prob: float
+    random_dropout_prob: float
+    thin_width_px: int  # px
+    thin_dropout_prob: float
+    invalid_value: float  # m
+
+    def sigma(self, z: float | np.ndarray) -> float | np.ndarray:
+        """Axial depth standard deviation [m] at depth ``z`` [m]."""
+        out = self.a + self.b * np.square(z)
+        return float(out) if np.ndim(out) == 0 else out
+
+    @classmethod
+    def read(cls, r: _Reader) -> DepthNoiseModel:
+        axial = r.sub("axial")
+        edge = r.sub("edge")
+        dropout = r.sub("dropout")
+        return cls(
+            a=axial.number("a", nonnegative=True),
+            b=axial.number("b", nonnegative=True),
+            lateral_px=r.number("lateral_px", 0.0, nonnegative=True),
+            edge_jump=edge.number("jump", positive=True),
+            edge_width_px=edge.integer("width_px"),
+            edge_dropout_prob=edge.prob("dropout_prob"),
+            flying_pixel_prob=edge.prob("flying_pixel_prob"),
+            random_dropout_prob=dropout.prob("random_prob"),
+            thin_width_px=dropout.integer("thin_width_px"),
+            thin_dropout_prob=dropout.prob("thin_prob"),
+            invalid_value=r.number("invalid_value", 0.0),
+        )
+
+
+@dataclass(frozen=True)
+class CameraConfig:
+    name: str
+    model: str
+    color: StreamIntrinsics  # colour stream; aligned depth uses these intrinsics
+    depth: StreamIntrinsics  # native depth stream
+    depth_unit: float  # m per 16-bit count of the native stream
+    min_range: float  # m
+    max_range: float  # m
+    optimal_range: tuple[float, float]  # m
+    noise: DepthNoiseModel
+    mount_parent: str  # usually the robot tool mount (tool0)
+    mount: Pose  # camera_link in mount_parent
+    color_offset: Vec3  # camera_link -> camera_color_frame [m]
+    body_size: Vec3  # m, along camera_link x, y, z
+    body_center: Vec3  # m, in camera_link
+    body_mass: float  # kg
+    source: Path | None = field(default=None, compare=False)
+
+    @property
+    def K(self) -> np.ndarray:
+        """Colour (= aligned depth) camera matrix."""
+        return self.color.K
+
+    @property
+    def fovy_deg(self) -> float:
+        """Vertical FOV of the colour stream [deg] (MuJoCo camera ``fovy``)."""
+        return self.color.vfov_deg
+
+    def depth_sigma(self, z: float | np.ndarray) -> float | np.ndarray:
+        """Axial depth noise std [m] at depth ``z`` [m]."""
+        return self.noise.sigma(z)
+
+    def optical_in_link(self) -> np.ndarray:
+        """camera_link -> camera_color_optical_frame (4x4)."""
+        return transform(self.color_offset, OPTICAL_RPY)
+
+    def optical_in_parent(self) -> np.ndarray:
+        """mount_parent (tool0) -> camera_color_optical_frame (4x4)."""
+        return self.mount.matrix() @ self.optical_in_link()
+
+
+def camera_link_pose_from_optical(
+    parent_T_optical: np.ndarray, color_offset: Vec3 = (0.0, 0.0, 0.0)
+) -> Pose:
+    """Convert a hand-eye result (parent -> colour optical frame, 4x4) into the
+    ``mount`` pose of camera_link that the camera YAML expects."""
+    link_T_optical = transform(color_offset, OPTICAL_RPY)
+    return Pose.from_matrix(
+        np.asarray(parent_T_optical) @ np.linalg.inv(link_T_optical)
+    )
+
+
+def load_camera_config(name_or_path: str | Path = "d405") -> CameraConfig:
+    r, path = _reader("camera", name_or_path)
+    rng = r.sub("range")
+    mount = r.sub("mount")
+    body = r.sub("body")
+    min_range = rng.number("min", positive=True)
+    max_range = rng.number("max", positive=True)
+    if max_range <= min_range:
+        raise ConfigError(f"{rng.where}: 'max' must be > 'min'")
+    optimal = rng.vec("optimal", 2, positive=True)
+    if not min_range <= optimal[0] <= optimal[1] <= max_range:
+        raise ConfigError(f"{rng.where}: 'optimal' must lie within [min, max]")
+    return CameraConfig(
+        name=r.text("name"),
+        model=r.text("model", ""),
+        color=StreamIntrinsics.read(r.sub("color")),
+        depth=StreamIntrinsics.read(r.sub("depth")),
+        depth_unit=r.sub("depth").number("depth_unit", positive=True),
+        min_range=min_range,
+        max_range=max_range,
+        optimal_range=optimal,  # type: ignore[arg-type]
+        noise=DepthNoiseModel.read(r.sub("noise")),
+        mount_parent=mount.text("parent"),
+        mount=Pose.read(mount),
+        color_offset=r.sub("optical").vec3("color_xyz"),
+        body_size=body.vec3("size", positive=True),
+        body_center=body.vec3("center"),
+        body_mass=body.number("mass", positive=True),
+        source=path,
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Weld head
+# --------------------------------------------------------------------------- #
+@dataclass(frozen=True)
+class CylinderPart:
+    diameter: float  # m
+    length: float  # m (along the part's z axis)
+    mass: float  # kg
+
+    @classmethod
+    def read(cls, r: _Reader, length_key: str = "length") -> CylinderPart:
+        return cls(
+            diameter=r.number("diameter", positive=True),
+            length=r.number(length_key, positive=True),
+            mass=r.number("mass", positive=True),
+        )
+
+
+@dataclass(frozen=True)
+class BoxPart:
+    size: Vec3  # m, edge lengths along the parent axes
+    xyz: Vec3  # m, centre in the parent (tool0)
+    mass: float  # kg
+
+    @classmethod
+    def read(cls, r: _Reader) -> BoxPart:
+        return cls(
+            size=r.vec3("size", positive=True),
+            xyz=r.vec3("xyz"),
+            mass=r.number("mass", positive=True),
+        )
+
+
+@dataclass(frozen=True)
+class WeldHeadConfig:
+    name: str
+    adapter: CylinderPart  # length = thickness
+    body: CylinderPart
+    neck: CylinderPart
+    neck_angle: float  # rad, bend about tool0 y
+    nozzle: CylinderPart
+    wire_stickout: float  # m
+    cable_box: BoxPart
+    camera_bracket: BoxPart
+    collision_margin: float  # m
+    nozzle_tip_margin: float  # m
+    source: Path | None = field(default=None, compare=False)
+
+    def neck_base_in_mount(self) -> np.ndarray:
+        """tool0 -> start of the bent neck (z along the neck)."""
+        return transform(
+            (0.0, 0.0, self.adapter.length + self.body.length),
+            (0.0, self.neck_angle, 0.0),
+        )
+
+    def tcp_in_mount(self) -> np.ndarray:
+        """tool0 -> weld_tcp (4x4). See the YAML / ADR-005 for the convention."""
+        along = self.neck.length + self.nozzle.length + self.wire_stickout
+        return self.neck_base_in_mount() @ transform((0.0, 0.0, along))
+
+    @property
+    def total_mass(self) -> float:
+        parts = (
+            self.adapter,
+            self.body,
+            self.neck,
+            self.nozzle,
+            self.cable_box,
+            self.camera_bracket,
+        )
+        return sum(p.mass for p in parts)
+
+
+def load_weld_head_config(name_or_path: str | Path = "dummy_torch") -> WeldHeadConfig:
+    r, path = _reader("weld_head", name_or_path)
+    neck = r.sub("neck")
+    collision = r.sub("collision")
+    angle_deg = neck.number("angle_deg", lo=0.0, hi=90.0)
+    return WeldHeadConfig(
+        name=r.text("name"),
+        adapter=CylinderPart.read(r.sub("adapter"), "thickness"),
+        body=CylinderPart.read(r.sub("body")),
+        neck=CylinderPart.read(neck),
+        neck_angle=math.radians(angle_deg),
+        nozzle=CylinderPart.read(r.sub("nozzle")),
+        wire_stickout=r.number("wire_stickout", nonnegative=True),
+        cable_box=BoxPart.read(r.sub("cable_box")),
+        camera_bracket=BoxPart.read(r.sub("camera_bracket")),
+        collision_margin=collision.number("margin", nonnegative=True),
+        nozzle_tip_margin=collision.number("nozzle_tip_margin", 0.0, nonnegative=True),
+        source=path,
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Cell (static environment)
+# --------------------------------------------------------------------------- #
+@dataclass(frozen=True)
+class CellConfig:
+    name: str
+    table_size: Vec3  # m, along world x, y, z
+    table_xyz: Vec3  # m, table box centre in world
+    source: Path | None = field(default=None, compare=False)
+
+    @property
+    def table_top_z(self) -> float:
+        return self.table_xyz[2] + self.table_size[2] / 2.0
+
+
+def load_cell_config(name_or_path: str | Path = "default") -> CellConfig:
+    r, path = _reader("cell", name_or_path)
+    table = r.sub("table")
+    return CellConfig(
+        name=r.text("name"),
+        table_size=table.vec3("size", positive=True),
+        table_xyz=table.vec3("xyz"),
+        source=path,
+    )
+
+
+__all__ = [
+    "OPTICAL_RPY",
+    "BoxPart",
+    "CameraConfig",
+    "CellConfig",
+    "ConfigError",
+    "CylinderPart",
+    "DepthNoiseModel",
+    "Inertial",
+    "Pose",
+    "RobotConfig",
+    "RobotSimConfig",
+    "StreamIntrinsics",
+    "WeldHeadConfig",
+    "camera_link_pose_from_optical",
+    "load_camera_config",
+    "load_cell_config",
+    "load_robot_config",
+    "load_weld_head_config",
+]
