@@ -17,7 +17,7 @@ Hackathon prep for the nesseler challenge. An ABB 6-axis cobot with a wrist-moun
 | `data/` | gitignored scans, bags, `.rrd` recordings; `data/runs/RUNS.md` is tracked |
 
 ## Commands (Docker only; never use a host ROS install)
-`make setup` (image) · `make build` (colcon) · `make doctor` · `make test` / `test-py` / `test-ros` · `make lint` / `format` · `make shell` · `make up` / `down`. `make cage CONFIG=beam|mat SEED=n` (ground-truth cage JSON in `data/cages/`) · `make viz-demo MODE=web|save:<f.rrd> CAGE=beam|mat SEED=n` (offline twin; web viewer at http://localhost:9090/?url=ws://localhost:9877, see `docs/twin.md`). Phase targets (`sim`, `viz`, `eval`, `demo`, `rapid`) print "not implemented yet" until their phase lands.
+`make setup` (image) · `make build` (colcon) · `make doctor` · `make test` / `test-py` / `test-ros` · `make lint` / `format` · `make shell` · `make up` / `down`. `make cage CONFIG=beam|mat SEED=n` (ground-truth cage JSON in `data/cages/`) · `make viz-demo MODE=web|save:<f.rrd> CAGE=beam|mat SEED=n` (offline twin; web viewer at http://localhost:9090/?url=ws://localhost:9877, see `docs/twin.md`). `make viz` (live twin node, `VIZ_ARGS=...`) · `make viz-fake` (twin fed by fake sources, no sim needed). Phase targets (`sim`, `eval`, `demo`, `rapid`) print "not implemented yet" until their phase lands.
 
 - The image holds dependencies only; the repo is bind-mounted at `/ws` and colcon builds into `ros2_ws/{build,install,log}` of the current checkout. A new apt/pip dependency means editing `docker/ros2.Dockerfile` + `docs/VERSIONS.md` and rebuilding with `make setup`.
 - The container runs as your host UID, `HOME=/tmp/home`.
@@ -37,3 +37,6 @@ Python 3.12, type hints, `ruff format` with the default config, `ruff check`, py
 
 ## Definition of done
 `make lint`, `make test` (and `make doctor` after Docker changes) pass; new logic has unit tests; README/AGENTS/PLAN updated if commands or design changed. If code and PLAN.md disagree, don't guess: write the assumption into an ADR.
+
+## ament_python executables
+Packages whose nodes import venv packages (rerun, mujoco, open3d) must install plain `#!/usr/bin/env python3` scripts via `data_files`, not `console_scripts`: colcon writes a `/usr/bin/python3` shebang that bypasses `/opt/venv`. See `ros2_ws/src/ctrl_weld_viz`.

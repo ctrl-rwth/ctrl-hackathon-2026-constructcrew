@@ -20,7 +20,7 @@ define DEFERRED
 endef
 
 .PHONY: help setup build doctor test test-py test-ros lint format shell up down clean \
-        urdf sim sim-smoke viz viz-demo eval demo rapid
+        urdf sim sim-smoke viz viz-fake viz-demo eval demo rapid
 
 help: ## List available targets.
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -85,8 +85,18 @@ sim-smoke: build ## Headless sim smoke test (joint_states, RGB-D, FJT, gt/cage, 
 	$(RUN) env CAGE=$(or $(CAGE),beam) SEED=$(SEED) SIM_ARGS='$(SIM_ARGS)' \
 	  bash /ws/ros2_ws/src/ctrl_weld_bringup/scripts/sim_smoke.sh
 
-viz: ## Rerun digital twin (web viewer).
-	$(call DEFERRED,Phase 4)
+# Live twin (Phase 4). VIZ_ARGS are ros2 launch args, e.g.
+# VIZ_ARGS="web_port:=9190 ws_port:=9977" or VIZ_ARGS="mode:=save:data/twin.rrd".
+VIZ_ARGS ?=
+VIZ_PORTS = $(or $(patsubst web_port:=%,%,$(filter web_port:=%,$(VIZ_ARGS))),9090) $(or $(patsubst ws_port:=%,%,$(filter ws_port:=%,$(VIZ_ARGS))),9877)
+VIZ_URL = @set -- $(VIZ_PORTS); printf "Rerun web viewer (web mode): http://localhost:%s/?url=ws://localhost:%s\n" "$$1" "$$2"
+viz: build ## Live Rerun twin of the ROS graph (VIZ_ARGS="mode:=... web_port:=..."), prints the URL.
+	$(VIZ_URL)
+	$(RUN) ros2 launch ctrl_weld_viz twin.launch.py $(VIZ_ARGS)
+
+viz-fake: build ## Twin + fake sources (no sim), web mode; prints the URL.
+	$(VIZ_URL)
+	$(RUN) ros2 launch ctrl_weld_viz twin_fake.launch.py $(VIZ_ARGS)
 
 MODE ?= save:data/twin_demo.rrd
 viz-demo: ## Offline Rerun twin demo; MODE=save:<f.rrd> (default) | web | spawn | connect[:addr].

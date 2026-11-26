@@ -1,6 +1,6 @@
 # Digital twin (Rerun 0.22.1)
 
-The twin is a Rerun recording: the robot from its URDF with live joints, the cage, crossings coloured by state, the wrist camera (frustum, RGB, depth), point clouds, planned TCP paths, clearance and metrics. The logging library is `python/ctrl_weld/viz/` (pure Python, no ROS). The ROS 2 node (Phase 4) only converts messages and calls it.
+The twin is a Rerun recording: the robot from its URDF with live joints, the cage, crossings coloured by state, the wrist camera (frustum, RGB, depth), point clouds, planned TCP paths, clearance and metrics. The logging library is `python/ctrl_weld/viz/` (pure Python, no ROS). The ROS 2 node `ctrl_weld_viz/twin_node` (see "Live twin") only converts messages and calls it.
 
 We are on **rerun-sdk 0.22.1** because of numpy 1.26 ([ADR-002](decisions/ADR-002-numpy1-and-rerun-0-22.md)). The viewer must match: 0.22.1. The `rerun` CLI in the container is 0.22.1. A different viewer version may refuse the `.rrd` or show it wrong.
 
@@ -29,6 +29,60 @@ Notes:
 - When several worktrees serve at the same time, give each its own `--web-port/--ws-port`.
 - The first `rerun` CLI start prints an analytics notice. Run `rerun analytics disable` to opt out (the container `HOME` is `/tmp/home`, so the setting does not persist).
 
+## Live twin (ROS 2 node `ctrl_weld_viz/twin_node`)
+The node subscribes to the robot, camera, sim ground truth, perception and planner topics and logs them with `ctrl_weld.viz` (converters: `ctrl_weld.viz.ros_convert`, helpers: `ctrl_weld.viz.live`). Every entity is logged on the `time` timeline at the message header stamp [s], so sim time and wall time both work.
+
+```bash
+make viz-fake                                     # no sim: fake sources + robot_state_publisher + twin, web mode
+make viz-fake VIZ_ARGS="web_port:=9190 ws_port:=9977"
+make viz                                          # twin only, on whatever graph is running (sim or real)
+make viz VIZ_ARGS="mode:=save:data/twin.rrd"      # record instead of serving
+make viz VIZ_ARGS="record:=data/twin_live.rrd"    # web viewer AND a second node that records
+ros2 launch ctrl_weld_viz twin.launch.py use_sim_time:=true   # inside the sim bringup (twin:=true)
+```
+`make viz`/`viz-fake` print `http://localhost:<web_port>/?url=ws://localhost:<ws_port>` (default `http://localhost:9090/?url=ws://localhost:9877`).
+
+- **Sim:** `ctrl_weld_bringup/launch/sim.launch.py twin:=true` includes `ctrl_weld_viz/launch/twin.launch.py` with `mode web_port ws_port use_sim_time robot camera weld_head cell`.
+- **Fake:** `twin_fake.launch.py` (args as above plus `cage`, `seed`, `fake_perception`) runs `twin_fake_sources`: a joint sweep, a generated cage on `/sim/gt/cage`, splat-rendered RGB + 16UC1 depth, contacts and (fake = ground truth + noise) crossings, cage model, scan cloud and a planned path. It is a test harness only.
+- **Real:** run `make viz` next to the robot driver, `robot_state_publisher` and the RealSense driver. Ground-truth topics simply stay silent.
+
+### Launch args (`twin.launch.py`)
+| Arg | Default | Meaning |
+|---|---|---|
+| `mode` | `web` | `web` \| `save:<file.rrd>` \| `connect[:host:port]` \| `spawn` |
+| `web_port` / `ws_port` | `9090` / `9877` | web viewer HTTP / WebSocket ports |
+| `use_sim_time` | `false` | node clock from `/clock` |
+| `robot` `camera` `weld_head` `cell` | `gofa_crb15000_5_95` `d405` `dummy_torch` `default` | configs for the URDF fallback |
+| `urdf_source` | `auto` | `auto` (`/robot_description`, else configs after 3 s) \| `topic` \| `config` |
+| `show_ground_truth` | `true` | log `/sim/gt/*` under `world/gt` |
+| `record` | empty | also record to this `.rrd` with a second node (`twin_recorder`) |
+| `log_level` | `info` | `debug` logs callback costs every 10 s |
+
+### Node parameters (`twin_node`)
+`mode`, `web_port`, `ws_port`, `server_memory_limit` (`2GB`, web buffer for late browsers), `urdf_source`, `robot_description_timeout` (3.0 s), `robot`, `camera`, `weld_head`, `cell`, `world_frame` (`world` = URDF root), `camera_frame` (`camera_color_optical_frame`, if `header.frame_id` is empty), `tcp_frame` (`weld_tcp`), `show_ground_truth` (settable at runtime: `ros2 param set /twin show_ground_truth false` clears `world/gt`), `show_depth_cloud`, rate limits in Hz of message time (`joint_state_hz` 30, `camera_hz` 5, `cloud_hz` 5, `scan_cloud_hz` 1, `contacts_hz` 10), `depth_stride` (4 px), `depth_min`/`depth_max` (0.05 / 1.5 m), `cloud_max_points` (20000), `scan_cloud_max_points` (200000), `jpeg_quality` (80, 0 = raw RGB), `stats_period` (10 s).
+
+### Subscriptions (names from `configs/topics.yaml`)
+| Key | Topic | Type | QoS | Logged to |
+|---|---|---|---|---|
+| `robot.robot_description` | `/robot_description` | std_msgs/String | reliable, transient local | `world/robot` meshes (once) |
+| `robot.joint_states` | `/joint_states` | sensor_msgs/JointState | best effort | `world/robot` link transforms |
+| `camera.color_image` / `color_info` | `/camera/color/image_raw` / `camera_info` | Image (rgb8, bgr8, rgba8, mono8) / CameraInfo | best effort | `world/camera`, `.../image` Pinhole, `.../image/rgb` |
+| `camera.depth_image` / `depth_info` | `/camera/aligned_depth_to_color/image_raw` / `camera_info` | Image (16UC1 mm or 32FC1 m, 0 = invalid) / CameraInfo | best effort | `.../image/depth`, `world/cloud` |
+| `sim_gt.cage` | `/sim/gt/cage` | std_msgs/String (`Cage.to_dict()` JSON) | reliable, transient local | `world/gt/cage/...`, `metrics/gt/crossings/*` |
+| `sim_gt.contacts` | `/sim/gt/contacts` | std_msgs/String (JSON, below) | reliable | `world/gt/contacts`, `world/gt/contact_links`, `metrics/contacts` |
+| `pipeline.cage_model` | `/ctrl_weld/cage_model` | ctrl_weld_interfaces/CageModel | reliable, transient local | `world/cage/...` |
+| `pipeline.crossings` | `/ctrl_weld/crossings` | ctrl_weld_interfaces/CrossingArray | reliable | `world/cage/crossings*`, `metrics/crossings/*` |
+| `pipeline.scan_cloud` | `/ctrl_weld/scan_cloud` | sensor_msgs/PointCloud2 (x, y, z, optional packed rgb) | best effort | `world/scan_cloud` |
+| `pipeline.planned_path` | `/display_planned_path` | moveit_msgs/DisplayTrajectory | reliable | `world/plan_ghost` (final pose), `world/plan/tcp`, `metrics/plan_duration_s` |
+
+Poses: the camera pose is the TF `world <- header.frame_id` at the image stamp, else the latest TF, else URDF forward kinematics from the latest joint state. Perception messages are transformed from their `header.frame_id` the same way. Crossing state `STATE_UNKNOWN` is drawn as open plus a purple ring.
+
+Contacts JSON: a list, or `{"contacts": [...]}`; each entry has `pos` (or `position`/`point`, world, m), `body1`/`body2` (or `geom1`/`geom2`, or `bodies: [a, b]`), optional `dist` [m] and `force` (scalar or vector, N). Bodies that are URDF link names are also marked at the link origin.
+
+Callback cost (fake sources, 424x240 camera, laptop CPU, mean CPU per call): joint state 0.5 ms, colour 1.0 ms (incl. JPEG), depth 0.9 ms, depth cloud 0.9 ms, crossings 3.5 ms, cage model 2.6 ms, scan cloud 3.3 ms, planned path ~15 ms (FK of 21 waypoints; first one 140 ms for the ghost meshes), robot meshes once ~220 ms.
+
+Limits: Rerun 0.22 has one sink per recording, so web mode cannot also save (use `record:=`); the web server keeps at most `server_memory_limit` and then drops the oldest data (raw depth at 5 Hz is the bulk).
+
 ## Entity path layout
 Defined once in `ctrl_weld.viz.scene` (constants `WORLD`, `ROBOT`, `CAGE`, ...). Timeline: `time` (seconds, sim/ROS time).
 
@@ -51,8 +105,12 @@ world/camera/image/depth       DepthImage (meter=1000 for 16UC1 mm); the 3D view
 world/cloud                    Points3D, live camera cloud (world frame)
 world/scan_cloud               Points3D, fused scan cloud (world frame)
 world/plan/<name>              LineStrips3D + <name>/waypoints Points3D (TCP paths, default "tcp")
+world/cage/crossings_unknown   Points3D, purple rings on crossings with state UNKNOWN (live twin)
 world/clearance                closest-point segment, orange below the threshold
-metrics/<name>                 Scalar series: found, total, s_per_crossing, clearance_m, crossings/{open,tied,welded}
+world/gt/cage/...             sim ground-truth cage, same layout as world/cage (toggle: show_ground_truth)
+world/gt/contacts              Points3D, sim contacts (magenta, label "body1|body2")
+world/gt/contact_links         Points3D at the origins of robot links in contact
+metrics/<name>                 Scalar series: found, total, s_per_crossing, clearance_m, crossings/{open,tied,welded}, crossings/unknown, gt/crossings/*, contacts, plan_duration_s
 ```
 
 The default blueprint (`session.default_blueprint()`) shows the 3D view of `world` on the left (3/4 width). On the right, it shows the 2D view of `world/camera/image` above the time-series view of `metrics`.
@@ -68,8 +126,10 @@ The default blueprint (`session.default_blueprint()`) shows the 3D view of `worl
 | Point clouds (default) | light blue `(120, 170, 230)` |
 | Planned path / ghost robot | blue `(40, 140, 255)` / `(60, 150, 255)` |
 | Clearance OK / low | green / orange `(255, 120, 0)` |
+| Crossing state unknown (ring) | purple `(170, 80, 220)` |
+| Sim contact | magenta `(255, 0, 200)` |
 
-## Library use (sketch for the ROS node)
+## Library use (what the ROS node does)
 ```python
 from ctrl_weld.viz import scene, session
 from ctrl_weld.viz.robot import RobotLogger
