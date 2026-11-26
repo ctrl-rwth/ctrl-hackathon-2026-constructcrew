@@ -2,7 +2,7 @@
 
 Find every open crossing on a partly tied rebar cage and reach each one with an ABB cobot's weld head at a good angle, without collisions. Hackathon prep for the nesseler reinforcement challenge.
 
-**Status:** Phase 1 (scaffold + Docker). See [`PLAN.md`](PLAN.md) for the roadmap and [`AGENTS.md`](AGENTS.md) for conventions.
+**Status:** P1 scaffold, P2 cage generator, the robot cell description and the offline twin library are in. Sim node (P3), live twin node (P4) and perception (P5) are in progress. See [`PLAN.md`](PLAN.md) for the roadmap and [`AGENTS.md`](AGENTS.md) for conventions.
 
 ## Pipeline
 ```
@@ -20,6 +20,10 @@ make doctor   # versions, ABB xacro, MuJoCo EGL render, DDS loopback
 make build    # colcon build of ros2_ws into this checkout
 make test     # pytest + colcon test
 make help     # all targets
+
+make cage CONFIG=beam SEED=0           # ground-truth cage -> data/cages/beam_s0.json
+make urdf ROBOT=gofa_crb15000_5_95     # cell URDF (robot + weld head + camera + table) -> data/urdf/cell.urdf
+make viz-demo MODE=web CAGE=beam       # offline twin, open http://localhost:9090/?url=ws://localhost:9877
 ```
 
 ## Hardware assumptions (all configurable)
