@@ -21,8 +21,12 @@ Entity layout (frames in brackets)::
     world/camera/image/depth    DepthImage
     world/cloud                 Points3D, live camera cloud      [world]
     world/scan_cloud            Points3D, fused scan cloud       [world]
+    world/cage/crossings_unknown Points3D, crossings whose state is UNKNOWN
     world/plan/<name>           LineStrips3D + Points3D (TCP paths)
     world/clearance             LineStrips3D closest-point segment
+    world/gt/cage/...           sim ground-truth cage (same layout as world/cage)
+    world/gt/contacts           Points3D, sim contacts (labels "body1|body2")
+    world/gt/contact_links      Points3D at the origins of robot links in contact
     metrics/<name>              Scalar time series
 """
 
@@ -50,6 +54,9 @@ CLOUD = f"{WORLD}/cloud"
 SCAN_CLOUD = f"{WORLD}/scan_cloud"
 PLAN = f"{WORLD}/plan"
 CLEARANCE = f"{WORLD}/clearance"
+GT = f"{WORLD}/gt"  # sim ground truth layer (toggle in the viewer or via the node)
+GT_CAGE = f"{GT}/cage"
+GT_CONTACTS = f"{GT}/contacts"
 METRICS = "metrics"
 
 # ------------------------------------------------------------------ palette
@@ -71,6 +78,8 @@ COLOR_PLAN: Color = (40, 140, 255)
 COLOR_GHOST: Color = (60, 150, 255)
 COLOR_CLEARANCE_OK: Color = (40, 200, 70)
 COLOR_CLEARANCE_LOW: Color = (255, 120, 0)
+COLOR_UNKNOWN: Color = (170, 80, 220)  # crossing state undecided (purple)
+COLOR_CONTACT: Color = (255, 0, 200)  # sim contact (magenta)
 
 CROSSING_RADIUS = 0.012  # point radius [m] for crossing markers
 NORMAL_LENGTH = 0.05  # crossing normal arrow length [m]
@@ -289,6 +298,7 @@ def log_camera(
     depth_meter: float = 1000.0,
     *,
     image_plane_distance: float = 0.1,
+    jpeg_quality: int | None = None,
     time: float | None = None,
     recording: rr.RecordingStream | None = None,
 ) -> None:
@@ -298,7 +308,8 @@ def log_camera(
     ROS ``*_optical_frame``). ``K`` is the 3x3 intrinsics (None: keep the last
     Pinhole). ``depth`` in units of ``1/depth_meter`` m (1000: uint16 mm, as on
     ``/camera/aligned_depth_to_color/image_raw``; 1.0: float metres).
-    Images go under ``<path>/image`` (the 2D view origin).
+    Images go under ``<path>/image`` (the 2D view origin). ``jpeg_quality``
+    (1-100) sends ``rgb`` JPEG-compressed (about 10x smaller, for live streams).
     """
     _maybe_time(time, recording)
     rr.log(path, transform3d(np.asarray(T_world_cam, np.float64)), recording=recording)
@@ -314,7 +325,10 @@ def log_camera(
             recording=recording,
         )
     if rgb is not None:
-        rr.log(f"{image}/rgb", rr.Image(rgb), recording=recording)
+        img: rr.Image | rr.EncodedImage = rr.Image(rgb)
+        if jpeg_quality:
+            img = img.compress(jpeg_quality=int(jpeg_quality))
+        rr.log(f"{image}/rgb", img, recording=recording)
     if depth is not None:
         rr.log(
             f"{image}/depth",
@@ -449,3 +463,72 @@ def style_crossing_counts(recording: rr.RecordingStream | None = None) -> None:
         set_metric_style(
             f"crossings/{state.value}", color, state.value, recording=recording
         )
+
+
+# ------------------------------------------------------- live-twin overlays
+
+
+def log_unknown_crossings(
+    cage: Cage,
+    unknown_ids: Sequence[int] | set[int],
+    path: str = CAGE,
+    *,
+    time: float | None = None,
+    recording: rr.RecordingStream | None = None,
+) -> int:
+    """Purple ring markers on crossings whose detected state is UNKNOWN.
+
+    Logged at ``<path>/crossings_unknown`` (cage frame); an empty set clears
+    it. Returns the number of markers.
+    """
+    _maybe_time(time, recording)
+    ids = set(unknown_ids)
+    pts = [c.point for c in cage.crossings if c.id in ids]
+    rr.log(
+        f"{path}/crossings_unknown",
+        rr.Points3D(
+            np.array(pts, dtype=np.float32).reshape(-1, 3),
+            radii=CROSSING_RADIUS * 1.6,
+            colors=COLOR_UNKNOWN,
+            labels=[f"c{c.id} unknown" for c in cage.crossings if c.id in ids],
+        ),
+        recording=recording,
+    )
+    return len(pts)
+
+
+def log_contacts(
+    points: NDArray[np.floating],
+    labels: Sequence[str] = (),
+    path: str = GT_CONTACTS,
+    *,
+    radius: float = 0.008,
+    color: Color = COLOR_CONTACT,
+    time: float | None = None,
+    recording: rr.RecordingStream | None = None,
+) -> None:
+    """Sim contacts as magenta points [m, world]; an empty array clears them."""
+    _maybe_time(time, recording)
+    pts = np.asarray(points, dtype=np.float32).reshape(-1, 3)
+    rr.log(
+        path,
+        rr.Points3D(
+            pts,
+            radii=radius,
+            colors=color,
+            labels=list(labels) if len(labels) == len(pts) else None,
+        ),
+        recording=recording,
+    )
+
+
+def clear(
+    path: str,
+    *,
+    recursive: bool = True,
+    time: float | None = None,
+    recording: rr.RecordingStream | None = None,
+) -> None:
+    """Clear ``path`` (and children) from ``time`` on, e.g. to hide a layer."""
+    _maybe_time(time, recording)
+    rr.log(path, rr.Clear(recursive=recursive), recording=recording)

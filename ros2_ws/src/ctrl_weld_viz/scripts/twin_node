@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+"""Entry point: `ros2 run ctrl_weld_viz twin_node`.
+
+A plain script instead of a console_scripts entry point so that it runs
+with `python3` from PATH (the image venv with rerun-sdk), not /usr/bin/python3.
+"""
+
+from ctrl_weld_viz.twin_node import main
+
+main()
