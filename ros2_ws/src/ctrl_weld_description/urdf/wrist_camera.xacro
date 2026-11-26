@@ -1,0 +1,66 @@
+<?xml version="1.0"?>
+<!--
+  Wrist camera: a box body plus the realsense2_description frame tree.
+  Values come from configs/camera/<name>.yaml via ctrl_weld.description.
+  Units: m, rad, kg. Frames (ADR-005):
+    ${name}_link                  body frame, x forward (optical axis), y left, z up;
+                                  pose in ${parent} = `mount` (nominal; hand-eye on day 1)
+    ${name}_color_frame           colour sensor, offset color_xyz from ${name}_link
+    ${name}_color_optical_frame   REP-103 optical: z forward, x right, y down
+    ${name}_depth_frame / _depth_optical_frame  at ${name}_link (depth origin)
+  Collision = body box inflated by `margin` on every side.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:include filename="inertia.xacro"/>
+
+  <material name="ctrl_weld_camera_body"><color rgba="0.25 0.25 0.28 1.0"/></material>
+
+  <xacro:macro name="ctrl_weld_wrist_camera"
+               params="parent name:=camera xyz rpy
+                       body_sx body_sy body_sz body_center body_mass
+                       color_xyz:='0 0 0' margin:=0.0">
+    <joint name="${name}_mount_joint" type="fixed">
+      <parent link="${parent}"/>
+      <child link="${name}_link"/>
+      <origin xyz="${xyz}" rpy="${rpy}"/>
+    </joint>
+    <link name="${name}_link">
+      <visual>
+        <origin xyz="${body_center}" rpy="0 0 0"/>
+        <geometry><box size="${body_sx} ${body_sy} ${body_sz}"/></geometry>
+        <material name="ctrl_weld_camera_body"/>
+      </visual>
+      <collision>
+        <origin xyz="${body_center}" rpy="0 0 0"/>
+        <geometry><box size="${body_sx + 2 * margin} ${body_sy + 2 * margin} ${body_sz + 2 * margin}"/></geometry>
+      </collision>
+      <xacro:ctrl_weld_box_inertial mass="${body_mass}" sx="${body_sx}" sy="${body_sy}" sz="${body_sz}" xyz="${body_center}"/>
+    </link>
+
+    <joint name="${name}_color_joint" type="fixed">
+      <parent link="${name}_link"/>
+      <child link="${name}_color_frame"/>
+      <origin xyz="${color_xyz}" rpy="0 0 0"/>
+    </joint>
+    <link name="${name}_color_frame"/>
+    <joint name="${name}_color_optical_joint" type="fixed">
+      <parent link="${name}_color_frame"/>
+      <child link="${name}_color_optical_frame"/>
+      <origin xyz="0 0 0" rpy="${-pi / 2} 0 ${-pi / 2}"/>
+    </joint>
+    <link name="${name}_color_optical_frame"/>
+
+    <joint name="${name}_depth_joint" type="fixed">
+      <parent link="${name}_link"/>
+      <child link="${name}_depth_frame"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </joint>
+    <link name="${name}_depth_frame"/>
+    <joint name="${name}_depth_optical_joint" type="fixed">
+      <parent link="${name}_depth_frame"/>
+      <child link="${name}_depth_optical_frame"/>
+      <origin xyz="0 0 0" rpy="${-pi / 2} 0 ${-pi / 2}"/>
+    </joint>
+    <link name="${name}_depth_optical_frame"/>
+  </xacro:macro>
+</robot>

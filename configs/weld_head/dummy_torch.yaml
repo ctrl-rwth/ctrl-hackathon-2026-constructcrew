@@ -1,0 +1,57 @@
+# Dummy MIG/MAG weld head: a typical cobot torch with a 22 deg bent neck on an
+# ISO 9409-1-50-4-M6 flange adapter. Placeholder until the real head is measured
+# on day 1 (ADR-005). Built from primitives only (urdf/weld_head.xacro).
+#
+# Units: m, deg (angles marked _deg), kg.
+# All positions are in the robot's tool mount frame `tool0` (origin on the
+# flange face, +z out of the flange) unless stated otherwise.
+#
+# Geometry chain along the torch (tool0 z):
+#   tool0 -> adapter disc (z 0 .. t_a) -> torch body (straight, coaxial)
+#         -> neck: bent by angle_deg about tool0 y, so the tip moves toward +x
+#         -> gas nozzle (coaxial with the neck) -> wire stick-out -> weld_tcp
+#
+# TCP (`weld_tcp`): origin at the wire tip (contact point with the workpiece),
+# +z along the nozzle axis pointing out of the nozzle toward the workpiece,
+# +x in the plane of the neck bend, perpendicular to z, on the side the neck bends
+# toward (tool0 x rotated by the bend), y = z cross x (= tool0 y). With
+# angle_deg = 0, weld_tcp is tool0 shifted along z.
+name: dummy_torch
+
+adapter:          # insulating flange adapter disc
+  diameter: 0.080   # m
+  thickness: 0.020  # m
+  mass: 0.25        # kg
+body:             # torch holder / clamp + rear torch body, coaxial with tool0 z
+  diameter: 0.050   # m
+  length: 0.110     # m
+  mass: 0.60        # kg
+neck:             # swan neck, modelled as a straight tube at the bend angle
+  angle_deg: 22.0   # deg, bend about tool0 y; 0 = straight torch, typical 22 or 45
+  length: 0.120     # m, along the bent axis
+  diameter: 0.026   # m
+  mass: 0.25        # kg
+nozzle:           # gas nozzle (contact tip inside), coaxial with the neck
+  length: 0.060     # m
+  diameter: 0.020   # m, outer diameter
+  mass: 0.08        # kg
+wire_stickout: 0.015  # m, nozzle end -> wire tip along the nozzle axis (~CTWD 15 mm)
+
+cable_box:        # hose-package / cable connection box on the -x side of the body
+  size: [0.050, 0.060, 0.090]   # m, box edge lengths along tool0 x, y, z
+  xyz: [-0.055, 0.0, 0.080]     # m, box centre in tool0
+  mass: 0.35                    # kg
+
+camera_bracket:   # plate from the adapter to the wrist camera (+y side of tool0).
+  # Sized for the default D405 mount (configs/camera/d405.yaml); re-check when
+  # the camera or its mount changes.
+  size: [0.040, 0.050, 0.017]   # m, box edge lengths along tool0 x, y, z
+  xyz: [0.0, 0.060, 0.0285]     # m, box centre in tool0
+  mass: 0.10                    # kg
+
+collision:
+  margin: 0.010             # m, added to every collision primitive (radius / half-size)
+  # The nozzle collision cylinder is NOT inflated past the nozzle tip, so the
+  # wire tip can reach the crossing. Planners must still allow nozzle contact
+  # with the target crossing during the final approach.
+  nozzle_tip_margin: 0.0    # m, inflation beyond the nozzle tip

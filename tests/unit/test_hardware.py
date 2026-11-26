@@ -1,0 +1,177 @@
+import math
+from pathlib import Path
+
+import numpy as np
+import pytest
+import yaml
+from ctrl_weld.config import CONFIG_ROOT, load_config
+from ctrl_weld.hardware import (
+    ConfigError,
+    Inertial,
+    Pose,
+    camera_link_pose_from_optical,
+    load_camera_config,
+    load_cell_config,
+    load_robot_config,
+    load_weld_head_config,
+)
+
+ROBOTS = sorted(p.stem for p in (CONFIG_ROOT / "robot").glob("*.yaml"))
+CAMERAS = sorted(p.stem for p in (CONFIG_ROOT / "camera").glob("*.yaml"))
+
+
+def _write(tmp_path: Path, data: dict) -> Path:
+    path = tmp_path / "cfg.yaml"
+    path.write_text(yaml.safe_dump(data))
+    return path
+
+
+@pytest.mark.parametrize("name", ROBOTS)
+def test_robot_configs_load(name: str) -> None:
+    cfg = load_robot_config(name)
+    assert cfg.name == name
+    assert cfg.joint_names == tuple(f"joint_{i}" for i in range(1, 7))
+    assert len(cfg.home_positions) == 6
+    assert 0 < cfg.velocity_scaling <= 0.5  # demo safety
+    assert set(cfg.sim.inertials) >= {f"link_{i}" for i in range(1, 7)}
+    topics = yaml.safe_load((CONFIG_ROOT / "topics.yaml").read_text())
+    assert (
+        cfg.follow_joint_trajectory_action == topics["robot"]["follow_joint_trajectory"]
+    )
+    assert cfg.follow_joint_trajectory_action.startswith(f"/{cfg.controller_name}/")
+
+
+def test_gofa_5_95_total_mass_matches_datasheet() -> None:
+    cfg = load_robot_config("gofa_crb15000_5_95")
+    assert sum(i.mass for i in cfg.sim.inertials.values()) == pytest.approx(28.0)
+
+
+@pytest.mark.parametrize("name", CAMERAS)
+def test_camera_configs_load(name: str) -> None:
+    cam = load_camera_config(name)
+    k = cam.K
+    assert k.shape == (3, 3)
+    assert k[0, 2] == pytest.approx(cam.color.width / 2)
+    assert k[1, 2] == pytest.approx(cam.color.height / 2)
+    assert 10 < cam.fovy_deg < 90
+    assert cam.min_range < cam.optimal_range[0] + 1e-9
+    assert cam.mount_parent == load_robot_config("gofa_crb15000_5_95").tool_mount_frame
+    # Noise grows with depth and stays below 2 % within the optimal range.
+    z = np.linspace(cam.min_range, cam.max_range, 10)
+    sigma = cam.depth_sigma(z)
+    assert isinstance(sigma, np.ndarray) and np.all(np.diff(sigma) > 0)
+    assert cam.depth_sigma(cam.optimal_range[1]) < 0.02 * cam.optimal_range[1]
+
+
+def test_d405_intrinsics_from_fov() -> None:
+    cam = load_camera_config("d405")
+    fx = 424.0 / math.tan(math.radians(87.0 / 2))
+    assert cam.K[0, 0] == pytest.approx(fx)
+    assert cam.K[1, 1] == pytest.approx(fx)  # square pixels
+    assert cam.color.hfov_deg == pytest.approx(87.0)
+    assert cam.depth_sigma(0.5) == pytest.approx(0.0002 + 0.0099 * 0.25)
+
+
+def test_explicit_intrinsics_override_fov(tmp_path: Path) -> None:
+    data = load_config("camera", "d405")
+    data["color"].update(fx=430.0, fy=431.0, cx=420.5, cy=241.5)
+    cam = load_camera_config(_write(tmp_path, data))
+    np.testing.assert_allclose(cam.K, [[430.0, 0, 420.5], [0, 431.0, 241.5], [0, 0, 1]])
+
+
+def test_camera_link_pose_from_optical_round_trip() -> None:
+    cam = load_camera_config("d435i")
+    pose = camera_link_pose_from_optical(cam.optical_in_parent(), cam.color_offset)
+    np.testing.assert_allclose(pose.matrix(), cam.mount.matrix(), atol=1e-12)
+
+
+def test_optical_frame_looks_along_camera_link_x() -> None:
+    cam = load_camera_config("d405")
+    rot = cam.optical_in_link()[:3, :3]
+    np.testing.assert_allclose(rot[:, 2], [1, 0, 0], atol=1e-12)  # z forward
+    np.testing.assert_allclose(rot[:, 0], [0, -1, 0], atol=1e-12)  # x right
+    np.testing.assert_allclose(rot[:, 1], [0, 0, -1], atol=1e-12)  # y down
+
+
+def test_weld_head_tcp() -> None:
+    head = load_weld_head_config("dummy_torch")
+    tcp = head.tcp_in_mount()
+    along = head.neck.length + head.nozzle.length + head.wire_stickout
+    base_z = head.adapter.length + head.body.length
+    a = head.neck_angle
+    np.testing.assert_allclose(
+        tcp[:3, 3], [along * math.sin(a), 0, base_z + along * math.cos(a)]
+    )
+    np.testing.assert_allclose(tcp[:3, 2], [math.sin(a), 0, math.cos(a)], atol=1e-12)
+    assert tcp[1, 0] == pytest.approx(0.0)  # x stays in the bend (x-z) plane
+    assert (
+        head.total_mass + load_camera_config("d405").body_mass < 5.0
+    )  # GoFa 5 kg payload
+
+
+def test_straight_torch_tcp_on_axis(tmp_path: Path) -> None:
+    data = load_config("weld_head", "dummy_torch")
+    data["neck"]["angle_deg"] = 0.0
+    head = load_weld_head_config(_write(tmp_path, data))
+    np.testing.assert_allclose(head.tcp_in_mount()[:3, :3], np.eye(3), atol=1e-12)
+    assert head.tcp_in_mount()[0, 3] == pytest.approx(0.0)
+
+
+def test_cell_config() -> None:
+    cell = load_cell_config("default")
+    assert cell.table_top_z == pytest.approx(0.0)
+
+
+@pytest.mark.parametrize(
+    ("kind", "mutate", "match"),
+    [
+        ("robot", lambda d: d.pop("joints"), "'joints' is missing"),
+        ("robot", lambda d: d["home"].pop("joint_6"), "missing \\['joint_6'\\]"),
+        (
+            "robot",
+            lambda d: d["motion"].update(velocity_scaling=1.5),
+            "velocity_scaling",
+        ),
+        ("robot", lambda d: d["sim"]["inertials"]["link_1"].update(mass=-1), "mass"),
+        ("camera", lambda d: d["color"].pop("hfov_deg"), "hfov_deg"),
+        (
+            "camera",
+            lambda d: d["noise"]["edge"].update(dropout_prob=2.0),
+            "dropout_prob",
+        ),
+        ("camera", lambda d: d["range"].update(max=0.01), "max"),
+        ("weld_head", lambda d: d["nozzle"].update(diameter=0), "diameter"),
+        ("weld_head", lambda d: d["neck"].update(angle_deg=120), "angle_deg"),
+    ],
+)
+def test_validation_errors(tmp_path: Path, kind: str, mutate, match: str) -> None:
+    default = {
+        "robot": "gofa_crb15000_5_95",
+        "camera": "d405",
+        "weld_head": "dummy_torch",
+    }[kind]
+    data = load_config(kind, default)
+    mutate(data)
+    loader = {
+        "robot": load_robot_config,
+        "camera": load_camera_config,
+        "weld_head": load_weld_head_config,
+    }[kind]
+    with pytest.raises(ConfigError, match=match):
+        loader(_write(tmp_path, data))
+
+
+def test_inertial_helpers() -> None:
+    box = Inertial.solid_box(1.0, (0.1, 0.2, 0.3))
+    assert box.inertia[0] == pytest.approx((0.04 + 0.09) / 12)
+    cyl = Inertial.solid_cylinder(2.0, 0.05, 0.2)
+    assert cyl.inertia[2] == pytest.approx(0.5 * 2.0 * 0.0025)
+    with pytest.raises(ConfigError, match="triangle"):
+        Inertial(1.0, (0, 0, 0), (1.0, 0.1, 0.1, 0, 0, 0))
+
+
+def test_pose_round_trip() -> None:
+    pose = Pose((0.1, -0.2, 0.3), (0.3, -0.4, 1.2))
+    back = Pose.from_matrix(pose.matrix())
+    np.testing.assert_allclose(back.xyz, pose.xyz)
+    np.testing.assert_allclose(back.rpy, pose.rpy, atol=1e-12)

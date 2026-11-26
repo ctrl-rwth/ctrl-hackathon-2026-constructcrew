@@ -1,0 +1,8 @@
+# Work cell layout (static environment around the robot).
+# Units: m. Frame `world`: origin on the table top surface directly under the
+# robot base centre, z up, x pointing from the robot into the work area (the
+# robot's x at joint_1 = 0). The cage / workpiece sits on the table top (z = 0).
+name: default
+table:
+  size: [1.20, 1.60, 0.75]   # m, box edge lengths along world x, y, z (z = table height to the floor)
+  xyz: [0.40, 0.0, -0.375]   # m, box centre in world: top surface at z = 0, spans x -0.20 .. 1.00

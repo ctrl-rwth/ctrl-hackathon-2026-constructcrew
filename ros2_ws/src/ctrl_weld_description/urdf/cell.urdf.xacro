@@ -1,0 +1,122 @@
+<?xml version="1.0"?>
+<!--
+  ctrl_weld cell: world + table + robot (selected by args) + weld head + wrist camera.
+
+  Args are generated from configs/{robot,camera,weld_head,cell}/*.yaml by
+  `ctrl_weld.description.cell_xacro_args()`; use `build_cell_urdf()` /
+  `make urdf`, which also adds the robot link inertials (the ABB description has
+  none). The defaults below equal the default configs (gofa_crb15000_5_95, d405,
+  dummy_torch, default cell); a unit test keeps them in sync.
+
+  Units: m, rad, kg. `world`: table top surface under the robot base centre, z up.
+-->
+<robot name="ctrl_weld_cell" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- Robot: description package + macro file + macro name (configs/robot) -->
+  <xacro:arg name="robot_package" default="abb_crb15000_support"/>
+  <!-- robot_xacro: absolute path of the macro file (package share dir + description.xacro_file) -->
+  <xacro:arg name="robot_xacro" default="$(find abb_crb15000_support)/urdf/crb15000_5_95_macro.xacro"/>
+  <xacro:arg name="robot_macro" default="abb_crb15000_5_95"/>
+  <xacro:arg name="robot_prefix" default=""/>
+  <xacro:arg name="robot_base" default="base_link"/>
+  <xacro:arg name="tool_mount" default="tool0"/>
+  <xacro:arg name="robot_xyz" default="0.0 0.0 0.0"/>
+  <xacro:arg name="robot_rpy" default="0.0 0.0 0.0"/>
+  <!-- Table (configs/cell) -->
+  <xacro:arg name="table_sx" default="1.2"/>
+  <xacro:arg name="table_sy" default="1.6"/>
+  <xacro:arg name="table_sz" default="0.75"/>
+  <xacro:arg name="table_xyz" default="0.4 0.0 -0.375"/>
+  <!-- Weld head (configs/weld_head) -->
+  <xacro:arg name="wh_adapter_diameter" default="0.08"/>
+  <xacro:arg name="wh_adapter_thickness" default="0.02"/>
+  <xacro:arg name="wh_adapter_mass" default="0.25"/>
+  <xacro:arg name="wh_body_diameter" default="0.05"/>
+  <xacro:arg name="wh_body_length" default="0.11"/>
+  <xacro:arg name="wh_body_mass" default="0.6"/>
+  <xacro:arg name="wh_neck_angle" default="0.3839724354387525"/>
+  <xacro:arg name="wh_neck_length" default="0.12"/>
+  <xacro:arg name="wh_neck_diameter" default="0.026"/>
+  <xacro:arg name="wh_neck_mass" default="0.25"/>
+  <xacro:arg name="wh_nozzle_length" default="0.06"/>
+  <xacro:arg name="wh_nozzle_diameter" default="0.02"/>
+  <xacro:arg name="wh_nozzle_mass" default="0.08"/>
+  <xacro:arg name="wh_wire_stickout" default="0.015"/>
+  <xacro:arg name="wh_cable_box_sx" default="0.05"/>
+  <xacro:arg name="wh_cable_box_sy" default="0.06"/>
+  <xacro:arg name="wh_cable_box_sz" default="0.09"/>
+  <xacro:arg name="wh_cable_box_xyz" default="-0.055 0.0 0.08"/>
+  <xacro:arg name="wh_cable_box_mass" default="0.35"/>
+  <xacro:arg name="wh_bracket_sx" default="0.04"/>
+  <xacro:arg name="wh_bracket_sy" default="0.05"/>
+  <xacro:arg name="wh_bracket_sz" default="0.017"/>
+  <xacro:arg name="wh_bracket_xyz" default="0.0 0.06 0.0285"/>
+  <xacro:arg name="wh_bracket_mass" default="0.1"/>
+  <xacro:arg name="wh_margin" default="0.01"/>
+  <xacro:arg name="wh_nozzle_tip_margin" default="0.0"/>
+  <!-- Wrist camera (configs/camera) -->
+  <xacro:arg name="cam_parent" default="tool0"/>
+  <xacro:arg name="cam_xyz" default="0.0 0.065 0.06"/>
+  <xacro:arg name="cam_rpy" default="0.0 -1.3063 -1.5708"/>
+  <xacro:arg name="cam_body_sx" default="0.023"/>
+  <xacro:arg name="cam_body_sy" default="0.042"/>
+  <xacro:arg name="cam_body_sz" default="0.042"/>
+  <xacro:arg name="cam_body_center" default="-0.0115 -0.009 0.0"/>
+  <xacro:arg name="cam_body_mass" default="0.06"/>
+  <xacro:arg name="cam_color_xyz" default="0.0 0.0 0.0"/>
+  <xacro:arg name="cam_margin" default="0.01"/>
+
+  <xacro:include filename="$(arg robot_xacro)"/>
+  <xacro:include filename="weld_head.xacro"/>
+  <xacro:include filename="wrist_camera.xacro"/>
+
+  <material name="ctrl_weld_table"><color rgba="0.55 0.45 0.35 1.0"/></material>
+
+  <link name="world"/>
+
+  <!-- Table: top surface at world z = 0 by default -->
+  <joint name="world-table" type="fixed">
+    <parent link="world"/>
+    <child link="table"/>
+    <origin xyz="$(arg table_xyz)" rpy="0 0 0"/>
+  </joint>
+  <link name="table">
+    <visual>
+      <geometry><box size="$(arg table_sx) $(arg table_sy) $(arg table_sz)"/></geometry>
+      <material name="ctrl_weld_table"/>
+    </visual>
+    <collision>
+      <geometry><box size="$(arg table_sx) $(arg table_sy) $(arg table_sz)"/></geometry>
+    </collision>
+  </link>
+
+  <!-- Robot -->
+  <xacro:call macro="$(arg robot_macro)" prefix="$(arg robot_prefix)"/>
+  <joint name="world-robot_mount" type="fixed">
+    <parent link="world"/>
+    <child link="$(arg robot_base)"/>
+    <origin xyz="$(arg robot_xyz)" rpy="$(arg robot_rpy)"/>
+  </joint>
+
+  <!-- Weld head on the tool mount -->
+  <xacro:ctrl_weld_weld_head parent="$(arg tool_mount)"
+      adapter_diameter="$(arg wh_adapter_diameter)" adapter_thickness="$(arg wh_adapter_thickness)"
+      adapter_mass="$(arg wh_adapter_mass)"
+      body_diameter="$(arg wh_body_diameter)" body_length="$(arg wh_body_length)" body_mass="$(arg wh_body_mass)"
+      neck_angle="$(arg wh_neck_angle)" neck_length="$(arg wh_neck_length)"
+      neck_diameter="$(arg wh_neck_diameter)" neck_mass="$(arg wh_neck_mass)"
+      nozzle_length="$(arg wh_nozzle_length)" nozzle_diameter="$(arg wh_nozzle_diameter)"
+      nozzle_mass="$(arg wh_nozzle_mass)" wire_stickout="$(arg wh_wire_stickout)"
+      cable_box_sx="$(arg wh_cable_box_sx)" cable_box_sy="$(arg wh_cable_box_sy)"
+      cable_box_sz="$(arg wh_cable_box_sz)" cable_box_xyz="$(arg wh_cable_box_xyz)"
+      cable_box_mass="$(arg wh_cable_box_mass)"
+      bracket_sx="$(arg wh_bracket_sx)" bracket_sy="$(arg wh_bracket_sy)" bracket_sz="$(arg wh_bracket_sz)"
+      bracket_xyz="$(arg wh_bracket_xyz)" bracket_mass="$(arg wh_bracket_mass)"
+      margin="$(arg wh_margin)" nozzle_tip_margin="$(arg wh_nozzle_tip_margin)"/>
+
+  <!-- Wrist camera (realsense frame names) -->
+  <xacro:ctrl_weld_wrist_camera parent="$(arg cam_parent)" name="camera"
+      xyz="$(arg cam_xyz)" rpy="$(arg cam_rpy)"
+      body_sx="$(arg cam_body_sx)" body_sy="$(arg cam_body_sy)" body_sz="$(arg cam_body_sz)"
+      body_center="$(arg cam_body_center)" body_mass="$(arg cam_body_mass)"
+      color_xyz="$(arg cam_color_xyz)" margin="$(arg cam_margin)"/>
+</robot>

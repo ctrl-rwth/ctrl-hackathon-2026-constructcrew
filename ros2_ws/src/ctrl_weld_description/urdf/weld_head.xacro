@@ -1,0 +1,164 @@
+<?xml version="1.0"?>
+<!--
+  Parametric dummy MIG/MAG weld head built from primitives (no meshes).
+  Values come from configs/weld_head/<name>.yaml via ctrl_weld.description.
+  Units: m, rad, kg. Frames (ADR-005):
+    ${parent}        tool mount (tool0): origin on the flange face, +z out of the flange
+    weld_adapter     flange adapter disc,  z along tool0 z
+    torch_body       straight torch body,  starts on the adapter face
+    torch_neck       bent neck: rotated by neck_angle about y, z along the neck
+    torch_nozzle     gas nozzle, coaxial with the neck
+    weld_tcp         TCP at the wire tip; +z along the nozzle axis out of the nozzle
+                     (toward the workpiece), +x in the bend plane, y = tool0 y
+    torch_cable_box  hose-package box, camera_bracket: plate to the wrist camera
+  Visual = nominal primitives. Collision = the same primitives inflated by
+  `margin` (radius / half-size); the nozzle is inflated by `nozzle_tip_margin`
+  only past its tip so the wire tip can reach the work.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:include filename="inertia.xacro"/>
+
+  <material name="ctrl_weld_torch_dark"><color rgba="0.15 0.15 0.17 1.0"/></material>
+  <material name="ctrl_weld_torch_copper"><color rgba="0.80 0.50 0.25 1.0"/></material>
+  <material name="ctrl_weld_torch_alu"><color rgba="0.70 0.72 0.75 1.0"/></material>
+  <material name="ctrl_weld_wire"><color rgba="0.85 0.75 0.30 1.0"/></material>
+
+  <xacro:macro name="ctrl_weld_weld_head"
+               params="parent prefix:=''
+                       adapter_diameter adapter_thickness adapter_mass
+                       body_diameter body_length body_mass
+                       neck_angle neck_length neck_diameter neck_mass
+                       nozzle_length nozzle_diameter nozzle_mass
+                       wire_stickout
+                       cable_box_sx cable_box_sy cable_box_sz cable_box_xyz cable_box_mass
+                       bracket_sx bracket_sy bracket_sz bracket_xyz bracket_mass
+                       margin nozzle_tip_margin:=0.0">
+
+    <!-- Flange adapter disc -->
+    <joint name="${prefix}weld_adapter_joint" type="fixed">
+      <parent link="${parent}"/>
+      <child link="${prefix}weld_adapter"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </joint>
+    <link name="${prefix}weld_adapter">
+      <visual>
+        <origin xyz="0 0 ${adapter_thickness / 2.0}" rpy="0 0 0"/>
+        <geometry><cylinder radius="${adapter_diameter / 2.0}" length="${adapter_thickness}"/></geometry>
+        <material name="ctrl_weld_torch_alu"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 ${adapter_thickness / 2.0}" rpy="0 0 0"/>
+        <geometry><cylinder radius="${adapter_diameter / 2.0 + margin}" length="${adapter_thickness + 2 * margin}"/></geometry>
+      </collision>
+      <xacro:ctrl_weld_cylinder_inertial mass="${adapter_mass}" radius="${adapter_diameter / 2.0}"
+          length="${adapter_thickness}" xyz="0 0 ${adapter_thickness / 2.0}"/>
+    </link>
+
+    <!-- Straight torch body / holder -->
+    <joint name="${prefix}torch_body_joint" type="fixed">
+      <parent link="${prefix}weld_adapter"/>
+      <child link="${prefix}torch_body"/>
+      <origin xyz="0 0 ${adapter_thickness}" rpy="0 0 0"/>
+    </joint>
+    <link name="${prefix}torch_body">
+      <visual>
+        <origin xyz="0 0 ${body_length / 2.0}" rpy="0 0 0"/>
+        <geometry><cylinder radius="${body_diameter / 2.0}" length="${body_length}"/></geometry>
+        <material name="ctrl_weld_torch_dark"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 ${body_length / 2.0}" rpy="0 0 0"/>
+        <geometry><cylinder radius="${body_diameter / 2.0 + margin}" length="${body_length + 2 * margin}"/></geometry>
+      </collision>
+      <xacro:ctrl_weld_cylinder_inertial mass="${body_mass}" radius="${body_diameter / 2.0}"
+          length="${body_length}" xyz="0 0 ${body_length / 2.0}"/>
+    </link>
+
+    <!-- Bent neck: frame rotated by neck_angle about y at the end of the body -->
+    <joint name="${prefix}torch_neck_joint" type="fixed">
+      <parent link="${prefix}torch_body"/>
+      <child link="${prefix}torch_neck"/>
+      <origin xyz="0 0 ${body_length}" rpy="0 ${neck_angle} 0"/>
+    </joint>
+    <link name="${prefix}torch_neck">
+      <visual>
+        <origin xyz="0 0 ${neck_length / 2.0}" rpy="0 0 0"/>
+        <geometry><cylinder radius="${neck_diameter / 2.0}" length="${neck_length}"/></geometry>
+        <material name="ctrl_weld_torch_dark"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 ${neck_length / 2.0}" rpy="0 0 0"/>
+        <geometry><cylinder radius="${neck_diameter / 2.0 + margin}" length="${neck_length + 2 * margin}"/></geometry>
+      </collision>
+      <xacro:ctrl_weld_cylinder_inertial mass="${neck_mass}" radius="${neck_diameter / 2.0}"
+          length="${neck_length}" xyz="0 0 ${neck_length / 2.0}"/>
+    </link>
+
+    <!-- Gas nozzle + wire stick-out (visual only) -->
+    <joint name="${prefix}torch_nozzle_joint" type="fixed">
+      <parent link="${prefix}torch_neck"/>
+      <child link="${prefix}torch_nozzle"/>
+      <origin xyz="0 0 ${neck_length}" rpy="0 0 0"/>
+    </joint>
+    <link name="${prefix}torch_nozzle">
+      <visual>
+        <origin xyz="0 0 ${nozzle_length / 2.0}" rpy="0 0 0"/>
+        <geometry><cylinder radius="${nozzle_diameter / 2.0}" length="${nozzle_length}"/></geometry>
+        <material name="ctrl_weld_torch_copper"/>
+      </visual>
+      <visual>
+        <origin xyz="0 0 ${nozzle_length + wire_stickout / 2.0}" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.0006" length="${max(wire_stickout, 1e-4)}"/></geometry>
+        <material name="ctrl_weld_wire"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 ${(nozzle_length + nozzle_tip_margin - margin) / 2.0}" rpy="0 0 0"/>
+        <geometry><cylinder radius="${nozzle_diameter / 2.0 + margin}" length="${nozzle_length + margin + nozzle_tip_margin}"/></geometry>
+      </collision>
+      <xacro:ctrl_weld_cylinder_inertial mass="${nozzle_mass}" radius="${nozzle_diameter / 2.0}"
+          length="${nozzle_length}" xyz="0 0 ${nozzle_length / 2.0}"/>
+    </link>
+
+    <!-- TCP at the wire tip -->
+    <joint name="${prefix}weld_tcp_joint" type="fixed">
+      <parent link="${prefix}torch_nozzle"/>
+      <child link="${prefix}weld_tcp"/>
+      <origin xyz="0 0 ${nozzle_length + wire_stickout}" rpy="0 0 0"/>
+    </joint>
+    <link name="${prefix}weld_tcp"/>
+
+    <!-- Hose-package / cable box (pose in the tool mount frame) -->
+    <joint name="${prefix}torch_cable_box_joint" type="fixed">
+      <parent link="${parent}"/>
+      <child link="${prefix}torch_cable_box"/>
+      <origin xyz="${cable_box_xyz}" rpy="0 0 0"/>
+    </joint>
+    <link name="${prefix}torch_cable_box">
+      <visual>
+        <geometry><box size="${cable_box_sx} ${cable_box_sy} ${cable_box_sz}"/></geometry>
+        <material name="ctrl_weld_torch_dark"/>
+      </visual>
+      <collision>
+        <geometry><box size="${cable_box_sx + 2 * margin} ${cable_box_sy + 2 * margin} ${cable_box_sz + 2 * margin}"/></geometry>
+      </collision>
+      <xacro:ctrl_weld_box_inertial mass="${cable_box_mass}" sx="${cable_box_sx}" sy="${cable_box_sy}" sz="${cable_box_sz}"/>
+    </link>
+
+    <!-- Camera bracket plate (pose in the tool mount frame) -->
+    <joint name="${prefix}camera_bracket_joint" type="fixed">
+      <parent link="${parent}"/>
+      <child link="${prefix}camera_bracket"/>
+      <origin xyz="${bracket_xyz}" rpy="0 0 0"/>
+    </joint>
+    <link name="${prefix}camera_bracket">
+      <visual>
+        <geometry><box size="${bracket_sx} ${bracket_sy} ${bracket_sz}"/></geometry>
+        <material name="ctrl_weld_torch_alu"/>
+      </visual>
+      <collision>
+        <geometry><box size="${bracket_sx + 2 * margin} ${bracket_sy + 2 * margin} ${bracket_sz + 2 * margin}"/></geometry>
+      </collision>
+      <xacro:ctrl_weld_box_inertial mass="${bracket_mass}" sx="${bracket_sx}" sy="${bracket_sy}" sz="${bracket_sz}"/>
+    </link>
+  </xacro:macro>
+</robot>

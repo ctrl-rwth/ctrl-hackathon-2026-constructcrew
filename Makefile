@@ -20,7 +20,7 @@ define DEFERRED
 endef
 
 .PHONY: help setup build doctor test test-py test-ros lint format shell up down clean \
-        sim viz viz-demo eval demo rapid
+        urdf sim viz viz-demo eval demo rapid
 
 help: ## List available targets.
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -67,6 +67,14 @@ CONFIG ?= beam
 SEED ?= 0
 cage: ## Generate a cage: CONFIG=beam|mat|<yaml> SEED=<n> -> data/cages/.
 	$(RUN) python3 -m ctrl_weld.cage.generate --config $(CONFIG) --seed $(SEED)
+
+# Cell description: robot + weld head + camera + table from configs/.
+ROBOT ?= gofa_crb15000_5_95
+CAMERA ?= d405
+WELD_HEAD ?= dummy_torch
+urdf: ## Cell URDF from configs -> data/urdf/cell.urdf (ROBOT= CAMERA= WELD_HEAD=).
+	$(RUN) python3 -m ctrl_weld.description --robot $(ROBOT) --camera $(CAMERA) \
+	  --weld-head $(WELD_HEAD) --out data/urdf/cell.urdf
 
 sim: ## MuJoCo cell: robot + weld head + camera + cage.
 	$(call DEFERRED,Phase 3)
