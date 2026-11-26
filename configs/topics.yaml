@@ -19,6 +19,8 @@ pipeline:
   crossings: /ctrl_weld/crossings                  # ctrl_weld_interfaces/CrossingArray
   scan_cloud: /ctrl_weld/scan_cloud                # sensor_msgs/PointCloud2, fused, base frame
   cage_model: /ctrl_weld/cage_model                # ctrl_weld_interfaces/CageModel (fitted bars + crossings)
+  planned_path: /display_planned_path              # moveit_msgs/DisplayTrajectory (MoveIt default; twin ghost + TCP path)
 # Simulation ground truth: metrics and debugging ONLY, never perception input.
 sim_gt:
   cage: /sim/gt/cage                               # std_msgs/String (Cage JSON)
+  contacts: /sim/gt/contacts                       # std_msgs/String (contacts JSON, see docs/twin.md)
