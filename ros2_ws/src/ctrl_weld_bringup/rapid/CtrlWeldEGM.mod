@@ -2,11 +2,14 @@ MODULE CtrlWeldEGM
 !======================================================================================
 ! ctrl_weld: EGM joint streaming for ros2_control (abb_hardware_interface).
 !
-! Load into task T_ROB1 (RobotStudio: right-click T_ROB1 > Load Module, or the
-! FlexPendant), set PP to main, run. Requires the RobotWare option
-! "Externally Guided Motion" and a Transmission Protocol entry:
-!   Controller > Configuration > Communication > Transmission Protocol > Add
-!   Name ROB_1, Type UDPUC, Remote Address <ROS PC IP>, Remote port 6511, Local port 0
+! Load into task T_ROB1 next to the existing program (RobotStudio: right-click
+! T_ROB1 > Load Module, or the FlexPendant), then "PP to Routine" ->
+! CtrlWeldEGM_run, and run. The procedure is NOT called main, so it does not
+! clash with the cell's own program. Requires the RobotWare option
+! "Externally Guided Motion" (3124-1) and a UDPUC device (RobotWare 7:
+! Configuration > Communication > UDP Unicast Device, cfg SIO/UDPUC_HOST):
+!   Name ROB_1, Type UDPUC, RemoteAddress <ROS PC IP>, RemotePortNumber 6511,
+!   LocalPortNumber 0
 !
 ! Differences from abb_ros2's TRob1Main.mod (BSD-3, (c) 2018 ABB Schweiz AG):
 !   * NO move to a home pose: EGM starts at the current position, so nothing moves
@@ -24,7 +27,7 @@ MODULE CtrlWeldEGM
     ! Convergence condition [deg]: when the robot is within this of the reference.
     LOCAL VAR egm_minmax egm_cond := [-0.1, 0.1];
 
-    PROC main()
+    PROC CtrlWeldEGM_run()
         EGMReset egm_id;
         EGMGetId egm_id;
         ! "default" = EGM default config; "ROB_1" = Transmission Protocol name.

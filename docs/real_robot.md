@@ -14,7 +14,7 @@ The controller is the UDP client: it sends `EgmRobot` messages (joint feedback, 
 ## 1. Controller setup (once, RobotStudio or FlexPendant)
 1. **Option:** check that RobotWare has **Externally Guided Motion**. The option number differs between RobotWare 6 (689-1) and 7, so search by name. Without it, use the RAPID export fallback.
 2. **Network:** connect the laptop to the OmniCore **MGMT** port (controller 192.168.125.1). Give the laptop a **fixed** IP on that subnet, for example `sudo nmcli con mod <con> ipv4.method manual ipv4.addresses 192.168.125.50/24`. Check with `ping 192.168.125.1`.
-3. **Transmission Protocol:** Controller > Configuration > Communication > Transmission Protocol > Add:
+3. **UDP device** (RobotWare 7: Configuration > Communication > UDP Unicast Device, RWS `cfg/SIO/UDPUC_HOST`; older docs call it Transmission Protocol). Add:
    - Name: `ROB_1`
    - Type: `UDPUC`
    - Remote Address: the laptop IP (for example 192.168.125.50)
@@ -38,7 +38,7 @@ Measured on 2026-11-27: the driver connects at once, with about 250 EGM replies 
 Two people: one on the FlexPendant with the enabling device and the emergency stop, one on the laptop. Clear the cell. Keep the cage off the table for the first moves.
 
 1. Start ROS first: `make real` (add `REAL_ARGS="twin:=true"` for the browser twin). It waits up to about 50 s for the first EGM message.
-2. On the FlexPendant: motors on, PP to main in `CtrlWeldEGM`, then Play. The log shows `Connected to robot`, then `successfully started`.
+2. On the FlexPendant: motors on, "PP to Routine" `CtrlWeldEGM_run`, then Play (in manual mode, hold the enabling device). The log shows `Connected to robot`, then `successfully started`.
 3. **Read only:** `make jog` without `CONFIRM`. This prints the current joint_6 and the planned move, and moves nothing. `make shell`, then `ros2 topic echo --once /joint_states`, shows all joints in rad. Compare them with the FlexPendant's joint jog view (degrees). If the values or signs disagree, stop: the URDF zero or direction is off.
 4. **First motion:** `make jog JOINT=joint_6 DELTA=5 CONFIRM=1`. Then do the other joints one at a time with small deltas, `DELTA=-3` and so on.
 5. Only then use MoveIt or planner motions, with `motion.velocity_scaling` at 0.25 or lower.
