@@ -14,7 +14,7 @@ python3 - <<'PY'
 import importlib
 
 for module in ("numpy", "mujoco", "open3d", "rerun", "scipy", "skimage", "cv2",
-               "trimesh", "yaml", "pytest"):
+               "trimesh", "yaml", "pytest", "pyrealsense2", "google.protobuf"):
     try:
         mod = importlib.import_module(module)
     except Exception as exc:  # diagnostic script
@@ -26,7 +26,8 @@ PY
 echo
 echo "== ROS packages =="
 for pkg in moveit_ros_move_group moveit_py pick_ik joint_trajectory_controller abb_hardware_interface \
-           xacro rmw_cyclonedds_cpp rosbag2_storage_mcap abb_crb15000_support abb_resources; do
+           xacro rmw_cyclonedds_cpp rosbag2_storage_mcap abb_crb15000_support abb_resources \
+           realsense2_camera; do
   if prefix=$(ros2 pkg prefix "$pkg" 2>/dev/null); then
     echo "$pkg: $prefix"
   else

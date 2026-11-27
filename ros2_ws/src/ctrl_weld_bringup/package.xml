@@ -20,6 +20,7 @@
   <exec_depend>sensor_msgs</exec_depend>
   <!-- abb_hardware_interface lives in the image underlay (/opt/abb_ws, ADR-006). -->
   <exec_depend>abb_hardware_interface</exec_depend>
+  <exec_depend>realsense2_camera</exec_depend>
   <exec_depend>ctrl_weld_description</exec_depend>
   <exec_depend>ctrl_weld_sim</exec_depend>
   <!-- ctrl_weld_viz (twin:=true) is optional and resolved at launch time. -->

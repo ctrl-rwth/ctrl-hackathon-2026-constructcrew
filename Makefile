@@ -21,7 +21,8 @@ endef
 
 .PHONY: help setup build doctor test test-py test-ros lint format shell up down clean \
         urdf sim sim-smoke viz viz-fake viz-demo eval demo rapid \
-        real real-mock egm-fake jog egm-proto
+        real real-mock egm-fake jog egm-proto \
+        camera-udev camera-list camera-snap camera-view camera camera-ros-snap camera-viewer
 
 help: ## List available targets.
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -113,7 +114,7 @@ real: build ## REAL ROBOT: ros2_control over EGM (REAL_ARGS="rviz:=true twin:=tr
 	$(RUN) ros2 launch ctrl_weld_bringup real.launch.py robot:=real hardware:=abb $(REAL_ARGS)
 
 real-mock: build ## real.launch.py with mock hardware (no robot), dry run of the real stack.
-	$(RUN) ros2 launch ctrl_weld_bringup real.launch.py robot:=real hardware:=mock $(REAL_ARGS)
+	$(RUN) ros2 launch ctrl_weld_bringup real.launch.py robot:=real hardware:=mock camera_driver:=false $(REAL_ARGS)
 
 EGM_ARGS ?=
 egm-fake: ## Fake ABB controller: streams EGM to 127.0.0.1:6511, so `make real` runs without a robot.
@@ -125,6 +126,32 @@ jog: build ## Move JOINT (joint_6) by DELTA (5) deg and back at <= 5 deg/s; dry 
 
 egm-proto: ## Regenerate python/ctrl_weld/robot/egm/egm_pb2.py from egm.proto (protoc 3.21).
 	$(RUN) bash -c 'cd python/ctrl_weld/robot/egm && protoc --python_out=. egm.proto'
+
+# RealSense D405 (ADR-007, docs/camera.md). camera-udev is the one HOST step.
+CAMERA_ARGS ?=
+camera-udev: ## HOST (sudo): install RealSense udev rules so the container can open the camera.
+	sudo cp docker/udev/99-realsense-libusb.rules /etc/udev/rules.d/
+	sudo udevadm control --reload-rules && sudo udevadm trigger
+	@echo "udev rules installed; re-plug the camera."
+
+camera-list: ## List connected RealSense devices (serial, firmware, USB type).
+	$(RUN) python3 -m ctrl_weld.camera.realsense list
+
+camera-snap: ## pyrealsense2: grab aligned RGB + depth -> data/camera/<time>/ (PNG + intrinsics).
+	$(RUN) python3 -m ctrl_weld.camera.realsense snap $(CAMERA_ARGS)
+
+camera-view: ## pyrealsense2: live RGB + depth + 3D cloud in the Rerun web viewer (:9090).
+	@echo "Rerun web viewer: http://localhost:9090/?url=ws://localhost:9877"
+	$(RUN) python3 -m ctrl_weld.camera.realsense view $(CAMERA_ARGS)
+
+camera: build ## ROS 2 D405 driver with our topic names (CAMERA_ARGS="publish_tf:=true").
+	$(RUN) ros2 launch ctrl_weld_bringup camera.launch.py $(CAMERA_ARGS)
+
+camera-ros-snap: build ## Save one RGB + depth frame from the ROS camera topics (camera, sim or robot).
+	$(RUN) ros2 run ctrl_weld_bringup camera_snapshot
+
+camera-viewer: ## Intel realsense-viewer GUI (X11; run `xhost +local:` on the host first).
+	$(RUN) realsense-viewer
 
 demo: ## Full sim run: scan, detect, plan, execute.
 	$(call DEFERRED,Phase 6)

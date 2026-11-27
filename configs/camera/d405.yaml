@@ -1,4 +1,4 @@
-# Intel RealSense D405 (default wrist camera, ADR-003). Short-range stereo,
+# Intel RealSense D405 (the hackathon wrist camera, confirmed on site; ADR-007). Short-range stereo,
 # 18 mm baseline, global-shutter OV9782 imagers; colour comes from the left
 # imager, so colour and depth share one viewpoint.
 # Sources: intelrealsense.com/depth-camera-d405 and the D400 series datasheet
@@ -23,7 +23,7 @@ color:
   # Intrinsics: derived from hfov with square pixels and a centred principal
   # point (fx = fy = (width/2) / tan(hfov/2) = 446.8 px). Datasheet vertical FOV
   # (58 deg) is for the 1280x800 sensor; at 16:9 this gives ~56 deg. Override with
-  # the real camera_info on day 1:
+  # the real factory intrinsics (`make camera-snap` prints them and the offset):
   # fx: 446.8  # px
   # fy: 446.8  # px
   # cx: 424.0  # px

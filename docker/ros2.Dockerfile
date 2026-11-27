@@ -102,6 +102,19 @@ RUN set -e; cd /tmp \
               --packages-select abb_libegm abb_librws abb_egm_rws_managers abb_hardware_interface' \
     && rm -rf /opt/abb_ws/build /opt/abb_ws/log
 
+# Intel RealSense D405 (confirmed wrist camera, ADR-007): librealsense 2.59.1 with
+# tools (rs-enumerate-devices, realsense-viewer) and the realsense2_camera ROS 2
+# node from the ROS apt repo, plus the matching pyrealsense2 wheel in the venv.
+# librealsense here uses the libusb (RSUSB) backend: no kernel patches, but the
+# host needs docker/udev/99-realsense-libusb.rules (`make camera-udev`).
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ros-jazzy-librealsense2=2.59.1-* \
+      ros-jazzy-realsense2-camera=4.59.1-* \
+      ros-jazzy-realsense2-description=4.59.1-* \
+      usbutils \
+    && rm -rf /var/lib/apt/lists/* \
+    && /opt/venv/bin/pip install --no-cache-dir pyrealsense2==2.59.1.11053
+
 COPY docker/entrypoint.sh /entrypoint.sh
 RUN chmod 0755 /entrypoint.sh /opt/ament_wrap.sh \
     && mkdir -p /tmp/home && chmod 1777 /tmp/home

@@ -2,7 +2,7 @@
 
 Find every open crossing on a partly tied rebar cage and reach each one with an ABB cobot's weld head at a good angle, without collisions. Hackathon prep for the nesseler reinforcement challenge.
 
-**Status:** P1–P4 done: scaffold, cage generator, robot cell description, MuJoCo sim node and live Rerun twin. Perception v0 (P5) runs on synthetic scans (`make eval`). Real robot (CRB 15000-12/1.27) connects over EGM with `make real` (runbook: [`docs/real_robot.md`](docs/real_robot.md)); next: perception ROS node on sim frames, then weld poses + planning (P6). See [`PLAN.md`](PLAN.md) for the roadmap and [`AGENTS.md`](AGENTS.md) for conventions.
+**Status:** P1–P4 done: scaffold, cage generator, robot cell description, MuJoCo sim node and live Rerun twin. Perception v0 (P5) runs on synthetic scans (`make eval`). Real robot (CRB 15000-12/1.27) connects over EGM with `make real` (runbook: [`docs/real_robot.md`](docs/real_robot.md)); the D405 camera SDK and ROS driver are in the image ([`docs/camera.md`](docs/camera.md)); next: perception ROS node on sim frames, then weld poses + planning (P6). See [`PLAN.md`](PLAN.md) for the roadmap and [`AGENTS.md`](AGENTS.md) for conventions.
 
 ## Pipeline
 ```
@@ -33,13 +33,19 @@ make real-mock                         # real stack with mock hardware (no robot
 make egm-fake  &  make real            # real driver against a fake ABB controller
 make real REAL_ARGS="twin:=true"       # REAL ROBOT (start CtrlWeldEGM.mod on the controller)
 make jog JOINT=joint_6 DELTA=5 CONFIRM=1  # first-motion test: one joint, 5 deg and back, 5 deg/s
+
+# RealSense D405 (docs/camera.md)
+make camera-udev                       # HOST, once: udev rules, then re-plug
+make camera-snap                       # RGB + depth PNGs + intrinsics check -> data/camera/
+make camera-view                       # live RGB / depth / cloud in the Rerun web viewer
+make camera                            # ROS 2 driver on /camera/... (same topics as the sim)
 ```
 
 ## Hardware assumptions (all configurable)
 | Thing | Default | Where to change |
 |---|---|---|
 | Robot | ABB GoFa CRB 15000-12/1.27, confirmed on site (`ros-industrial/abb` description, `abb_ros2` EGM driver) | `configs/robot/gofa_crb15000_12_127.yaml` |
-| Camera | Intel RealSense D405 | `configs/camera/*.yaml` |
+| Camera | Intel RealSense D405, confirmed on site (librealsense 2.59.1, `realsense2_camera`) | `configs/camera/d405.yaml` |
 | Weld head | parametric primitives on `tool0` | `ctrl_weld_description` |
 | ROS names | `configs/topics.yaml` | remap at launch |
 

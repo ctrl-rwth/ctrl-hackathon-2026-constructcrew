@@ -16,9 +16,17 @@ services:
     network_mode: host
     ipc: host
     command: ["sleep", "infinity"]
+    # USB cameras (RealSense D405, libusb backend): the USB device tree plus a
+    # cgroup rule for USB char devices (major 189), so hot-plugged cameras work
+    # without --privileged. Host udev rules make the nodes user-accessible
+    # (`make camera-udev`).
+    device_cgroup_rules:
+      - "c 189:* rmw"
     volumes:
       - ..:/ws
       - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      - /dev/bus/usb:/dev/bus/usb
+      - /run/udev:/run/udev:ro
     working_dir: /ws
     environment:
       HOME: /tmp/home

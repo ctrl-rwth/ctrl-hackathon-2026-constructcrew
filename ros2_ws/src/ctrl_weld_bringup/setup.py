@@ -14,7 +14,7 @@ setup(
         (f"share/{PACKAGE}/launch", glob("launch/*.launch.py")),
         (f"share/{PACKAGE}/rapid", glob("rapid/*.mod")),
         # Plain #!/usr/bin/env python3 scripts (AGENTS.md "ament_python executables").
-        (f"lib/{PACKAGE}", ["scripts/jog_joint"]),
+        (f"lib/{PACKAGE}", ["scripts/jog_joint", "scripts/camera_snapshot"]),
     ],
     install_requires=["setuptools"],
     zip_safe=True,

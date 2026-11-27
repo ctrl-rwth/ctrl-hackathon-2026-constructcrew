@@ -17,8 +17,9 @@ as the sim (ADR-004), so MoveIt, the planner and the twin are unchanged.
 - ``joint_state_broadcaster`` -> ``/joint_states``; ``joint_trajectory_controller``
   (path tolerance aborts a goal on large tracking error).
 - ``robot_state_publisher`` with the same cell URDF as the sim (+ ``<ros2_control>``).
-- Optional: ``rviz:=true``, ``twin:=true`` (Rerun), ``camera_driver:=true``
-  (realsense2_camera if installed).
+- The RealSense D405 driver (``camera.launch.py``, ``camera_driver:=false`` to
+  skip); camera TF comes from the cell URDF.
+- Optional: ``rviz:=true``, ``twin:=true`` (Rerun).
 
 Speed: nothing here limits speed. Limits come from the clients (MoveIt scaling
 ``motion.velocity_scaling``, ``jog_joint`` caps), the RAPID module
@@ -60,7 +61,7 @@ ARGS = {
     "twin": ("false", "start the Rerun twin"),
     "web_port": ("9090", "twin web viewer HTTP port"),
     "ws_port": ("9877", "twin Rerun WebSocket port"),
-    "camera_driver": ("false", "start realsense2_camera (rs_launch.py) if installed"),
+    "camera_driver": ("true", "start the RealSense D405 driver (camera.launch.py)"),
 }
 
 
@@ -207,21 +208,15 @@ def _setup(context: LaunchContext) -> list:
                 )
             )
     if _truthy(a["camera_driver"]):
-        try:
-            rs = Path(get_package_share_directory("realsense2_camera"))
-        except PackageNotFoundError:
-            actions.append(
-                LogInfo(
-                    msg="[real.launch] realsense2_camera is not installed; no camera."
-                )
+        share = Path(get_package_share_directory("ctrl_weld_bringup"))
+        actions.append(
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(
+                    str(share / "launch" / "camera.launch.py")
+                ),
+                launch_arguments={"camera": a["camera"]}.items(),
             )
-        else:
-            actions.append(
-                IncludeLaunchDescription(
-                    PythonLaunchDescriptionSource(str(rs / "launch" / "rs_launch.py")),
-                    launch_arguments={"align_depth.enable": "true"}.items(),
-                )
-            )
+        )
     return actions
 
 

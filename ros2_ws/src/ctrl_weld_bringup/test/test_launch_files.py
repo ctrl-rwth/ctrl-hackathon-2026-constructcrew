@@ -74,3 +74,25 @@ def test_real_launch_rejects_bad_hardware() -> None:
     ctx.launch_configurations.update({"robot": "real", "hardware": "ur"})
     actions = mod._setup(ctx)
     assert isinstance(actions[-1], Shutdown)
+
+
+def test_camera_launch_matches_topics_and_config() -> None:
+    import yaml
+    from ctrl_weld.config import CONFIG_ROOT
+    from launch_ros.actions import Node
+
+    mod = load("camera.launch.py")
+    params = mod.realsense_params("d405")
+    assert params["depth_module.color_profile"] == "848x480x30"  # D405 colour source
+    assert params["depth_module.depth_profile"] == "848x480x30"
+    assert params["align_depth.enable"] is True
+    assert params["publish_tf"] is False  # frames come from the cell URDF
+    # Node /camera in the root namespace -> /camera/color/image_raw etc.
+    topics = yaml.safe_load((CONFIG_ROOT / "topics.yaml").read_text())["camera"]
+    for key in ("color_image", "color_info", "depth_image", "depth_info"):
+        assert (
+            topics[key].startswith("/camera/") and "/camera/camera/" not in topics[key]
+        )
+    ctx = LaunchContext()
+    (node,) = mod._setup(ctx)
+    assert isinstance(node, Node) and node.node_executable == "realsense2_camera_node"

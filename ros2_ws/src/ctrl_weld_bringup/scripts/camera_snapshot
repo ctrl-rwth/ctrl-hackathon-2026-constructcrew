@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Grab one colour + aligned depth frame from the camera topics and save PNGs.
+
+    ros2 run ctrl_weld_bringup camera_snapshot [--out data/camera] [--frames 10]
+
+Reads the topic names from configs/topics.yaml (camera.color_image,
+camera.depth_image, camera.color_info), so it works against the real D405
+(camera.launch.py) and the MuJoCo sim alike. Measures the topic rate, prints the
+camera_info intrinsics, and writes color.png, depth_mm.png (uint16 mm),
+depth_vis.png and meta.json to <out>/ros_<timestamp>/.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+import rclpy
+import yaml
+from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import CameraInfo, Image
+
+from ctrl_weld.camera.images import depth_stats, image_from_buffer, save_snapshot
+from ctrl_weld.config import CONFIG_ROOT
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    p.add_argument("--out", type=Path, default=Path("data/camera"))
+    p.add_argument("--frames", type=int, default=10, help="colour frames to wait for (rate)")
+    p.add_argument("--timeout", type=float, default=15.0, help="s")
+    ns, ros_args = p.parse_known_args()
+    topics = yaml.safe_load((Path(CONFIG_ROOT) / "topics.yaml").read_text())["camera"]
+
+    rclpy.init(args=ros_args)
+    node = Node("camera_snapshot")
+    got: dict[str, object] = {}
+    color_stamps: list[float] = []
+
+    def on_color(msg: Image) -> None:
+        got["color"] = msg
+        color_stamps.append(time.monotonic())
+
+    node.create_subscription(Image, topics["color_image"], on_color, qos_profile_sensor_data)
+    node.create_subscription(
+        Image, topics["depth_image"], lambda m: got.__setitem__("depth", m), qos_profile_sensor_data
+    )
+    node.create_subscription(
+        CameraInfo, topics["color_info"], lambda m: got.__setitem__("info", m), qos_profile_sensor_data
+    )
+    t0 = time.monotonic()
+    try:
+        while time.monotonic() - t0 < ns.timeout:
+            rclpy.spin_once(node, timeout_sec=0.1)
+            if len(color_stamps) >= ns.frames and {"color", "depth", "info"} <= got.keys():
+                break
+        missing = [k for k in ("color", "depth", "info") if k not in got]
+        if missing:
+            names = {"color": "color_image", "depth": "depth_image", "info": "color_info"}
+            print(
+                "no message on " + ", ".join(topics[names[k]] for k in missing)
+                + f" within {ns.timeout:g} s (is the camera / sim running, same ROS_DOMAIN_ID?)",
+                file=sys.stderr,
+            )
+            return 1
+        color: Image = got["color"]  # type: ignore[assignment]
+        depth: Image = got["depth"]  # type: ignore[assignment]
+        info: CameraInfo = got["info"]  # type: ignore[assignment]
+        rgb = image_from_buffer(color.width, color.height, color.encoding, color.step, color.data,
+                                bool(color.is_bigendian))
+        if rgb.ndim == 2:  # mono
+            rgb = rgb[..., None].repeat(3, axis=2)
+        rgb = rgb[..., :3]
+        depth_mm = image_from_buffer(depth.width, depth.height, depth.encoding, depth.step, depth.data,
+                                     bool(depth.is_bigendian))
+        if depth.encoding == "32FC1":  # metres -> mm
+            depth_mm = (depth_mm * 1000.0).clip(0, 65535).astype("uint16")
+        rate = (
+            (len(color_stamps) - 1) / (color_stamps[-1] - color_stamps[0])
+            if len(color_stamps) > 1
+            else float("nan")
+        )
+        k = list(info.k)
+        meta = {
+            "source": "ros",
+            "topics": topics,
+            "color_encoding": color.encoding,
+            "depth_encoding": depth.encoding,
+            "frame_id": color.header.frame_id,
+            "color_rate_hz": rate,
+            "camera_info": {"width": info.width, "height": info.height, "k": k,
+                            "distortion_model": info.distortion_model, "d": list(info.d)},
+        }
+        out_dir = ns.out / ("ros_" + datetime.now().strftime("%Y%m%d_%H%M%S"))
+        paths = save_snapshot(out_dir, rgb, depth_mm, meta)
+        st = depth_stats(depth_mm)
+        print(f"colour {color.width}x{color.height} {color.encoding} @ {rate:.1f} Hz, frame {color.header.frame_id}")
+        print(f"camera_info fx={k[0]:.1f} fy={k[4]:.1f} cx={k[2]:.1f} cy={k[5]:.1f} ({info.distortion_model})")
+        print(f"rgb mean {rgb.reshape(-1, 3).mean(axis=0).round(1).tolist()}; depth {depth.encoding} "
+              f"{depth.width}x{depth.height}: valid {st.valid_fraction * 100:.0f} %, median {st.median_mm:.0f} mm")
+        print("wrote " + ", ".join(str(p) for p in paths))
+        return 0
+    finally:
+        node.destroy_node()
+        rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -112,6 +112,7 @@ P1–P4 deliver the "visual" and the sim the team develops against. P5–P6 deli
 ## Progress (2026-11-27, at the hackathon)
 - Robot confirmed: **CRB 15000-12/1.27**. The 5/0.95 config is removed; the 12/1.27 home pose was re-solved by IK so the camera has the same view as before (ADR-006).
 - Real-robot path: `abb_ros2`'s `abb_hardware_interface` (EGM only, `configure_via_rws=false`) built into the image; `real.launch.py` (ros2_control, joint trajectory controller, `robot:=real` interlock, `hardware:=mock`); RAPID module `CtrlWeldEGM.mod`; `jog_joint`; fake EGM controller. Tested end to end against the fake controller: about 250 Hz EGM, jog of 5 deg reached to 0.001 deg. Runbook: `docs/real_robot.md`.
+- Camera confirmed: **RealSense D405**. librealsense 2.59.1, realsense2_camera 4.59.1 and pyrealsense2 are in the image, with USB passthrough. `make camera-snap` / `camera-view` (pyrealsense2) and `make camera` (ROS, the same topics as the sim); `camera_snapshot` was tested against the sim. Not yet run on the real camera (none attached). Runbook: `docs/camera.md` (ADR-007).
 - Next on the robot: EGM option + Transmission Protocol on the controller, then a read-only joint check, then jog.
 - The paused Phase 6 worktrees still reference the 5/0.95; switch them to the 12/1.27 when resuming.
 

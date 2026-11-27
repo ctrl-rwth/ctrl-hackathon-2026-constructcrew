@@ -19,6 +19,8 @@ Single reference for environment pins. Change a pin only with an ADR and a green
 | OpenCV (headless) | 4.10.0.84 | venv | 4.12 requires numpy>=2 |
 | trimesh | 4.8.3 | venv | Mesh loading (STL → Rerun / MuJoCo) |
 | pytest / ruff | 8.4.2 / 0.17.6 | venv | ruff default config |
+| librealsense / realsense2_camera | `ros-jazzy-librealsense2` 2.59.1, `ros-jazzy-realsense2-camera` 4.59.1 (apt, pinned) | image | D405 driver + tools (`rs-enumerate-devices`, `realsense-viewer`); libusb backend, host needs `docker/udev/99-realsense-libusb.rules` (ADR-007) |
+| pyrealsense2 | 2.59.1.11053 | venv | Same librealsense release as the apt package; `ctrl_weld.camera.realsense` |
 | protobuf (Python) | 4.21.12 | venv | Same release as apt `protoc` 3.21.12 that generates `egm_pb2.py` (fake EGM controller, ADR-006) |
 | ABB description | `ros-industrial/abb` @ `45f4769` (ros2 branch, 2025-05-06) | image `/opt/abb_ws` | `abb_crb15000_support`, `abb_resources`; catkin packages wrapped as ament data packages (ADR-003) |
 | ABB driver | `PickNikRobotics/abb_ros2` @ `e6486f7` (rolling, 2026-09-08), only `abb_hardware_interface` | image `/opt/abb_ws` | ros2_control plugin over EGM; built from source, not released for Jazzy (ADR-006) |
