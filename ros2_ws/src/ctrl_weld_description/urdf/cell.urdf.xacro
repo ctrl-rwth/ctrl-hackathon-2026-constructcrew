@@ -5,7 +5,7 @@
   Args are generated from configs/{robot,camera,weld_head,cell}/*.yaml by
   `ctrl_weld.description.cell_xacro_args()`; use `build_cell_urdf()` /
   `make urdf`, which also adds the robot link inertials (the ABB description has
-  none). The defaults below equal the default configs (gofa_crb15000_5_95, d405,
+  none). The defaults below equal the default configs (gofa_crb15000_12_127, d405,
   dummy_torch, default cell); a unit test keeps them in sync.
 
   Units: m, rad, kg. `world`: table top surface under the robot base centre, z up.
@@ -14,8 +14,8 @@
   <!-- Robot: description package + macro file + macro name (configs/robot) -->
   <xacro:arg name="robot_package" default="abb_crb15000_support"/>
   <!-- robot_xacro: absolute path of the macro file (package share dir + description.xacro_file) -->
-  <xacro:arg name="robot_xacro" default="$(find abb_crb15000_support)/urdf/crb15000_5_95_macro.xacro"/>
-  <xacro:arg name="robot_macro" default="abb_crb15000_5_95"/>
+  <xacro:arg name="robot_xacro" default="$(find abb_crb15000_support)/urdf/crb15000_12_127_macro.xacro"/>
+  <xacro:arg name="robot_macro" default="abb_crb15000_12_127"/>
   <xacro:arg name="robot_prefix" default=""/>
   <xacro:arg name="robot_base" default="base_link"/>
   <xacro:arg name="tool_mount" default="tool0"/>

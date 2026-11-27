@@ -141,7 +141,7 @@ class TwinNode(Node):
             # Robot model: auto (topic, then config after a timeout) | topic | config
             "urdf_source": "auto",
             "robot_description_timeout": 3.0,  # s (steady), auto mode only
-            "robot": "gofa_crb15000_5_95",  # configs/robot/<name>
+            "robot": "gofa_crb15000_12_127",  # configs/robot/<name>
             "camera": "d405",  # configs/camera/<name>
             "weld_head": "dummy_torch",  # configs/weld_head/<name>
             "cell": "default",  # configs/cell/<name>

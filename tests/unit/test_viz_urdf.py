@@ -159,11 +159,12 @@ ABB_SHARE = find_package_share("abb_crb15000_support")
 )
 def test_abb_crb15000_xacro_smoke() -> None:
     assert ABB_SHARE is not None
-    model = UrdfModel.from_xacro(ABB_SHARE / "urdf" / "crb15000_5_95.xacro")
+    model = UrdfModel.from_xacro(ABB_SHARE / "urdf" / "crb15000_12_127.xacro")
     assert model.root == "base_link"
     assert model.joint_names == [f"joint_{i}" for i in range(1, 7)]
     T = model.fk_all({})["tool0"]
-    np.testing.assert_allclose(T[:3, 3], [0.571, 0.0, 0.899], atol=1e-9)
+    # 12/1.27 at zero: x = 0.534 + 0.101, z = 0.338 + 0.707 + 0.110 + 0.080 [m].
+    np.testing.assert_allclose(T[:3, 3], [0.635, 0.0, 1.235], atol=1e-9)
     np.testing.assert_allclose(T[:3, 2], [1.0, 0.0, 0.0], atol=1e-9)  # tool z out
     meshes = [v.geometry for link in model.links.values() for v in link.visuals]
     assert len(meshes) == 7

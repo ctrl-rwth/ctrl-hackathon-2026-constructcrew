@@ -32,7 +32,7 @@ from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
 ARGS = {
-    "robot": ("gofa_crb15000_5_95", "configs/robot/<name>.yaml or a path"),
+    "robot": ("gofa_crb15000_12_127", "configs/robot/<name>.yaml or a path"),
     "camera": ("d405", "configs/camera/<name>.yaml or a path"),
     "weld_head": ("dummy_torch", "configs/weld_head/<name>.yaml or a path"),
     "cell": ("default", "configs/cell/<name>.yaml or a path"),

@@ -26,7 +26,7 @@ ARGS = {
     "web_port": ("9090", "web viewer HTTP port (web mode)"),
     "ws_port": ("9877", "Rerun WebSocket port (web mode)"),
     "use_sim_time": ("false", "use /clock (sim) for the node clock"),
-    "robot": ("gofa_crb15000_5_95", "configs/robot/<name> (URDF fallback)"),
+    "robot": ("gofa_crb15000_12_127", "configs/robot/<name> (URDF fallback)"),
     "camera": ("d405", "configs/camera/<name> (URDF fallback)"),
     "weld_head": ("dummy_torch", "configs/weld_head/<name> (URDF fallback)"),
     "cell": ("default", "configs/cell/<name> (URDF fallback)"),

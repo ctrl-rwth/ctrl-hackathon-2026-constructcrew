@@ -239,6 +239,16 @@ class RobotSimConfig:
 
 
 @dataclass(frozen=True)
+class RobotRealConfig:
+    """Real controller connection (ADR-006). The controller sends EGM to us."""
+
+    egm_port: int  # UDP port on this PC that abb_hardware_interface listens on
+    rws_ip: str  # OmniCore RWS address (optional, not needed for EGM streaming)
+    rws_port: int
+    controller_rate: float  # Hz, ros2_control update rate
+
+
+@dataclass(frozen=True)
 class RobotConfig:
     name: str
     description_package: str
@@ -257,6 +267,7 @@ class RobotConfig:
     acceleration_scaling: float
     max_acceleration: dict[str, float]  # rad/s^2
     sim: RobotSimConfig
+    real: RobotRealConfig
     source: Path | None = field(default=None, compare=False)
 
     @property
@@ -265,7 +276,7 @@ class RobotConfig:
         return tuple(self.home[j] for j in self.joint_names)
 
 
-def load_robot_config(name_or_path: str | Path = "gofa_crb15000_5_95") -> RobotConfig:
+def load_robot_config(name_or_path: str | Path = "gofa_crb15000_12_127") -> RobotConfig:
     r, path = _reader("robot", name_or_path)
     desc = r.sub("description")
     joints_raw = r.raw("joints")
@@ -293,6 +304,7 @@ def load_robot_config(name_or_path: str | Path = "gofa_crb15000_5_95") -> RobotC
         raise ConfigError(
             f"{controller.where}: 'follow_joint_trajectory' must be absolute"
         )
+    real = r.sub("real")
     gravcomp = sim.raw("gravity_compensation", True)
     if not isinstance(gravcomp, bool):
         raise ConfigError(f"{sim.where}: 'gravity_compensation' must be true/false")
@@ -321,6 +333,12 @@ def load_robot_config(name_or_path: str | Path = "gofa_crb15000_5_95") -> RobotC
             damping=joint.per_joint("damping", joints),
             armature=joint.per_joint("armature", joints),
             inertials=inertials,
+        ),
+        real=RobotRealConfig(
+            egm_port=int(real.number("egm_port", lo=1, hi=65535)),
+            rws_ip=real.text("rws_ip"),
+            rws_port=int(real.number("rws_port", lo=1, hi=65535)),
+            controller_rate=real.number("controller_rate", lo=1.0, hi=1000.0),
         ),
         source=path,
     )

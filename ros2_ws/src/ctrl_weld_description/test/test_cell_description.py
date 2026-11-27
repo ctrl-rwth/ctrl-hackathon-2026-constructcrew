@@ -36,7 +36,7 @@ CAMERA_LINKS = ["camera_link", "camera_color_frame", "camera_color_optical_frame
 
 
 def test_configs_present() -> None:
-    assert "gofa_crb15000_5_95" in ROBOTS and "gofa_crb15000_12_127" in ROBOTS
+    assert ROBOTS == ["gofa_crb15000_12_127"]
     assert {"d405", "d435i", "zivid2_plus_m60"} <= set(CAMERAS)
     assert "dummy_torch" in WELD_HEADS
 
@@ -89,7 +89,7 @@ def test_cell_urdf(robot: str, camera: str) -> None:
 
 @pytest.mark.parametrize("weld_head", WELD_HEADS)
 def test_tcp_matches_config(weld_head: str) -> None:
-    urdf = build_cell_urdf("gofa_crb15000_5_95", "d405", weld_head)
+    urdf = build_cell_urdf("gofa_crb15000_12_127", "d405", weld_head)
     model = UrdfModel(urdf)
     expected = load_weld_head_config(weld_head).tcp_in_mount()
     np.testing.assert_allclose(model.fk("weld_tcp", base="tool0"), expected, atol=1e-9)

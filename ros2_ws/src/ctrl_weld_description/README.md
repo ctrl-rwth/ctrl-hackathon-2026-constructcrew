@@ -16,7 +16,7 @@ Cell description: world + table + robot (selected by config) + parametric weld h
 ```bash
 make urdf ROBOT=gofa_crb15000_12_127 CAMERA=d435i     # -> data/urdf/cell.urdf
 python3 -m ctrl_weld.description --camera zivid2_plus_m60 --out /tmp/cell.urdf
-ros2 launch ctrl_weld_description view.launch.py robot:=gofa_crb15000_5_95 camera:=d405 weld_head:=dummy_torch rviz:=true
+ros2 launch ctrl_weld_description view.launch.py robot:=gofa_crb15000_12_127 camera:=d405 weld_head:=dummy_torch rviz:=true
 ```
 Always generate the URDF through `ctrl_weld.description.build_cell_urdf()` (the
 launch file does): it also adds the robot link inertials, which the ABB macro lacks.

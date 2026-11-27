@@ -60,7 +60,7 @@ OPTICAL_FRAME = "camera_color_optical_frame"
 WORLD_FRAME = "world"
 
 PARAMS: dict[str, Any] = {
-    "robot": "gofa_crb15000_5_95",  # configs/robot/<name> or path
+    "robot": "gofa_crb15000_12_127",  # configs/robot/<name> or path
     "camera": "d405",  # configs/camera/<name> or path
     "weld_head": "dummy_torch",  # configs/weld_head/<name> or path
     "cell": "default",  # configs/cell/<name> or path

@@ -41,9 +41,9 @@ def test_robot_configs_load(name: str) -> None:
     assert cfg.follow_joint_trajectory_action.startswith(f"/{cfg.controller_name}/")
 
 
-def test_gofa_5_95_total_mass_matches_datasheet() -> None:
-    cfg = load_robot_config("gofa_crb15000_5_95")
-    assert sum(i.mass for i in cfg.sim.inertials.values()) == pytest.approx(28.0)
+def test_gofa_12_127_total_mass_matches_datasheet() -> None:
+    cfg = load_robot_config("gofa_crb15000_12_127")
+    assert sum(i.mass for i in cfg.sim.inertials.values()) == pytest.approx(48.0)
 
 
 @pytest.mark.parametrize("name", CAMERAS)
@@ -55,7 +55,9 @@ def test_camera_configs_load(name: str) -> None:
     assert k[1, 2] == pytest.approx(cam.color.height / 2)
     assert 10 < cam.fovy_deg < 90
     assert cam.min_range < cam.optimal_range[0] + 1e-9
-    assert cam.mount_parent == load_robot_config("gofa_crb15000_5_95").tool_mount_frame
+    assert (
+        cam.mount_parent == load_robot_config("gofa_crb15000_12_127").tool_mount_frame
+    )
     # Noise grows with depth and stays below 2 % within the optimal range.
     z = np.linspace(cam.min_range, cam.max_range, 10)
     sigma = cam.depth_sigma(z)
@@ -146,7 +148,7 @@ def test_cell_config() -> None:
 )
 def test_validation_errors(tmp_path: Path, kind: str, mutate, match: str) -> None:
     default = {
-        "robot": "gofa_crb15000_5_95",
+        "robot": "gofa_crb15000_12_127",
         "camera": "d405",
         "weld_head": "dummy_torch",
     }[kind]

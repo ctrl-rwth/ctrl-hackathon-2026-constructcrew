@@ -25,7 +25,7 @@ PY
 
 echo
 echo "== ROS packages =="
-for pkg in moveit_ros_move_group moveit_py pick_ik joint_trajectory_controller \
+for pkg in moveit_ros_move_group moveit_py pick_ik joint_trajectory_controller abb_hardware_interface \
            xacro rmw_cyclonedds_cpp rosbag2_storage_mcap abb_crb15000_support abb_resources; do
   if prefix=$(ros2 pkg prefix "$pkg" 2>/dev/null); then
     echo "$pkg: $prefix"
@@ -36,9 +36,9 @@ done
 
 echo
 echo "== ABB CRB 15000 xacro =="
-xacro "$(ros2 pkg prefix abb_crb15000_support)/share/abb_crb15000_support/urdf/crb15000_5_95.xacro" \
-  > /tmp/crb15000_5_95.urdf
-echo "xacro OK: $(grep -c '<joint ' /tmp/crb15000_5_95.urdf) joints"
+xacro "$(ros2 pkg prefix abb_crb15000_support)/share/abb_crb15000_support/urdf/crb15000_12_127.xacro" \
+  > /tmp/crb15000_12_127.urdf
+echo "xacro OK: $(grep -c '<joint ' /tmp/crb15000_12_127.urdf) joints"
 
 echo
 echo "== MuJoCo EGL render =="

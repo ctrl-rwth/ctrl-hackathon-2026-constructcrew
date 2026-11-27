@@ -96,7 +96,7 @@ def generate_launch_description() -> LaunchDescription:
         "mode": "web",
         "web_port": "9090",
         "ws_port": "9877",
-        "robot": "gofa_crb15000_5_95",
+        "robot": "gofa_crb15000_12_127",
         "camera": "d405",
         "weld_head": "dummy_torch",
         "cell": "default",

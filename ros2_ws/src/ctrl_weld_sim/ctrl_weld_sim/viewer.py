@@ -24,7 +24,7 @@ class SimViewer(Node):
     def __init__(self) -> None:
         super().__init__("sim_viewer")
         for name, default in (
-            ("robot", "gofa_crb15000_5_95"),
+            ("robot", "gofa_crb15000_12_127"),
             ("camera", "d405"),
             ("weld_head", "dummy_torch"),
             ("cell", "default"),

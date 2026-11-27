@@ -35,7 +35,7 @@ from ctrl_weld.sim.robot_mjcf import (
 
 @pytest.fixture(scope="module")
 def d405_model():
-    return build_robot_spec("gofa_crb15000_5_95", "d405")
+    return build_robot_spec("gofa_crb15000_12_127", "d405")
 
 
 def _fk_check(rm, data, rng: np.random.Generator, n: int) -> None:
@@ -62,7 +62,7 @@ def _fk_check(rm, data, rng: np.random.Generator, n: int) -> None:
 
 def test_model_structure(d405_model) -> None:
     m = d405_model.model
-    cfg = load_robot_config("gofa_crb15000_5_95")
+    cfg = load_robot_config("gofa_crb15000_12_127")
     assert m.nu == 6 and m.nq == 6
     assert d405_model.joint_names == cfg.joint_names
     for joint in cfg.joint_names:
@@ -150,12 +150,9 @@ def test_wrist_camera_depth_render(d405_model) -> None:
     assert radial == pytest.approx(nozzle_radius, abs=3e-3)
 
 
-@pytest.mark.parametrize(
-    ("robot", "camera"),
-    [("gofa_crb15000_12_127", "d435i"), ("gofa_crb15000_5_95", "zivid2_plus_m60")],
-)
-def test_other_configs(robot: str, camera: str) -> None:
-    rm = build_robot_spec(robot, camera)
+@pytest.mark.parametrize("camera", ["d435i", "zivid2_plus_m60"])
+def test_other_cameras(camera: str) -> None:
+    rm = build_robot_spec("gofa_crb15000_12_127", camera)
     data = mujoco.MjData(rm.model)
     _fk_check(rm, data, np.random.default_rng(1), 2)
     mujoco.mj_resetDataKeyframe(rm.model, data, rm.model.key(rm.home_key).id)

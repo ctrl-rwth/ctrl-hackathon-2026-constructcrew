@@ -352,7 +352,7 @@ def _add_cage(
 
 
 def build_cell_scene(
-    robot: RobotArg = "gofa_crb15000_5_95",
+    robot: RobotArg = "gofa_crb15000_12_127",
     camera: CameraArg = "d405",
     weld_head: WeldHeadArg = "dummy_torch",
     cell: CellArg = "default",

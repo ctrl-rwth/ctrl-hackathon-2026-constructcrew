@@ -1,7 +1,7 @@
 """View the ctrl_weld cell: robot_state_publisher + joint_state_publisher (+ RViz).
 
     ros2 launch ctrl_weld_description view.launch.py \
-        robot:=gofa_crb15000_5_95 camera:=d405 weld_head:=dummy_torch rviz:=true
+        robot:=gofa_crb15000_12_127 camera:=d405 weld_head:=dummy_torch rviz:=true
 
 The URDF comes from ``ctrl_weld.description.build_cell_urdf`` (configs/*.yaml,
 including the robot inertial estimates). joint_state_publisher (no GUI)
@@ -77,7 +77,7 @@ def generate_launch_description() -> LaunchDescription:
         [
             DeclareLaunchArgument(
                 "robot",
-                default_value="gofa_crb15000_5_95",
+                default_value="gofa_crb15000_12_127",
                 description="configs/robot/<name>.yaml or a path",
             ),
             DeclareLaunchArgument(

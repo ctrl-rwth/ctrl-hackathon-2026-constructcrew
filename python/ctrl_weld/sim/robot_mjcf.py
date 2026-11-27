@@ -130,7 +130,7 @@ def _movable_bodies(spec: mujoco.MjSpec) -> set[str]:
 
 
 def build_robot_spec(
-    robot: RobotArg = "gofa_crb15000_5_95",
+    robot: RobotArg = "gofa_crb15000_12_127",
     camera: CameraArg = "d405",
     weld_head: WeldHeadArg = "dummy_torch",
     cell: CellArg = "default",

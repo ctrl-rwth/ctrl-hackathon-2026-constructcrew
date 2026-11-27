@@ -1,7 +1,12 @@
-# ABB GoFa CRB 15000-12/1.27. 12 kg payload, 1.27 m reach.
-# Units: m, rad, kg, s. Frames follow ROS-Industrial (REP-199), see
-# gofa_crb15000_5_95.yaml. Note: the ros-industrial description reuses the 5/0.95
-# meshes for link_3, link_5 and link_6.
+# ABB GoFa CRB 15000-12/1.27 (the hackathon robot, confirmed on site; ADR-006).
+# 12 kg payload, 1.27 m reach, OmniCore C30 controller.
+# Units: m, rad, kg, s. Frames follow ROS-Industrial (REP-199):
+#   base_link  robot base, z up;                       mounted in `world` via `mount`
+#   flange     at the flange face, x out of the flange  (ROS-I convention)
+#   tool0      at the flange face, z out of the flange  (= ABB tool0); tools attach here
+# Description: ros-industrial/abb @ 45f4769 wrapped in the image (/opt/abb_ws).
+# Note: that description reuses the 5/0.95 meshes for link_3, link_5 and link_6;
+# check the kinematics against the FlexPendant on day 1.
 name: gofa_crb15000_12_127
 description:
   package: abb_crb15000_support                 # ament package that holds the xacro + meshes
@@ -20,20 +25,35 @@ controller:
   name: joint_trajectory_controller
   follow_joint_trajectory: /joint_trajectory_controller/follow_joint_trajectory
 
+# Real robot connection (real.launch.py, ADR-006). The OmniCore controller is the
+# EGM UDP *client*: it sends to <this PC's IP>:egm_port, set in the controller under
+# Communication > Transmission Protocol (ROB_1, type UDPUC). The driver runs with
+# configure_via_rws=false, so RWS is not needed to stream joints.
+real:
+  egm_port: 6511                 # UDP port on this PC (abb_hardware_interface listens here)
+  rws_ip: 192.168.125.1          # OmniCore MGMT port default (RWS, optional)
+  rws_port: 443                  # OmniCore RWS 2.0 is HTTPS
+  controller_rate: 250           # Hz, ros2_control update rate (EGM cycle 4 ms)
+
 # Pose of base_link in world (table top under the base centre) [m, rad].
 mount:
   xyz: [0.0, 0.0, 0.0]   # m
   rpy: [0.0, 0.0, 0.0]   # rad
 
-# Home [rad]: tool0 z straight down, ~0.67 m above the table at x = 0.68 m.
+# Home / scan-start pose [rad]: tool0 z pointing straight down (-z world) 0.47 m
+# above the table top at x = 0.54 m, the same camera view the cage placement and
+# sim tests were designed for (solved by IK for the 12/1.27). The weld TCP is
+# ~0.16 m above the table. Away from the wrist singularity (joint_5 = 21.7 deg).
 home:
   joint_1: 0.0          # rad (0 deg)
-  joint_2: 0.1745329    # rad (10 deg)
-  joint_3: 0.5235988    # rad (30 deg)
+  joint_2: 0.2289872    # rad (13.12 deg)
+  joint_3: 0.9634217    # rad (55.20 deg)
   joint_4: 0.0          # rad (0 deg)
-  joint_5: 0.8726646    # rad (50 deg)
+  joint_5: 0.3785619    # rad (21.69 deg)
   joint_6: 0.0          # rad (0 deg)
 
+# Demo safety: MoveIt / executor scale the URDF joint limits by these factors.
+# Never raise them to make a demo pass (AGENTS.md rule 4).
 motion:
   velocity_scaling: 0.25       # fraction of URDF velocity limits
   acceleration_scaling: 0.25   # fraction of max_acceleration

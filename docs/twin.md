@@ -10,7 +10,7 @@ make viz-demo                                # writes data/twin_demo.rrd (about 
 make viz-demo MODE=save:data/other.rrd
 make viz-demo MODE=web                       # serve the web viewer, Ctrl-C to stop
 ```
-The demo is synthetic. It uses the ABB GoFa CRB 15000-5/0.95 (xacro from `abb_crb15000_support`) with a stand-in weld head and camera made of URDF primitives. It shows 10 s of a smooth joint sweep (no IK), a two-layer grid cage with 32 crossings, open crossings turning green (welded) near the torch, and a fake wrist camera. The camera's depth image, RGB image and point cloud come from projecting points sampled on the bar surfaces. Options: `python -m ctrl_weld.viz.demo --help` (`--duration`, `--fps`, `--camera-fps`, `--seed`, `--description <urdf|xacro>`, `--web-port`, `--ws-port`).
+The demo is synthetic. It uses the ABB GoFa CRB 15000-12/1.27 (xacro from `abb_crb15000_support`) with a stand-in weld head and camera made of URDF primitives. It shows 10 s of a smooth joint sweep (no IK), a two-layer grid cage with 32 crossings, open crossings turning green (welded) near the torch, and a fake wrist camera. The camera's depth image, RGB image and point cloud come from projecting points sampled on the bar surfaces. Options: `python -m ctrl_weld.viz.demo --help` (`--duration`, `--fps`, `--camera-fps`, `--seed`, `--description <urdf|xacro>`, `--web-port`, `--ws-port`).
 
 ## Open the twin
 The container uses host networking, so ports in the container are ports on the host.
@@ -52,7 +52,7 @@ ros2 launch ctrl_weld_viz twin.launch.py use_sim_time:=true   # inside the sim b
 | `mode` | `web` | `web` \| `save:<file.rrd>` \| `connect[:host:port]` \| `spawn` |
 | `web_port` / `ws_port` | `9090` / `9877` | web viewer HTTP / WebSocket ports |
 | `use_sim_time` | `false` | node clock from `/clock` |
-| `robot` `camera` `weld_head` `cell` | `gofa_crb15000_5_95` `d405` `dummy_torch` `default` | configs for the URDF fallback |
+| `robot` `camera` `weld_head` `cell` | `gofa_crb15000_12_127` `d405` `dummy_torch` `default` | configs for the URDF fallback |
 | `urdf_source` | `auto` | `auto` (`/robot_description`, else configs after 3 s) \| `topic` \| `config` |
 | `show_ground_truth` | `true` | log `/sim/gt/*` under `world/gt` |
 | `record` | empty | also record to this `.rrd` with a second node (`twin_recorder`) |

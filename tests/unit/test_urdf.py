@@ -48,7 +48,10 @@ def test_rpy_round_trip(rpy: tuple[float, float, float]) -> None:
 
 
 def test_cell_fk_matches_golden() -> None:
-    """FK of the cell URDF at random joint configs, recorded before the parser merge."""
+    """FK of the default cell URDF (CRB 15000-12/1.27) at fixed joint configs.
+
+    Regenerate ``data/cell_fk_golden.json`` only for a deliberate model change.
+    """
     import json
     from pathlib import Path
 

@@ -60,7 +60,7 @@ class FakeSources(Node):
     def __init__(self) -> None:
         super().__init__("twin_fake_sources")
         defaults: dict[str, Any] = {
-            "robot": "gofa_crb15000_5_95",  # configs/robot/<name>
+            "robot": "gofa_crb15000_12_127",  # configs/robot/<name>
             "camera": "d405",  # configs/camera/<name> (intrinsics)
             "weld_head": "dummy_torch",
             "cell": "default",

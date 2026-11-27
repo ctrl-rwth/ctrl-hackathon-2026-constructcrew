@@ -28,7 +28,7 @@ from ctrl_weld.viz import scene, session
 from ctrl_weld.viz.robot import RobotLogger
 
 ABB_PACKAGE = "abb_crb15000_support"
-ABB_XACRO = "urdf/crb15000_5_95.xacro"
+ABB_XACRO = "urdf/crb15000_12_127.xacro"
 
 # Stand-in weld head + D405-sized camera on tool0, built from URDF primitives
 # (the real one comes from ctrl_weld_description). tool0 z points out of the

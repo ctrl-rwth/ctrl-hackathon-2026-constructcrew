@@ -8,7 +8,7 @@ none; MuJoCo needs them). Weld-head and camera inertials come from the xacro.
 CLI::
 
     python -m ctrl_weld.description --out data/urdf/cell.urdf \
-        --robot gofa_crb15000_5_95 --camera d405 --weld-head dummy_torch
+        --robot gofa_crb15000_12_127 --camera d405 --weld-head dummy_torch
 
 Needs ``xacro`` (Python module or CLI) and the robot description package on
 the ament index, i.e. run it inside the Docker image.
@@ -113,7 +113,7 @@ def _cell(cell: CellArg) -> CellConfig:
 
 
 def cell_xacro_args(
-    robot: RobotArg = "gofa_crb15000_5_95",
+    robot: RobotArg = "gofa_crb15000_12_127",
     camera: CameraArg = "d405",
     weld_head: WeldHeadArg = "dummy_torch",
     cell: CellArg = "default",
@@ -264,7 +264,7 @@ def missing_inertials(urdf_xml: str) -> list[str]:
 
 
 def build_cell_urdf(
-    robot: RobotArg = "gofa_crb15000_5_95",
+    robot: RobotArg = "gofa_crb15000_12_127",
     camera: CameraArg = "d405",
     weld_head: WeldHeadArg = "dummy_torch",
     cell: CellArg = "default",
@@ -296,7 +296,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         prog="python -m ctrl_weld.description", description=__doc__
     )
     parser.add_argument(
-        "--robot", default="gofa_crb15000_5_95", help="configs/robot name or path"
+        "--robot", default="gofa_crb15000_12_127", help="configs/robot name or path"
     )
     parser.add_argument("--camera", default="d405", help="configs/camera name or path")
     parser.add_argument(
