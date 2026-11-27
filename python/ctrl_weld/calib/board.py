@@ -34,15 +34,17 @@ class Board:
 
 
 def load_board(name_or_path: str | Path = "checkerboard") -> Board:
+    """Board from ``configs/calib/<name>.yaml``: ``squares: [cols, rows]`` (squares
+    per side, as printed) and ``square_size`` [m]. Inner corners = squares - 1."""
     data = load_config("calib", name_or_path)
-    cols, rows = (int(v) for v in data["inner_corners"])
+    sq_cols, sq_rows = (int(v) for v in data["squares"])
     square = float(data["square_size"])
-    if cols < 2 or rows < 2 or square <= 0:
-        raise ValueError(f"bad board: inner_corners {cols}x{rows}, square {square}")
-    if cols == rows:
+    if sq_cols < 3 or sq_rows < 3 or square <= 0:
+        raise ValueError(f"bad board: squares {sq_cols}x{sq_rows}, square {square}")
+    if sq_cols == sq_rows:
         # A square grid has a 90-degree ambiguity: the corner order is not unique.
-        raise ValueError("use a board with different inner-corner counts (e.g. 9x6)")
-    return Board(cols, rows, square)
+        raise ValueError("use a board with different square counts (e.g. 7x8)")
+    return Board(sq_cols - 1, sq_rows - 1, square)
 
 
 @dataclass(frozen=True)

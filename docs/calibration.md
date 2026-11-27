@@ -4,7 +4,7 @@ Goal: the pose of the camera on the flange, `tool0 → camera_color_optical_fram
 
 ## 1. Board
 Set the real board in `configs/calib/checkerboard.yaml`:
-- **`inner_corners`:** count the **inner** corners (where four squares meet), not the squares. They must differ, for example 9 × 6, not 7 × 7.
+- **`squares`:** the printed squares per side, `[cols, rows]`. The default board has 7 × 8 squares; the detector uses the inner corners, 6 × 7. The two counts must differ.
 - **`square_size`:** in m. Measure the printed squares with calipers over several squares and divide; don't trust the print scale.
 
 Mount the board flat and rigid (glue it to a plate), fixed on the table. It must not move during the session.
@@ -26,7 +26,7 @@ For each view:
 At the prompt, `u` removes the last view and `q` quits. Views are saved in `data/calib/s1/`.
 
 **Good views make a good calibration:**
-- **Distance:** 15–35 cm from board to camera. The D405 works best at 7–50 cm.
+- **Distance:** about 25–45 cm from board to camera. The default board is 210 × 240 mm, and the D405 sees about 87° × 56°, so the whole board fits from about 25 cm. Stay under 50 cm, the D405's best range.
 - **Rotations:** rotate the flange about **different axes** between views, ideally 20–40° tilts and roll changes. Pure translations carry no information about the camera rotation.
 - **Coverage:** put the board in different parts of the image (centre, corners), not always in the centre.
 - **Stillness:** wait for the robot to stop before pressing Enter.

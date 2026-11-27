@@ -215,3 +215,13 @@ def test_mount_round_trip_reproduces_handeye(tmp_path) -> None:
     update_mount(path, mount.xyz, mount.rpy, "round trip")
     cam = load_camera_config(path)
     np.testing.assert_allclose(cam.mount.matrix() @ cam.optical_in_link(), X, atol=1e-6)
+
+
+def test_load_board_counts_squares(tmp_path) -> None:
+    from ctrl_weld.calib.board import load_board
+
+    assert load_board() == Board(6, 7, 0.03)  # default: 7 x 8 squares of 30 mm
+    bad = tmp_path / "b.yaml"
+    bad.write_text("squares: [8, 8]\nsquare_size: 0.03\n")
+    with pytest.raises(ValueError, match="different"):
+        load_board(bad)
