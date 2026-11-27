@@ -3,7 +3,7 @@
 <package format="3">
   <name>ctrl_weld_bringup</name>
   <version>0.1.0</version>
-  <description>Launch files for the ctrl_weld cell: sim.launch.py (MuJoCo) and real.launch.py (stub, robot:=real).</description>
+  <description>Launch files for the ctrl_weld cell: sim.launch.py (MuJoCo) and real.launch.py (ABB EGM via abb_hardware_interface, robot:=real).</description>
   <maintainer email="noreply@example.com">ctrl_weld</maintainer>
   <license>Apache-2.0</license>
 
@@ -11,6 +11,15 @@
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>robot_state_publisher</exec_depend>
   <exec_depend>rviz2</exec_depend>
+  <exec_depend>controller_manager</exec_depend>
+  <exec_depend>joint_state_broadcaster</exec_depend>
+  <exec_depend>joint_trajectory_controller</exec_depend>
+  <exec_depend>hardware_interface</exec_depend>  <!-- mock_components/GenericSystem -->
+  <exec_depend>control_msgs</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <!-- abb_hardware_interface lives in the image underlay (/opt/abb_ws, ADR-006). -->
+  <exec_depend>abb_hardware_interface</exec_depend>
   <exec_depend>ctrl_weld_description</exec_depend>
   <exec_depend>ctrl_weld_sim</exec_depend>
   <!-- ctrl_weld_viz (twin:=true) is optional and resolved at launch time. -->

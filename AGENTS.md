@@ -3,12 +3,12 @@
 Instructions for coding agents (and humans) working in this repo. The roadmap is [`PLAN.md`](PLAN.md); read it before starting a task.
 
 ## What this is
-Hackathon prep for the nesseler challenge. An ABB 6-axis cobot with a wrist-mounted 3D camera and a dummy weld head has to find every **open** crossing on a partly tied rebar cage and reach each one at a good torch angle, without collisions. The exact robot, the camera and the hackathon base repo are **unknown**, so everything hardware-specific is config (`configs/robot`, `configs/camera`) behind standard ROS interfaces. Simulation is MuJoCo; the digital twin is Rerun.
+Hackathon prep for the nesseler challenge. An ABB 6-axis cobot with a wrist-mounted 3D camera and a dummy weld head has to find every **open** crossing on a partly tied rebar cage and reach each one at a good torch angle, without collisions. The robot is an ABB GoFa **CRB 15000-12/1.27** (confirmed, ADR-006); the camera and the hackathon base repo are still **unknown**, so everything hardware-specific is config (`configs/robot`, `configs/camera`) behind standard ROS interfaces. Simulation is MuJoCo; the digital twin is Rerun.
 
 ## Repo map
 | Path | Contents |
 |---|---|
-| `python/ctrl_weld/` | Pure Python, **no ROS imports**, unit-tested: `config`, `cage` (model + generator), `sim`, `perception`, `planning`, `robot`, `eval`, `viz` |
+| `python/ctrl_weld/` | Pure Python, **no ROS imports**, unit-tested: `config`, `cage` (model + generator), `sim`, `perception`, `planning`, `robot` (ros2_control generation, fake EGM controller), `eval`, `viz` |
 | `ros2_ws/src/ctrl_weld_*` | Thin ROS 2 nodes and packages: `interfaces`, `description`, `moveit_config`, `sim`, `perception`, `planner`, `viz`, `bringup` |
 | `configs/` | `topics.yaml` (all ROS names), `robot/`, `camera/`, `cage/`, ... YAML with units and frames commented |
 | `docker/` | `ros2.Dockerfile` (deps only), `docker-compose.yml`, `doctor.sh`, `entrypoint.sh` |
@@ -17,7 +17,7 @@ Hackathon prep for the nesseler challenge. An ABB 6-axis cobot with a wrist-moun
 | `data/` | gitignored scans, bags, `.rrd` recordings; `data/runs/RUNS.md` is tracked |
 
 ## Commands (Docker only; never use a host ROS install)
-`make setup` (image) · `make build` (colcon) · `make doctor` · `make test` / `test-py` / `test-ros` · `make lint` / `format` · `make shell` · `make up` / `down`. `make cage CONFIG=beam|mat SEED=n` (ground-truth cage JSON in `data/cages/`) · `make viz-demo MODE=web|save:<f.rrd> CAGE=beam|mat SEED=n` (offline twin; web viewer at http://localhost:9090/?url=ws://localhost:9877, see `docs/twin.md`). `make viz` (live twin node, `VIZ_ARGS=...`) · `make viz-fake` (twin fed by fake sources, no sim needed). `make sim CAGE=beam|mat SEED=n [SIM_ARGS="twin:=true rviz:=true"]` (MuJoCo cell with the real robot boundary) · `make sim-smoke` (headless end-to-end check). `make eval CAGE=beam|mat SEEDS=0-9` (perception v0 metrics on synthetic scans, see `data/runs/RUNS.md`). Phase targets (`demo`, `rapid`) print "not implemented yet" until their phase lands.
+`make setup` (image) · `make build` (colcon) · `make doctor` · `make test` / `test-py` / `test-ros` · `make lint` / `format` · `make shell` · `make up` / `down`. `make cage CONFIG=beam|mat SEED=n` (ground-truth cage JSON in `data/cages/`) · `make viz-demo MODE=web|save:<f.rrd> CAGE=beam|mat SEED=n` (offline twin; web viewer at http://localhost:9090/?url=ws://localhost:9877, see `docs/twin.md`). `make viz` (live twin node, `VIZ_ARGS=...`) · `make viz-fake` (twin fed by fake sources, no sim needed). `make sim CAGE=beam|mat SEED=n [SIM_ARGS="twin:=true rviz:=true"]` (MuJoCo cell with the real robot boundary) · `make sim-smoke` (headless end-to-end check). `make eval CAGE=beam|mat SEEDS=0-9` (perception v0 metrics on synthetic scans, see `data/runs/RUNS.md`). `make real` / `real-mock` (REAL ROBOT over EGM / mock hardware; `real.launch.py` requires `robot:=real`) · `make egm-fake` (fake ABB controller for testing `make real`) · `make jog JOINT= DELTA= CONFIRM=1` (one small joint move and back), see `docs/real_robot.md`. Phase targets (`demo`, `rapid`) print "not implemented yet" until their phase lands.
 
 - The image holds dependencies only; the repo is bind-mounted at `/ws` and colcon builds into `ros2_ws/{build,install,log}` of the current checkout. A new apt/pip dependency means editing `docker/ros2.Dockerfile` + `docs/VERSIONS.md` and rebuilding with `make setup`.
 - The container runs as your host UID, `HOME=/tmp/home`.

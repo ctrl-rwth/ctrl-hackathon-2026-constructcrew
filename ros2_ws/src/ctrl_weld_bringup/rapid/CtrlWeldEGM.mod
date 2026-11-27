@@ -1,0 +1,47 @@
+MODULE CtrlWeldEGM
+!======================================================================================
+! ctrl_weld: EGM joint streaming for ros2_control (abb_hardware_interface).
+!
+! Load into task T_ROB1 (RobotStudio: right-click T_ROB1 > Load Module, or the
+! FlexPendant), set PP to main, run. Requires the RobotWare option
+! "Externally Guided Motion" and a Transmission Protocol entry:
+!   Controller > Configuration > Communication > Transmission Protocol > Add
+!   Name ROB_1, Type UDPUC, Remote Address <ROS PC IP>, Remote port 6511, Local port 0
+!
+! Differences from abb_ros2's TRob1Main.mod (BSD-3, (c) 2018 ABB Schweiz AG):
+!   * NO move to a home pose: EGM starts at the current position, so nothing moves
+!     until ROS sends a trajectory.
+!   * Speed cap: \MaxSpeedDeviation (deg/s) is enforced by the controller on top of
+!     whatever ROS sends. 20 deg/s for first tests; raise deliberately later.
+!   * On EGM communication loss the robot stops (EGM_STOP_HOLD) and the loop
+!     restarts EGM, waiting for ROS again.
+!======================================================================================
+
+    ! Max joint speed EGM may command [deg/s]. Keep low for first tests.
+    PERS num egm_max_speed_dev := 20;
+
+    LOCAL VAR egmident egm_id;
+    ! Convergence condition [deg]: when the robot is within this of the reference.
+    LOCAL VAR egm_minmax egm_cond := [-0.1, 0.1];
+
+    PROC main()
+        EGMReset egm_id;
+        EGMGetId egm_id;
+        ! "default" = EGM default config; "ROB_1" = Transmission Protocol name.
+        EGMSetupUC ROB_1, egm_id, "default", "ROB_1", \Joint;
+        EGMActJoint egm_id
+                    \J1:=egm_cond \J2:=egm_cond \J3:=egm_cond
+                    \J4:=egm_cond \J5:=egm_cond \J6:=egm_cond
+                    \MaxSpeedDeviation:=egm_max_speed_dev;
+        TPWrite "CtrlWeldEGM: EGM active, waiting for ROS on UDP";
+        WHILE TRUE DO
+            EGMRunJoint egm_id, EGM_STOP_HOLD, \J1 \J2 \J3 \J4 \J5 \J6
+                        \CondTime:=5 \RampOutTime:=5;
+        ENDWHILE
+    ERROR
+        IF ERRNO = ERR_UDPUC_COMM THEN
+            TPWrite "CtrlWeldEGM: EGM communication timed out, retrying";
+            TRYNEXT;
+        ENDIF
+    ENDPROC
+ENDMODULE

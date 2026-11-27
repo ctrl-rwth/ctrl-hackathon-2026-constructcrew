@@ -32,6 +32,6 @@ testpaths = ["tests/unit"]
 pythonpath = ["python"]
 addopts = "-q"
 
-# ruff: default config (format + lint). Only build output is excluded.
+# ruff: default config (format + lint). Only build output and generated protobuf code are excluded.
 [tool.ruff]
-extend-exclude = ["ros2_ws/build", "ros2_ws/install", "ros2_ws/log"]
+extend-exclude = ["ros2_ws/build", "ros2_ws/install", "ros2_ws/log", "python/ctrl_weld/robot/egm/egm_pb2.py"]

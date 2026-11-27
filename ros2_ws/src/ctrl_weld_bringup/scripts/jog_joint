@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Move ONE joint by a small angle and back, slowly. First-motion test tool.
+
+    ros2 run ctrl_weld_bringup jog_joint --joint joint_6 --delta-deg 5 --confirm
+
+Reads the current position from /joint_states, sends a FollowJointTrajectory
+goal out (+delta) and back (0) at <= --speed-deg-s (hard cap 10 deg/s), and
+prints the tracking result. Limits: |delta| <= 15 deg. Without --confirm it only
+prints the plan. Works the same against the sim, the mock and the real robot.
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import sys
+
+import rclpy
+from builtin_interfaces.msg import Duration
+from control_msgs.action import FollowJointTrajectory
+from rclpy.action import ActionClient
+from rclpy.node import Node
+from sensor_msgs.msg import JointState
+from trajectory_msgs.msg import JointTrajectoryPoint
+
+MAX_DELTA_DEG = 15.0
+MAX_SPEED_DEG_S = 10.0
+
+
+def _duration(t: float) -> Duration:
+    sec = int(t)
+    return Duration(sec=sec, nanosec=int(round((t - sec) * 1e9)))
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    p.add_argument("--joint", default="joint_6")
+    p.add_argument("--delta-deg", type=float, default=5.0)
+    p.add_argument("--speed-deg-s", type=float, default=5.0)
+    p.add_argument("--action", default="/joint_trajectory_controller/follow_joint_trajectory")
+    p.add_argument("--joint-states", default="/joint_states")
+    p.add_argument("--no-return", action="store_true", help="stay at +delta")
+    p.add_argument("--confirm", action="store_true", help="actually send the goal")
+    ns, ros_args = p.parse_known_args()
+    if abs(ns.delta_deg) > MAX_DELTA_DEG:
+        print(f"refusing: |delta| > {MAX_DELTA_DEG} deg", file=sys.stderr)
+        return 2
+    speed = min(abs(ns.speed_deg_s), MAX_SPEED_DEG_S)
+    if speed <= 0:
+        print("refusing: speed must be > 0", file=sys.stderr)
+        return 2
+
+    rclpy.init(args=ros_args)
+    node = Node("jog_joint")
+    state: dict[str, float] = {}
+
+    def on_js(msg: JointState) -> None:
+        state.update(zip(msg.name, msg.position))
+
+    node.create_subscription(JointState, ns.joint_states, on_js, 10)
+    client = ActionClient(node, FollowJointTrajectory, ns.action)
+    try:
+        for _ in range(100):
+            if state:
+                break
+            rclpy.spin_once(node, timeout_sec=0.1)
+        if not state:
+            print(f"no {ns.joint_states} received", file=sys.stderr)
+            return 1
+        if ns.joint not in state:
+            print(f"joint {ns.joint!r} not in {sorted(state)}", file=sys.stderr)
+            return 1
+        names = sorted(state)
+        start = [state[n] for n in names]
+        i = names.index(ns.joint)
+        delta = math.radians(ns.delta_deg)
+        t_move = max(abs(ns.delta_deg) / speed, 1.0)
+        print(
+            f"{ns.joint}: {math.degrees(start[i]):.2f} deg -> "
+            f"{math.degrees(start[i] + delta):.2f} deg in {t_move:.1f} s"
+            + ("" if ns.no_return else ", then back")
+        )
+        if not ns.confirm:
+            print("dry run (pass --confirm to move)")
+            return 0
+        if not client.wait_for_server(timeout_sec=5.0):
+            print(f"action server {ns.action} not available", file=sys.stderr)
+            return 1
+
+        goal = FollowJointTrajectory.Goal()
+        goal.trajectory.joint_names = names
+        out = list(start)
+        out[i] += delta
+        times = [t_move] if ns.no_return else [t_move, 2 * t_move + 0.5]
+        targets = [out] if ns.no_return else [out, start]
+        for t, q in zip(times, targets):
+            pt = JointTrajectoryPoint()
+            pt.positions = q
+            pt.velocities = [0.0] * len(q)
+            pt.time_from_start = _duration(t)
+            goal.trajectory.points.append(pt)
+
+        fut = client.send_goal_async(goal)
+        rclpy.spin_until_future_complete(node, fut)
+        handle = fut.result()
+        if handle is None or not handle.accepted:
+            print("goal rejected", file=sys.stderr)
+            return 1
+        res_fut = handle.get_result_async()
+        rclpy.spin_until_future_complete(node, res_fut, timeout_sec=times[-1] + 10.0)
+        if not res_fut.done():
+            print("no result in time; cancelling", file=sys.stderr)
+            handle.cancel_goal_async()
+            return 1
+        res = res_fut.result().result
+        state.clear()
+        for _ in range(20):
+            rclpy.spin_once(node, timeout_sec=0.05)
+        final = [state.get(n, float("nan")) for n in names]
+        err = math.degrees(final[i] - targets[-1][i])
+        print(f"result error_code={res.error_code} {res.error_string!r}; final error {err:+.3f} deg")
+        return 0 if res.error_code == 0 else 1
+    finally:
+        node.destroy_node()
+        rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

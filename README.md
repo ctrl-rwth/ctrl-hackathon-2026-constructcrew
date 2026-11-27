@@ -2,7 +2,7 @@
 
 Find every open crossing on a partly tied rebar cage and reach each one with an ABB cobot's weld head at a good angle, without collisions. Hackathon prep for the nesseler reinforcement challenge.
 
-**Status:** P1–P4 done: scaffold, cage generator, robot cell description, MuJoCo sim node and live Rerun twin. Perception v0 (P5) runs on synthetic scans (`make eval`); next: perception ROS node on sim frames, then weld poses + planning (P6). See [`PLAN.md`](PLAN.md) for the roadmap and [`AGENTS.md`](AGENTS.md) for conventions.
+**Status:** P1–P4 done: scaffold, cage generator, robot cell description, MuJoCo sim node and live Rerun twin. Perception v0 (P5) runs on synthetic scans (`make eval`). Real robot (CRB 15000-12/1.27) connects over EGM with `make real` (runbook: [`docs/real_robot.md`](docs/real_robot.md)); next: perception ROS node on sim frames, then weld poses + planning (P6). See [`PLAN.md`](PLAN.md) for the roadmap and [`AGENTS.md`](AGENTS.md) for conventions.
 
 ## Pipeline
 ```
@@ -22,17 +22,23 @@ make test     # pytest + colcon test
 make help     # all targets
 
 make cage CONFIG=beam SEED=0           # ground-truth cage -> data/cages/beam_s0.json
-make urdf ROBOT=gofa_crb15000_5_95     # cell URDF (robot + weld head + camera + table) -> data/urdf/cell.urdf
+make urdf                              # cell URDF (robot + weld head + camera + table) -> data/urdf/cell.urdf
 make viz-demo MODE=web CAGE=beam       # offline twin, open http://localhost:9090/?url=ws://localhost:9877
 make viz-fake                          # live twin node fed by fake ROS sources (same URL)
 make sim CAGE=beam SIM_ARGS="twin:=true"  # MuJoCo sim + live twin (same URL)
 make sim-smoke                         # headless sim check: joint states, camera, trajectory, ground truth
+
+# Real robot over EGM (docs/real_robot.md)
+make real-mock                         # real stack with mock hardware (no robot)
+make egm-fake  &  make real            # real driver against a fake ABB controller
+make real REAL_ARGS="twin:=true"       # REAL ROBOT (start CtrlWeldEGM.mod on the controller)
+make jog JOINT=joint_6 DELTA=5 CONFIRM=1  # first-motion test: one joint, 5 deg and back, 5 deg/s
 ```
 
 ## Hardware assumptions (all configurable)
 | Thing | Default | Where to change |
 |---|---|---|
-| Robot | ABB GoFa CRB 15000-5/0.95 (`ros-industrial/abb`) | `configs/robot/*.yaml` |
+| Robot | ABB GoFa CRB 15000-12/1.27, confirmed on site (`ros-industrial/abb` description, `abb_ros2` EGM driver) | `configs/robot/gofa_crb15000_12_127.yaml` |
 | Camera | Intel RealSense D405 | `configs/camera/*.yaml` |
 | Weld head | parametric primitives on `tool0` | `ctrl_weld_description` |
 | ROS names | `configs/topics.yaml` | remap at launch |

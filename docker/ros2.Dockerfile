@@ -31,6 +31,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       python3-vcstool \
       python3-venv python3-pip \
       git curl ca-certificates \
+      libpoco-dev libprotobuf-dev protobuf-compiler \
+      libboost-regex-dev libboost-system-dev libboost-thread-dev \
       libegl1 libgl1 libglx0 libopengl0 libosmesa6 libglfw3 \
       libx11-6 libxext6 libxrender1 libxrandr2 libxinerama1 libxcursor1 libxi6 \
     && rm -rf /var/lib/apt/lists/*
@@ -53,6 +55,7 @@ RUN python3 -m venv --system-site-packages /opt/venv \
       opencv-python-headless==4.10.0.84 \
       trimesh==4.8.3 \
       pyyaml \
+      protobuf==4.21.12 \
       pytest==8.4.2 \
       ruff==0.17.6
 
@@ -71,6 +74,32 @@ RUN git clone --filter=blob:none "${ABB_REPO}" /tmp/abb \
     && rm -rf /tmp/abb \
     && bash -c 'source /opt/ros/jazzy/setup.bash \
          && cd /opt/abb_ws && colcon build --event-handlers console_direct+' \
+    && rm -rf /opt/abb_ws/build /opt/abb_ws/log
+
+# ABB real-robot driver (ADR-006): abb_ros2's ros2_control plugin
+# abb_hardware_interface on top of abb_libegm (EGM, UDP + protobuf), abb_librws and
+# abb_egm_rws_managers. Not released for Jazzy, so built from pinned sources into
+# the same /opt/abb_ws underlay. Only abb_hardware_interface is taken from abb_ros2
+# (its bringup/robot configs are IRB 1200 specific; ours live in ctrl_weld_bringup).
+ARG ABB_ROS2_COMMIT=e6486f7409073cdb2a10d6878bb50191dd50172b
+ARG ABB_LIBEGM_COMMIT=2c9350abfb67131cae796805fed8cd6eeb2ab7f9
+ARG ABB_LIBRWS_COMMIT=9ba08371482f3975f364011db9b1368fa0fc6b32
+ARG ABB_EGM_RWS_MANAGERS_COMMIT=7e554e53b415df1bbd743392b84a055c499b63d2
+RUN set -e; cd /tmp \
+    && for spec in "abb_libegm ${ABB_LIBEGM_COMMIT}" "abb_librws ${ABB_LIBRWS_COMMIT}" \
+                   "abb_egm_rws_managers ${ABB_EGM_RWS_MANAGERS_COMMIT}"; do \
+         set -- $spec; \
+         git clone --filter=blob:none "https://github.com/ros-industrial/$1.git" "/opt/abb_ws/src/$1"; \
+         git -C "/opt/abb_ws/src/$1" checkout -q "$2"; \
+       done \
+    && git clone --filter=blob:none https://github.com/PickNikRobotics/abb_ros2.git /tmp/abb_ros2 \
+    && git -C /tmp/abb_ros2 checkout -q "${ABB_ROS2_COMMIT}" \
+    && cp -r /tmp/abb_ros2/abb_hardware_interface /opt/abb_ws/src/ \
+    && cp /tmp/abb_ros2/LICENSE /opt/abb_ws/src/abb_hardware_interface/LICENSE \
+    && rm -rf /tmp/abb_ros2 \
+    && bash -c 'source /opt/ros/jazzy/setup.bash && cd /opt/abb_ws \
+         && colcon build --event-handlers console_direct+ --cmake-args -DCMAKE_BUILD_TYPE=Release \
+              --packages-select abb_libegm abb_librws abb_egm_rws_managers abb_hardware_interface' \
     && rm -rf /opt/abb_ws/build /opt/abb_ws/log
 
 COPY docker/entrypoint.sh /entrypoint.sh

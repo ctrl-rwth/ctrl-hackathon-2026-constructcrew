@@ -109,8 +109,14 @@ P1–P4 deliver the "visual" and the sim the team develops against. P5–P6 deli
 - P5 perception v0 merged (synthetic raycast scans, 8 views, held-out seeds 0–19): open-crossing recall on seen crossings 0.97 (beam) / 0.98 (mat), open precision 0.83 / 0.86, median position error 0.25 mm, detect ≈ 4–5 s/scene. Gaps: ~20% of beam crossings are never seen (bottom/far face); weld beads are a weak geometric signal (≈55% called open); perception still runs on the Open3D synthetic camera, not yet on MuJoCo frames via ROS.
 - Known issue: the robot's home pose puts the torch inside the 0.4 m beam cage; the sim lifts the start pose 0.30 m. P5/P6 need a proper scan start pose / beam placement.
 
+## Progress (2026-11-27, at the hackathon)
+- Robot confirmed: **CRB 15000-12/1.27**. The 5/0.95 config is removed; the 12/1.27 home pose was re-solved by IK so the camera has the same view as before (ADR-006).
+- Real-robot path: `abb_ros2`'s `abb_hardware_interface` (EGM only, `configure_via_rws=false`) built into the image; `real.launch.py` (ros2_control, joint trajectory controller, `robot:=real` interlock, `hardware:=mock`); RAPID module `CtrlWeldEGM.mod`; `jog_joint`; fake EGM controller. Tested end to end against the fake controller: about 250 Hz EGM, jog of 5 deg reached to 0.001 deg. Runbook: `docs/real_robot.md`.
+- Next on the robot: EGM option + Transmission Protocol on the controller, then a read-only joint check, then jog.
+- The paused Phase 6 worktrees still reference the 5/0.95; switch them to the 12/1.27 when resuming.
+
 ## Open items (verify)
-- Does EGM run on the GoFa controller, and is the RobotWare option installed? If not, RAPID/RWS is the main path. Ask the organizers.
+- EGM option on the hackathon controller: requested from the organizers (2026-11-27). If it is not available, RAPID export is the main path.
 - The `abb_crb15000_support` xacro is ROS 1 era. Check that it processes cleanly under Jazzy xacro and that its joint limits match ABB's datasheet.
 - MuJoCo URDF import of STL meshes: check mesh path handling and contype/conaffinity for self-collision.
 - ~~Rerun API~~ resolved: 0.22.1 has no URDF loader (we ship our own); web viewer at `http://localhost:9090/?url=ws://localhost:9877` (see `docs/twin.md`).

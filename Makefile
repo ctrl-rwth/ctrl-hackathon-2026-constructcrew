@@ -20,7 +20,8 @@ define DEFERRED
 endef
 
 .PHONY: help setup build doctor test test-py test-ros lint format shell up down clean \
-        urdf sim sim-smoke viz viz-fake viz-demo eval demo rapid
+        urdf sim sim-smoke viz viz-fake viz-demo eval demo rapid \
+        real real-mock egm-fake jog egm-proto
 
 help: ## List available targets.
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -69,7 +70,7 @@ cage: ## Generate a cage: CONFIG=beam|mat|<yaml> SEED=<n> -> data/cages/.
 	$(RUN) python3 -m ctrl_weld.cage.generate --config $(CONFIG) --seed $(SEED)
 
 # Cell description: robot + weld head + camera + table from configs/.
-ROBOT ?= gofa_crb15000_5_95
+ROBOT ?= gofa_crb15000_12_127
 CAMERA ?= d405
 WELD_HEAD ?= dummy_torch
 urdf: ## Cell URDF from configs -> data/urdf/cell.urdf (ROBOT= CAMERA= WELD_HEAD=).
@@ -104,6 +105,26 @@ viz-demo: ## Offline Rerun twin demo; MODE=save:<f.rrd> (default) | web | spawn 
 
 eval: ## Perception metrics on synthetic scans; CAGE=beam|mat SEEDS=0-9 [VIEWS=8] [JSON=out.json].
 	$(RUN) python3 -m ctrl_weld.eval.run --cage $(or $(CAGE),beam) --seeds $(or $(SEEDS),0-9) $(if $(VIEWS),--views $(VIEWS)) $(if $(JSON),--json $(JSON))
+
+# Real robot over EGM (ADR-006, docs/real_robot.md). real.launch.py refuses
+# without robot:=real; these targets pass it explicitly.
+REAL_ARGS ?=
+real: build ## REAL ROBOT: ros2_control over EGM (REAL_ARGS="rviz:=true twin:=true"). Start CtrlWeldEGM.mod on the controller.
+	$(RUN) ros2 launch ctrl_weld_bringup real.launch.py robot:=real hardware:=abb $(REAL_ARGS)
+
+real-mock: build ## real.launch.py with mock hardware (no robot), dry run of the real stack.
+	$(RUN) ros2 launch ctrl_weld_bringup real.launch.py robot:=real hardware:=mock $(REAL_ARGS)
+
+EGM_ARGS ?=
+egm-fake: ## Fake ABB controller: streams EGM to 127.0.0.1:6511, so `make real` runs without a robot.
+	$(RUN) python3 -m ctrl_weld.robot.egm_fake $(EGM_ARGS)
+
+jog: build ## Move JOINT (joint_6) by DELTA (5) deg and back at <= 5 deg/s; dry run unless CONFIRM=1.
+	$(RUN) ros2 run ctrl_weld_bringup jog_joint --joint $(or $(JOINT),joint_6) \
+	  --delta-deg $(or $(DELTA),5) $(if $(CONFIRM),--confirm)
+
+egm-proto: ## Regenerate python/ctrl_weld/robot/egm/egm_pb2.py from egm.proto (protoc 3.21).
+	$(RUN) bash -c 'cd python/ctrl_weld/robot/egm && protoc --python_out=. egm.proto'
 
 demo: ## Full sim run: scan, detect, plan, execute.
 	$(call DEFERRED,Phase 6)
