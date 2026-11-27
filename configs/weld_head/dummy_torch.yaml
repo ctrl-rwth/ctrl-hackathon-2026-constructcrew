@@ -1,15 +1,22 @@
-# Dummy MIG/MAG weld head: a typical cobot torch with a 22 deg bent neck on an
-# ISO 9409-1-50-4-M6 flange adapter. Placeholder until the real head is measured
-# on day 1 (ADR-005). Built from primitives only (urdf/weld_head.xacro).
+# Dummy MIG/MAG weld head on the hackathon GoFa (CRB 15000-12/1.27).
+# The TCP below is AUTHORITATIVE: RobotStudio tooldata of the real gun,
+#   PERS tooldata tGun:=[TRUE,[[-24.8862,1.59206,361.144],
+#     [0.951225,-0.00356755,0.308475,0.00115692]],[2.2,[-59,-1.7,197.3],[1,0,0,0],0,0,0.03]];
+# (nozzle axis tilted ~35.9 deg about tool0 y). The primitive geometry is
+# derived from it: neck + nozzle + stick-out run back from the TCP along its z
+# axis, and the body drops straight from the adapter to the neck start. Lengths
+# and diameters are estimates (measure the real gun); the body x/y offset and
+# length follow from them. Built from primitives only (urdf/weld_head.xacro).
 #
 # Units: m, deg (angles marked _deg), kg.
 # All positions are in the robot's tool mount frame `tool0` (origin on the
 # flange face, +z out of the flange) unless stated otherwise.
 #
-# Geometry chain along the torch (tool0 z):
-#   tool0 -> adapter disc (z 0 .. t_a) -> torch body (straight, coaxial)
-#         -> neck: bent by angle_deg about tool0 y, so the tip moves toward +x
-#         -> gas nozzle (coaxial with the neck) -> wire stick-out -> weld_tcp
+# Geometry chain:
+#   tool0 -> adapter disc (z 0 .. t_a) -> torch body (along tool0 z, offset in x/y)
+#         -> neck (along the TCP z axis) -> gas nozzle -> wire stick-out -> weld_tcp
+# Without a `tcp:` block the body is coaxial with tool0 and the neck is bent by
+# neck.angle_deg about tool0 y (legacy parametric mode).
 #
 # TCP (`weld_tcp`): origin at the wire tip (contact point with the workpiece),
 # +z along the nozzle axis pointing out of the nozzle toward the workpiece,
@@ -18,16 +25,23 @@
 # angle_deg = 0, weld_tcp is tool0 shifted along z.
 name: dummy_torch
 
+tcp:              # tooldata tframe, converted to m (authoritative)
+  xyz: [-0.0248862, 0.00159206, 0.361144]                 # m, TCP in tool0
+  quat_wxyz: [0.951225, -0.00356755, 0.308475, 0.00115692] # ABB q1..q4
+load:             # tooldata tload: whole head incl. camera (RAPID / payload)
+  mass: 2.2                       # kg
+  cog: [-0.059, -0.0017, 0.1973]  # m, in tool0
+
 adapter:          # insulating flange adapter disc
   diameter: 0.080   # m
   thickness: 0.020  # m
   mass: 0.25        # kg
-body:             # torch holder / clamp + rear torch body, coaxial with tool0 z
+body:             # torch holder / clamp + rear torch body, along tool0 z
   diameter: 0.050   # m
-  length: 0.110     # m
+  length: 0.110     # m, only used without `tcp:` (otherwise derived)
   mass: 0.60        # kg
 neck:             # swan neck, modelled as a straight tube at the bend angle
-  angle_deg: 22.0   # deg, bend about tool0 y; 0 = straight torch, typical 22 or 45
+  angle_deg: 22.0   # deg, only used without `tcp:` (bend about tool0 y)
   length: 0.120     # m, along the bent axis
   diameter: 0.026   # m
   mass: 0.25        # kg
@@ -42,11 +56,11 @@ cable_box:        # hose-package / cable connection box on the -x side of the bo
   xyz: [-0.055, 0.0, 0.080]     # m, box centre in tool0
   mass: 0.35                    # kg
 
-camera_bracket:   # plate from the adapter to the wrist camera (+y side of tool0).
-  # Sized for the default D405 mount (configs/camera/d405.yaml); re-check when
-  # the camera or its mount changes.
-  size: [0.040, 0.050, 0.017]   # m, box edge lengths along tool0 x, y, z
-  xyz: [0.0, 0.060, 0.0285]     # m, box centre in tool0
+camera_bracket:   # holder from the adapter to the wrist camera. The calibrated D405
+  # (configs/camera/d405.yaml) sits on the flange axis, front glass at z = 81 mm,
+  # body back at ~58 mm; the bracket fills the gap above the adapter (estimate).
+  size: [0.040, 0.040, 0.036]   # m, box edge lengths along tool0 x, y, z
+  xyz: [0.0, 0.0, 0.039]        # m, box centre in tool0 (z 0.021 .. 0.057)
   mass: 0.10                    # kg
 
 collision:

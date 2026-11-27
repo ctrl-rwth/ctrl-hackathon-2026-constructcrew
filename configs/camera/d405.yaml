@@ -39,7 +39,7 @@ depth:
 
 range:
   min: 0.07            # m, min-Z at 848x480
-  max: 0.50            # m, max useful range (accuracy degrades as z^2)
+  max: 0.70            # m, sim cut-off; the real D405 returns depth well beyond 0.5 m (measured on site), accuracy degrades as z^2
   optimal: [0.07, 0.50]  # m, datasheet ideal range
 
 # Depth noise model for simulation. Stereo RMS error grows with z^2:
@@ -66,13 +66,16 @@ noise:
 
 # Nominal mount of camera_link in the tool mount frame [m, rad]. Real value comes
 # from hand-eye calibration (gives tool0 -> camera_color_optical_frame; convert
-# with ctrl_weld.hardware.camera_link_pose_from_optical). Here: on the +y side of
-# the torch, 65 mm off axis, looking along tool0 z, tilted 15 deg toward the
-# flange axis so the optical axis crosses it 0.30 m from the flange.
-mount:
+# with ctrl_weld.hardware.camera_link_pose_from_optical).
+# CALIBRATED 2026-11-27 on the CRB 15000-12/1.27 (make calib-solve SESSION=s1,
+# 10 views, tool0 / wobj0): colour optical frame at [6.1, 0.8, 81.2] mm in tool0,
+# optical axis along tool0 z (0.2 deg); reprojection 0.66 px, board spread 1.5 mm,
+# leave-one-out <= 1.4 mm / 0.2 deg. Raw result: data/calib/s1/result.yaml.
+# (rpy is near pitch -90 deg, so roll/yaw look odd; the matrix is what counts.)
+mount:  # hand-eye s1, 0.66 px
   parent: tool0
-  xyz: [0.0, 0.065, 0.060]               # m
-  rpy: [0.0, -1.3063, -1.5708]           # rad (camera_link x -> optical axis)
+  xyz: [0.006107, 0.000799, 0.081210]               # m
+  rpy: [2.309056, -1.568244, 2.438315]           # rad (camera_link x -> optical axis)
 
 optical:
   color_xyz: [0.0, 0.0, 0.0]   # m, camera_link -> camera_color_frame (colour = left imager = depth origin)

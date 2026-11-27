@@ -95,8 +95,34 @@ def test_optical_frame_looks_along_camera_link_x() -> None:
     np.testing.assert_allclose(rot[:, 1], [0, 0, -1], atol=1e-12)  # y down
 
 
-def test_weld_head_tcp() -> None:
+def test_weld_head_tcp_is_the_tooldata() -> None:
+    """dummy_torch: weld_tcp equals the RobotStudio tooldata tGun exactly."""
     head = load_weld_head_config("dummy_torch")
+    tcp = head.tcp_in_mount()
+    np.testing.assert_allclose(
+        tcp[:3, 3], [-0.0248862, 0.00159206, 0.361144], atol=1e-12
+    )
+    # q = [0.951225, -0.00356755, 0.308475, 0.00115692]: ~35.9 deg about tool0 y
+    assert math.degrees(head.neck_angle) == pytest.approx(35.94, abs=0.05)
+    assert tcp[0, 2] > 0.5  # nozzle axis tilted toward +x
+    np.testing.assert_allclose(tcp, head.tcp, atol=1e-12)
+    # The derived body is vertical, above the adapter, and the chain is consistent.
+    assert head.body.length > 0.05
+    base = head.neck_base_in_mount()
+    np.testing.assert_allclose(base[:3, :3], tcp[:3, :3], atol=1e-12)
+    assert head.load_mass == pytest.approx(2.2)
+    assert head.load_mass + 0.0 < 12.0  # CRB 15000-12/1.27 payload
+
+
+def _legacy(tmp_path: Path, angle_deg: float):
+    data = load_config("weld_head", "dummy_torch")
+    data.pop("tcp")
+    data["neck"]["angle_deg"] = angle_deg
+    return load_weld_head_config(_write(tmp_path, data))
+
+
+def test_legacy_bent_torch_tcp(tmp_path: Path) -> None:
+    head = _legacy(tmp_path, 22.0)
     tcp = head.tcp_in_mount()
     along = head.neck.length + head.nozzle.length + head.wire_stickout
     base_z = head.adapter.length + head.body.length
@@ -105,18 +131,20 @@ def test_weld_head_tcp() -> None:
         tcp[:3, 3], [along * math.sin(a), 0, base_z + along * math.cos(a)]
     )
     np.testing.assert_allclose(tcp[:3, 2], [math.sin(a), 0, math.cos(a)], atol=1e-12)
-    assert tcp[1, 0] == pytest.approx(0.0)  # x stays in the bend (x-z) plane
-    assert (
-        head.total_mass + load_camera_config("d405").body_mass < 5.0
-    )  # GoFa 5 kg payload
+    assert head.body_xy == (0.0, 0.0)
 
 
 def test_straight_torch_tcp_on_axis(tmp_path: Path) -> None:
-    data = load_config("weld_head", "dummy_torch")
-    data["neck"]["angle_deg"] = 0.0
-    head = load_weld_head_config(_write(tmp_path, data))
+    head = _legacy(tmp_path, 0.0)
     np.testing.assert_allclose(head.tcp_in_mount()[:3, :3], np.eye(3), atol=1e-12)
     assert head.tcp_in_mount()[0, 3] == pytest.approx(0.0)
+
+
+def test_tcp_behind_adapter_is_rejected(tmp_path: Path) -> None:
+    data = load_config("weld_head", "dummy_torch")
+    data["neck"]["length"] = 0.5
+    with pytest.raises(ConfigError, match="behind the adapter"):
+        load_weld_head_config(_write(tmp_path, data))
 
 
 def test_cell_config() -> None:
@@ -143,7 +171,11 @@ def test_cell_config() -> None:
         ),
         ("camera", lambda d: d["range"].update(max=0.01), "max"),
         ("weld_head", lambda d: d["nozzle"].update(diameter=0), "diameter"),
-        ("weld_head", lambda d: d["neck"].update(angle_deg=120), "angle_deg"),
+        (
+            "weld_head",
+            lambda d: (d.pop("tcp"), d["neck"].update(angle_deg=120)),
+            "angle_deg",
+        ),
     ],
 )
 def test_validation_errors(tmp_path: Path, kind: str, mutate, match: str) -> None:

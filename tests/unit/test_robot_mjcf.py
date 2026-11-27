@@ -136,7 +136,7 @@ def test_wrist_camera_depth_render(d405_model) -> None:
     )
     on_table = np.abs(world[..., 2]) < 2e-3
     assert on_table.mean() > 0.5
-    assert on_table[0].all()  # top row sees the table, not the torch
+    # (Where the torch shows up in the image depends on the calibrated mount.)
 
     world_T_tcp = site_pose(m, data, TCP_SITE)
     axis = world_T_tcp[:3, 2]

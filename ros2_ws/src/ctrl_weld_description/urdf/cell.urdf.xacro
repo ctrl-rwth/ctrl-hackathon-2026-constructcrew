@@ -31,9 +31,10 @@
   <xacro:arg name="wh_adapter_thickness" default="0.02"/>
   <xacro:arg name="wh_adapter_mass" default="0.25"/>
   <xacro:arg name="wh_body_diameter" default="0.05"/>
-  <xacro:arg name="wh_body_length" default="0.11"/>
+  <xacro:arg name="wh_body_length" default="0.18326012968865338"/>
   <xacro:arg name="wh_body_mass" default="0.6"/>
-  <xacro:arg name="wh_neck_angle" default="0.3839724354387525"/>
+  <xacro:arg name="wh_body_xy" default="-0.13932196410151293 0.00012939462037523503"/>
+  <xacro:arg name="wh_neck_rpy" default="-0.007500931136356677 0.6271834593268615 -2.1636230225999954e-08"/>
   <xacro:arg name="wh_neck_length" default="0.12"/>
   <xacro:arg name="wh_neck_diameter" default="0.026"/>
   <xacro:arg name="wh_neck_mass" default="0.25"/>
@@ -47,16 +48,16 @@
   <xacro:arg name="wh_cable_box_xyz" default="-0.055 0.0 0.08"/>
   <xacro:arg name="wh_cable_box_mass" default="0.35"/>
   <xacro:arg name="wh_bracket_sx" default="0.04"/>
-  <xacro:arg name="wh_bracket_sy" default="0.05"/>
-  <xacro:arg name="wh_bracket_sz" default="0.017"/>
-  <xacro:arg name="wh_bracket_xyz" default="0.0 0.06 0.0285"/>
+  <xacro:arg name="wh_bracket_sy" default="0.04"/>
+  <xacro:arg name="wh_bracket_sz" default="0.036"/>
+  <xacro:arg name="wh_bracket_xyz" default="0.0 0.0 0.039"/>
   <xacro:arg name="wh_bracket_mass" default="0.1"/>
   <xacro:arg name="wh_margin" default="0.01"/>
   <xacro:arg name="wh_nozzle_tip_margin" default="0.0"/>
   <!-- Wrist camera (configs/camera) -->
   <xacro:arg name="cam_parent" default="tool0"/>
-  <xacro:arg name="cam_xyz" default="0.0 0.065 0.06"/>
-  <xacro:arg name="cam_rpy" default="0.0 -1.3063 -1.5708"/>
+  <xacro:arg name="cam_xyz" default="0.006107 0.000799 0.08121"/>
+  <xacro:arg name="cam_rpy" default="2.309056 -1.568244 2.438315"/>
   <xacro:arg name="cam_body_sx" default="0.023"/>
   <xacro:arg name="cam_body_sy" default="0.042"/>
   <xacro:arg name="cam_body_sz" default="0.042"/>
@@ -102,7 +103,7 @@
       adapter_diameter="$(arg wh_adapter_diameter)" adapter_thickness="$(arg wh_adapter_thickness)"
       adapter_mass="$(arg wh_adapter_mass)"
       body_diameter="$(arg wh_body_diameter)" body_length="$(arg wh_body_length)" body_mass="$(arg wh_body_mass)"
-      neck_angle="$(arg wh_neck_angle)" neck_length="$(arg wh_neck_length)"
+      body_xy="$(arg wh_body_xy)" neck_rpy="$(arg wh_neck_rpy)" neck_length="$(arg wh_neck_length)"
       neck_diameter="$(arg wh_neck_diameter)" neck_mass="$(arg wh_neck_mass)"
       nozzle_length="$(arg wh_nozzle_length)" nozzle_diameter="$(arg wh_nozzle_diameter)"
       nozzle_mass="$(arg wh_nozzle_mass)" wire_stickout="$(arg wh_wire_stickout)"

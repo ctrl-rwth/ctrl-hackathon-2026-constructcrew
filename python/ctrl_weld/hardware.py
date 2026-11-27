@@ -573,20 +573,31 @@ class WeldHeadConfig:
     adapter: CylinderPart  # length = thickness
     body: CylinderPart
     neck: CylinderPart
-    neck_angle: float  # rad, bend about tool0 y
+    neck_angle: float  # rad, angle of the nozzle axis from tool0 z
     nozzle: CylinderPart
     wire_stickout: float  # m
     cable_box: BoxPart
     camera_bracket: BoxPart
     collision_margin: float  # m
     nozzle_tip_margin: float  # m
+    body_xy: tuple[float, float] = (0.0, 0.0)  # m, torch body axis in tool0
+    neck_rpy: Vec3 | None = None  # rad, neck frame in tool0; None = (0, neck_angle, 0)
+    tcp: np.ndarray | None = field(default=None, compare=False)  # tooldata, 4x4
+    load_mass: float | None = None  # kg, tooldata tload (whole head incl. camera)
+    load_cog: Vec3 | None = None  # m, in tool0
     source: Path | None = field(default=None, compare=False)
 
+    @property
+    def neck_rotation_rpy(self) -> Vec3:
+        return (
+            self.neck_rpy if self.neck_rpy is not None else (0.0, self.neck_angle, 0.0)
+        )
+
     def neck_base_in_mount(self) -> np.ndarray:
-        """tool0 -> start of the bent neck (z along the neck)."""
+        """tool0 -> start of the neck (z along the neck / nozzle axis)."""
         return transform(
-            (0.0, 0.0, self.adapter.length + self.body.length),
-            (0.0, self.neck_angle, 0.0),
+            (self.body_xy[0], self.body_xy[1], self.adapter.length + self.body.length),
+            self.neck_rotation_rpy,
         )
 
     def tcp_in_mount(self) -> np.ndarray:
@@ -611,19 +622,73 @@ def load_weld_head_config(name_or_path: str | Path = "dummy_torch") -> WeldHeadC
     r, path = _reader("weld_head", name_or_path)
     neck = r.sub("neck")
     collision = r.sub("collision")
-    angle_deg = neck.number("angle_deg", lo=0.0, hi=90.0)
+    adapter = CylinderPart.read(r.sub("adapter"), "thickness")
+    neck_part = CylinderPart.read(neck)
+    nozzle = CylinderPart.read(r.sub("nozzle"))
+    stickout = r.number("wire_stickout", nonnegative=True)
+    body_r = r.sub("body")
+    load_mass = load_cog = None
+    if r.has("load"):
+        load = r.sub("load")
+        load_mass = load.number("mass", positive=True)
+        load_cog = load.vec3("cog")
+    tcp = None
+    if r.has("tcp"):
+        # The TCP is authoritative (robot controller tooldata). The neck, nozzle
+        # and stick-out run back from it along its z axis; the body drops
+        # straight (along tool0 z) from the adapter to the start of the neck.
+        t = r.sub("tcp")
+        q = np.asarray(t.vec("quat_wxyz", 4), dtype=float)
+        if not np.isfinite(q).all() or np.linalg.norm(q) < 1e-9:
+            raise ConfigError(f"{t.where}: 'quat_wxyz' must be a non-zero quaternion")
+        w, x, y, z = q / np.linalg.norm(q)
+        rot = np.array(
+            [
+                [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+                [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+                [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
+            ]
+        )
+        tcp = np.eye(4)
+        tcp[:3, :3], tcp[:3, 3] = rot, t.vec3("xyz")
+        along = neck_part.length + nozzle.length + stickout
+        base = tcp[:3, 3] - along * rot[:, 2]
+        body_len = float(base[2] - adapter.length)
+        if body_len <= 0:
+            raise ConfigError(
+                f"{t.where}: neck + nozzle + stick-out ({along:.3f} m) reach behind the "
+                "adapter; shorten the neck"
+            )
+        body = CylinderPart(
+            body_r.number("diameter", positive=True),
+            body_len,
+            body_r.number("mass", positive=True),
+        )
+        body_xy = (float(base[0]), float(base[1]))
+        neck_rpy: Vec3 | None = matrix_to_rpy(rot)
+        angle = math.acos(float(np.clip(rot[2, 2], -1.0, 1.0)))
+    else:
+        body = CylinderPart.read(body_r)
+        body_xy = (0.0, 0.0)
+        neck_rpy = None
+        angle = math.radians(neck.number("angle_deg", lo=0.0, hi=90.0))
     return WeldHeadConfig(
         name=r.text("name"),
-        adapter=CylinderPart.read(r.sub("adapter"), "thickness"),
-        body=CylinderPart.read(r.sub("body")),
-        neck=CylinderPart.read(neck),
-        neck_angle=math.radians(angle_deg),
-        nozzle=CylinderPart.read(r.sub("nozzle")),
-        wire_stickout=r.number("wire_stickout", nonnegative=True),
+        adapter=adapter,
+        body=body,
+        neck=neck_part,
+        neck_angle=angle,
+        nozzle=nozzle,
+        wire_stickout=stickout,
         cable_box=BoxPart.read(r.sub("cable_box")),
         camera_bracket=BoxPart.read(r.sub("camera_bracket")),
         collision_margin=collision.number("margin", nonnegative=True),
         nozzle_tip_margin=collision.number("nozzle_tip_margin", 0.0, nonnegative=True),
+        body_xy=body_xy,
+        neck_rpy=neck_rpy,
+        tcp=tcp,
+        load_mass=load_mass,
+        load_cog=load_cog,
         source=path,
     )
 

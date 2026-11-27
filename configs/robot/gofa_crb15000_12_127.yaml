@@ -40,16 +40,16 @@ mount:
   xyz: [0.0, 0.0, 0.0]   # m
   rpy: [0.0, 0.0, 0.0]   # rad
 
-# Home / scan-start pose [rad]: tool0 z pointing straight down (-z world) 0.47 m
-# above the table top at x = 0.54 m, the same camera view the cage placement and
-# sim tests were designed for (solved by IK for the 12/1.27). The weld TCP is
-# ~0.16 m above the table. Away from the wrist singularity (joint_5 = 21.7 deg).
+# Home / scan-start pose [rad]: tool0 z pointing straight down (-z world) 0.60 m
+# above the table top at x = 0.54 m (solved by IK). With the real gun (tGun,
+# configs/weld_head/dummy_torch.yaml) the weld TCP is ~0.24 m and the calibrated
+# camera ~0.52 m above the table. Away from the wrist singularity (joint_5 = 39 deg).
 home:
   joint_1: 0.0          # rad (0 deg)
-  joint_2: 0.2289872    # rad (13.12 deg)
-  joint_3: 0.9634217    # rad (55.20 deg)
+  joint_2: 0.0513127    # rad (2.94 deg)
+  joint_3: 0.8323475    # rad (47.69 deg)
   joint_4: 0.0          # rad (0 deg)
-  joint_5: 0.3785619    # rad (21.69 deg)
+  joint_5: 0.6871361    # rad (39.37 deg)
   joint_6: 0.0          # rad (0 deg)
 
 # Demo safety: MoveIt / executor scale the URDF joint limits by these factors.

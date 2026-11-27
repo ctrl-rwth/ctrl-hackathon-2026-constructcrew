@@ -5,8 +5,8 @@
   Units: m, rad, kg. Frames (ADR-005):
     ${parent}        tool mount (tool0): origin on the flange face, +z out of the flange
     weld_adapter     flange adapter disc,  z along tool0 z
-    torch_body       straight torch body,  starts on the adapter face
-    torch_neck       bent neck: rotated by neck_angle about y, z along the neck
+    torch_body       straight torch body along tool0 z, at body_xy, from the adapter face
+    torch_neck       neck: rotated by neck_rpy (in tool0), z along the neck / nozzle
     torch_nozzle     gas nozzle, coaxial with the neck
     weld_tcp         TCP at the wire tip; +z along the nozzle axis out of the nozzle
                      (toward the workpiece), +x in the bend plane, y = tool0 y
@@ -27,7 +27,7 @@
                params="parent prefix:=''
                        adapter_diameter adapter_thickness adapter_mass
                        body_diameter body_length body_mass
-                       neck_angle neck_length neck_diameter neck_mass
+                       body_xy neck_rpy neck_length neck_diameter neck_mass
                        nozzle_length nozzle_diameter nozzle_mass
                        wire_stickout
                        cable_box_sx cable_box_sy cable_box_sz cable_box_xyz cable_box_mass
@@ -58,7 +58,7 @@
     <joint name="${prefix}torch_body_joint" type="fixed">
       <parent link="${prefix}weld_adapter"/>
       <child link="${prefix}torch_body"/>
-      <origin xyz="0 0 ${adapter_thickness}" rpy="0 0 0"/>
+      <origin xyz="${body_xy} ${adapter_thickness}" rpy="0 0 0"/>
     </joint>
     <link name="${prefix}torch_body">
       <visual>
@@ -74,11 +74,11 @@
           length="${body_length}" xyz="0 0 ${body_length / 2.0}"/>
     </link>
 
-    <!-- Bent neck: frame rotated by neck_angle about y at the end of the body -->
+    <!-- Neck: frame rotated by neck_rpy (z along the nozzle axis) at the end of the body -->
     <joint name="${prefix}torch_neck_joint" type="fixed">
       <parent link="${prefix}torch_body"/>
       <child link="${prefix}torch_neck"/>
-      <origin xyz="0 0 ${body_length}" rpy="0 ${neck_angle} 0"/>
+      <origin xyz="0 0 ${body_length}" rpy="${neck_rpy}"/>
     </joint>
     <link name="${prefix}torch_neck">
       <visual>
