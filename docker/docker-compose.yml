@@ -16,16 +16,19 @@ services:
     network_mode: host
     ipc: host
     command: ["sleep", "infinity"]
-    # USB cameras (RealSense D405, libusb backend): the USB device tree plus a
-    # cgroup rule for USB char devices (major 189), so hot-plugged cameras work
-    # without --privileged. Host udev rules make the nodes user-accessible
-    # (`make camera-udev`).
+    # USB cameras (RealSense D405). The apt librealsense uses the kernel V4L2
+    # backend (/dev/video*, char major 81) plus raw USB (/dev/bus/usb, major 189).
+    # The host /dev is mounted so re-plugged cameras (new /dev/videoN) appear
+    # without restarting; the cgroup rules limit access to those two device
+    # classes, so this is not --privileged. Host udev rules make the nodes
+    # user-accessible (`make camera-udev`).
     device_cgroup_rules:
+      - "c 81:* rmw"
       - "c 189:* rmw"
     volumes:
       - ..:/ws
       - /tmp/.X11-unix:/tmp/.X11-unix:rw
-      - /dev/bus/usb:/dev/bus/usb
+      - /dev:/dev
       - /run/udev:/run/udev:ro
     working_dir: /ws
     environment:

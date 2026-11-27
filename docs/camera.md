@@ -47,7 +47,7 @@ Only one process can open the camera at a time: stop `make camera` before `make 
 ## Troubleshooting
 | Symptom | Check |
 |---|---|
-| `no RealSense device found` | `lsusb \| grep 8086` on the host; udev rules installed (`make camera-udev`) and camera re-plugged; cable and port. |
+| `no RealSense device found` / `No device connected` | `lsusb \| grep 8086` and `ls /dev/video*` on the host; udev rules installed (`make camera-udev`) and camera re-plugged; cable and port. The container needs the host `/dev` and the cgroup rules for major 81 (video) and 189 (USB) from `docker/docker-compose.yml`. |
 | `Permission denied` / `failed to open usb interface` | udev rules missing, or the camera was plugged in before they were installed: re-plug. |
 | USB 2.x in `camera-list` | Use a USB 3 port and cable (the D405 cable must be USB-C to USB 3). Resolution and rate are limited on USB 2. |
 | `Device or resource busy` | Another process (`make camera`, realsense-viewer) holds the camera. |

@@ -105,8 +105,9 @@ RUN set -e; cd /tmp \
 # Intel RealSense D405 (confirmed wrist camera, ADR-007): librealsense 2.59.1 with
 # tools (rs-enumerate-devices, realsense-viewer) and the realsense2_camera ROS 2
 # node from the ROS apt repo, plus the matching pyrealsense2 wheel in the venv.
-# librealsense here uses the libusb (RSUSB) backend: no kernel patches, but the
-# host needs docker/udev/99-realsense-libusb.rules (`make camera-udev`).
+# This librealsense uses the kernel V4L2 backend (/dev/video*) plus raw USB; the
+# container gets both via docker-compose.yml, and the host needs
+# docker/udev/99-realsense-libusb.rules (`make camera-udev`).
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ros-jazzy-librealsense2=2.59.1-* \
       ros-jazzy-realsense2-camera=4.59.1-* \
