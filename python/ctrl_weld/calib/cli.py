@@ -6,8 +6,10 @@
 
 capture: streams the D405, detects the checkerboard in every frame and shows it
 in the Rerun web viewer (http://localhost:9090/?url=ws://localhost:9877). Jog the
-robot to a pose with the whole board in view, press Enter, then type the robot
-pose from the FlexPendant (tool0 / wobj0):
+robot to a pose with the whole board in view and press Enter. The robot pose
+(tool0 in wobj0, plus joints) is read from the controller over RWS once the
+robot stands still (configs/robot real.rws_ip). Without RWS (--no-rws or not
+reachable) type it from the FlexPendant (tool0 / wobj0):
 
     p x y z q1 q2 q3 q4        (mm, quaternion w x y z)  and/or
     j j1 j2 j3 j4 j5 j6        (deg), e.g.  "p 600 0 450 0 0 1 0; j 0 20 30 0 40 0"
@@ -28,6 +30,7 @@ import json
 import re
 import sys
 import threading
+import time
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
@@ -37,6 +40,7 @@ import yaml
 
 from ctrl_weld.calib.board import Board, Detection, detect, load_board
 from ctrl_weld.calib.poses import FlangeFK, FlangePose, parse_pose
+from ctrl_weld.robot.rws import RwsError
 
 CALIB_ROOT = Path("data/calib")
 
@@ -170,6 +174,18 @@ def capture(args: argparse.Namespace) -> int:
     )
     print(f"saving to {session}/")
     fk = None
+    rws = None
+    if args.rws:
+        from ctrl_weld.robot.rws import RwsClient
+
+        rws = RwsClient.from_robot_config(args.robot)
+        try:
+            st = rws.state()
+            print(f"RWS connected ({rws.base}): robot poses are read automatically")
+            print(f"  joints {[round(j, 2) for j in st.joints_deg]} deg")
+        except RwsError as exc:
+            print(f"RWS not available ({exc}); type poses by hand")
+            rws = None
     live = _Live(stream, board, K, dist)
     live.thread.start()
     index = len(list(session.glob("view_*.json"))) if session.exists() else 0
@@ -190,12 +206,30 @@ def capture(args: argparse.Namespace) -> int:
                     p.unlink()
                 print(f"removed view {index}")
                 continue
+            auto = None
+            if rws is not None:
+                # Wait until the robot stands still, then read its pose, then take
+                # a frame that is guaranteed to be newer than the pose read.
+                try:
+                    st = rws.stationary_state()
+                    auto = st.pose_line()
+                    time.sleep(0.15)  # a few camera frames after the robot stopped
+                except RwsError as exc:
+                    print(f"  RWS: {exc}; type the pose instead")
             got = live.grab()
             if got is None or got[2] is None:
                 print("board not detected in the current frame; not captured")
                 continue
             rgb, depth_mm, det = got
             while True:
+                if auto is not None:
+                    fk = fk or FlangeFK(args.robot)
+                    pose = parse_pose(auto, fk)
+                    t = pose.robtarget
+                    print(
+                        f"  RWS pose: x {t[0]:.2f} y {t[1]:.2f} z {t[2]:.2f} mm, q {t[3:]}"
+                    )
+                    break
                 line = input(
                     "  robot pose (p x y z q1 q2 q3 q4 [mm, wxyz]; j j1..j6 [deg]): "
                 )
@@ -210,8 +244,8 @@ def capture(args: argparse.Namespace) -> int:
                 print(
                     f"  FK vs robtarget: {pose.fk_mismatch_mm:.1f} mm, {pose.fk_mismatch_deg:.2f} deg"
                     + (
-                        "  <-- check joint zeros / directions!"
-                        if pose.fk_mismatch_mm > 2
+                        "  <-- much larger than the ~4 mm model error; check!"
+                        if pose.fk_mismatch_mm > 10
                         else ""
                     )
                 )
@@ -268,13 +302,19 @@ def detect_cmd(args: argparse.Namespace) -> int:
 def update_mount(
     camera_yaml: Path, xyz: Sequence[float], rpy: Sequence[float], note: str
 ) -> None:
-    """Rewrite the ``mount: xyz / rpy`` lines of a camera YAML, keeping comments."""
+    """Rewrite the ``mount: xyz / rpy`` lines of a camera YAML, keeping comments.
+
+    The ``mount:`` line gets ``# <note>`` (replacing an earlier note).
+    """
     text = camera_yaml.read_text()
-    block = re.search(r"^mount:\n(?:[ \t].*\n)+", text, flags=re.MULTILINE)
+    block = re.search(r"^mount:[^\n]*\n(?:[ \t].*\n)+", text, flags=re.MULTILINE)
     if block is None:
         raise ValueError(f"no mount: block in {camera_yaml}")
     b = block.group(0)
-    fmt = lambda v: "[" + ", ".join(f"{x:.6f}" for x in v) + "]"
+
+    def fmt(v: Sequence[float]) -> str:
+        return "[" + ", ".join(f"{x:.6f}" for x in v) + "]"
+
     b2 = re.sub(
         r"^(\s+xyz:\s*)\[[^\]]*\]",
         lambda m: m.group(1) + fmt(xyz),
@@ -289,11 +329,8 @@ def update_mount(
     )
     if b2 == b:
         raise ValueError("mount xyz/rpy lines not found")
-    b2 = (
-        b2.replace("mount:\n", f"mount:  # {note}\n", 1)
-        if "# " not in b2.split("\n")[0]
-        else b2
-    )
+    _first, rest = b2.split("\n", 1)
+    b2 = f"mount:  # {note}\n{rest}"
     camera_yaml.write_text(text.replace(b, b2))
 
 
@@ -380,6 +417,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--robot", default="gofa_crb15000_12_127", help="for j ... poses (FK)"
     )
     p.add_argument("--serial", default="")
+    p.add_argument(
+        "--no-rws",
+        dest="rws",
+        action="store_false",
+        help="type robot poses instead of reading them from the controller (RWS)",
+    )
     p.add_argument("--web-port", type=int, default=9090)
     p.add_argument("--ws-port", type=int, default=9877)
     p = sub.add_parser("detect")

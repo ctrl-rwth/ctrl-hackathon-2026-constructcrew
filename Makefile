@@ -23,7 +23,7 @@ endef
         urdf sim sim-smoke viz viz-fake viz-demo eval demo rapid \
         real real-mock egm-fake jog egm-proto \
         camera-udev camera-list camera-snap camera-view camera camera-ros-snap camera-viewer \
-        calib-capture calib-solve calib-detect
+        calib-capture calib-solve calib-detect robot-state
 
 help: ## List available targets.
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -153,6 +153,9 @@ camera-ros-snap: build ## Save one RGB + depth frame from the ROS camera topics 
 
 camera-viewer: ## Intel realsense-viewer GUI (X11; run `xhost +local:` on the host first).
 	$(RUN) realsense-viewer
+
+robot-state: ## Read the real robot's joints + tool0 pose over RWS (read-only; WATCH=1 to repeat).
+	$(RUN) python3 -m ctrl_weld.robot.rws $(if $(WATCH),--watch $(WATCH))
 
 # Hand-eye calibration of the wrist camera (docs/calibration.md).
 SESSION ?=
