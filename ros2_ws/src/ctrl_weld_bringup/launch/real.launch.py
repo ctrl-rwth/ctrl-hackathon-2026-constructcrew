@@ -62,6 +62,14 @@ ARGS = {
     "web_port": ("9090", "twin web viewer HTTP port"),
     "ws_port": ("9877", "twin Rerun WebSocket port"),
     "camera_driver": ("true", "start the RealSense D405 driver (camera.launch.py)"),
+    "gate": (
+        "auto",
+        (
+            "rws: trajectory controller starts INACTIVE and activation_gate enables it "
+            "only if /joint_states match the robot's RWS joints (default for "
+            "hardware:=abb); none: active at once (default for mock; offline tests)"
+        ),
+    ),
 }
 
 
@@ -122,6 +130,13 @@ def _setup(context: LaunchContext) -> list:
         ("joint_states", topics["joint_states"]),
     ]
     jtc = robot.controller_name
+    gate = (
+        a["gate"]
+        if a["gate"] != "auto"
+        else ("rws" if a["hardware"] == "abb" else "none")
+    )
+    if gate not in ("rws", "none"):
+        return _refuse(f"gate must be auto, rws or none, got {a['gate']!r}", "bad gate")
     actions: list = [
         LogInfo(
             msg=f"[real.launch] hardware={a['hardware']} robot={robot.name} "
@@ -163,10 +178,21 @@ def _setup(context: LaunchContext) -> list:
         Node(
             package="controller_manager",
             executable="spawner",
-            arguments=[jtc, "--controller-manager", "/controller_manager"],
+            arguments=[jtc, "--controller-manager", "/controller_manager"]
+            + (["--inactive"] if gate == "rws" else []),
             output="screen",
         ),
     ]
+    if gate == "rws":
+        actions.append(
+            Node(
+                package="ctrl_weld_bringup",
+                executable="activation_gate",
+                arguments=["--controller", jtc, "--robot", a["robot_config"]],
+                output="screen",
+                emulate_tty=True,
+            )
+        )
     if _truthy(a["rviz"]):
         rviz_config = (
             Path(get_package_share_directory("ctrl_weld_description"))

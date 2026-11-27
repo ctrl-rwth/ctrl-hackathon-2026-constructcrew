@@ -23,7 +23,7 @@ Single reference for environment pins. Change a pin only with an ADR and a green
 | pyrealsense2 | 2.59.1.11053 | venv | Same librealsense release as the apt package; `ctrl_weld.camera.realsense` |
 | protobuf (Python) | 4.21.12 | venv | Same release as apt `protoc` 3.21.12 that generates `egm_pb2.py` (fake EGM controller, ADR-006) |
 | ABB description | `ros-industrial/abb` @ `45f4769` (ros2 branch, 2025-05-06) | image `/opt/abb_ws` | `abb_crb15000_support`, `abb_resources`; catkin packages wrapped as ament data packages (ADR-003) |
-| ABB driver | `PickNikRobotics/abb_ros2` @ `e6486f7` (rolling, 2026-09-08), only `abb_hardware_interface` | image `/opt/abb_ws` | ros2_control plugin over EGM; built from source, not released for Jazzy (ADR-006) |
+| ABB driver | `PickNikRobotics/abb_ros2` @ `e6486f7` (rolling, 2026-09-08), only `abb_hardware_interface`, **patched** (`docker/patches/`, ADR-008) | image `/opt/abb_ws` | ros2_control plugin over EGM; built from source, not released for Jazzy (ADR-006) |
 | abb_libegm / abb_librws | `ros-industrial` @ `2c9350a` / `9ba0837` (master, 2023-02-22) | image `/opt/abb_ws` | plain CMake; apt deps `libprotobuf-dev protobuf-compiler libpoco-dev libboost-{regex,system,thread}-dev` |
 | abb_egm_rws_managers | `ros-industrial` @ `7e554e5` (master, 2025-05-27) | image `/opt/abb_ws` | glue used by `abb_hardware_interface` |
 

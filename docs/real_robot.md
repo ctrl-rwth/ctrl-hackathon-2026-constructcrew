@@ -34,14 +34,24 @@ make jog CONFIRM=1     # terminal 3: joint_6 +5 deg and back at 5 deg/s
 ```
 Measured on 2026-11-27: the driver connects at once, with about 250 EGM replies per second. The jog returns `Goal successfully reached!` with 0.001 deg final error.
 
-## 3. First run on the robot
+## 3. Run on the robot
+> On 2026-11-28 the unpatched driver drove the robot to all-zero joints the moment it activated (ADR-008). The image now carries a driver patch, the trajectory controller holds the measured pose, and an RWS activation gate is in place. Follow these steps in order.
+
 Two people: one on the FlexPendant with the enabling device and the emergency stop, one on the laptop. Clear the cell. Keep the cage off the table for the first moves.
 
-1. Start ROS first: `make real` (add `REAL_ARGS="twin:=true"` for the browser twin). It waits up to about 50 s for the first EGM message.
-2. On the FlexPendant: motors on, "PP to Routine" `CtrlWeldEGM_run`, then Play (in manual mode, hold the enabling device). The log shows `Connected to robot`, then `successfully started`.
-3. **Read only:** `make jog` without `CONFIRM`. This prints the current joint_6 and the planned move, and moves nothing. `make shell`, then `ros2 topic echo --once /joint_states`, shows all joints in rad. Compare them with the FlexPendant's joint jog view (degrees). If the values or signs disagree, stop: the URDF zero or direction is off.
-4. **First motion:** `make jog JOINT=joint_6 DELTA=5 CONFIRM=1`. Then do the other joints one at a time with small deltas, `DELTA=-3` and so on.
-5. Only then use MoveIt or planner motions, with `motion.velocity_scaling` at 0.25 or lower.
+0. **Offline safety test on the current image:** `make egm-safety-test`. All four scenarios must PASS. It uses port 16511, so it can't reach the robot, but it does read the robot's joints over RWS.
+1. Make sure the program pointer is **not** in the cell program's `main`, which runs the organizers' demo at v500. Set "PP to Routine" `CtrlWeldEGM_run`.
+2. Start ROS: `make real` (add `REAL_ARGS="twin:=true"` for the browser twin). It waits about 100 s for the first EGM message.
+3. On the FlexPendant: motors on, then Play while holding the enabling device. The log must show:
+   - `Initial state joint_N = …`, the robot's real joints, **not 0**
+   - `successfully started`
+   - `GATE: … agree`, then `GATE: … ACTIVATED`
+
+   If the gate says MISMATCH, the trajectory controller stays inactive: stop RAPID and investigate. Nothing can move the robot in that state.
+4. **Read only:** `make robot-state` (RWS) and `/joint_states` (`make shell`, then `ros2 topic echo --once /joint_states`) must agree.
+5. **First motion:** `make jog JOINT=joint_6 DELTA=5 CONFIRM=1`. Then the other joints, one at a time, with small deltas.
+6. **After any interruption**, the driver stops itself and must be restarted with `make real`. Interruptions include RAPID stopped, the enabling device released for long, a controller restart, or the robot jogged by hand.
+7. Only then use MoveIt or planner motions, with `motion.velocity_scaling` at 0.25 or lower and below the RAPID cap (20°/s). Faster trajectories lag more than 5° and stop the driver.
 
 ## Speed and safety
 - `real.launch.py` refuses to start without `robot:=real`. It starts nothing that moves by itself.
@@ -56,6 +66,8 @@ Two people: one on the FlexPendant with the enabling device and the emergency st
 ## Troubleshooting
 | Symptom | Check |
 |---|---|
+| `GATE: … MISMATCH` | The driver's joint state differs from the robot's. Stop RAPID, don't force it, check the ROS log `Initial state` lines (ADR-008). |
+| `EGM session dropped/restarted after activation` | Expected after any interruption; restart `make real`. |
 | `Not connected to robot...` repeating | RAPID is not running; the Transmission Protocol remote address is not this PC's IP; firewall; wrong subnet. `sudo tcpdump -ni any udp port 6511` must show packets from 192.168.125.1. |
 | RAPID: `EGM communication timed out` | ROS isn't running or isn't replying. Start `make real` and RAPID retries by itself. |
 | Joint values disagree with the FlexPendant | Description zero or direction mismatch. Don't move. Compare `configs/robot/gofa_crb15000_12_127.yaml` and the xacro. |

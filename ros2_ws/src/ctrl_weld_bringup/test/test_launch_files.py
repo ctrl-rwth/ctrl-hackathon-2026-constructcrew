@@ -60,12 +60,18 @@ def test_real_launch_with_real(hardware: str) -> None:
     assert not any(isinstance(a, Shutdown) for a in actions)
     nodes = [a for a in actions if isinstance(a, Node)]
     executables = sorted(n.node_executable for n in nodes)
-    assert executables == [
-        "robot_state_publisher",
-        "ros2_control_node",
-        "spawner",
-        "spawner",
+    expected = ["robot_state_publisher", "ros2_control_node", "spawner", "spawner"]
+    if hardware == "abb":  # ADR-008: real hardware gets the RWS activation gate
+        expected = ["activation_gate", *expected]
+    assert executables == expected
+    spawner_args = [
+        [str(x) for x in n._Node__arguments]  # private: no public accessor
+        for n in nodes
+        if n.node_executable == "spawner"
     ]
+    (jtc_args,) = [a for a in spawner_args if "joint_trajectory_controller" in a]
+    # ADR-008: on real hardware the trajectory controller starts INACTIVE.
+    assert ("--inactive" in jtc_args) == (hardware == "abb")
 
 
 def test_real_launch_rejects_bad_hardware() -> None:

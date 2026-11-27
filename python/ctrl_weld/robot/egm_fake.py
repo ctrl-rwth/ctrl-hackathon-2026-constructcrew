@@ -121,8 +121,9 @@ class FakeEgmRobot:
         return all(abs(r - q) <= tol_deg for q, r in zip(self.q_deg, self.ref_deg))
 
     def message(self, t_ms: int, wall_time: float) -> bytes:
-        self.seqno += 1
-        return encode_robot(
+        # The first message carries seqno 0 (worst case for the driver's
+        # missed-message check; the real controller's start value is unknown).
+        msg = encode_robot(
             self.seqno,
             t_ms,
             self.q_deg,
@@ -130,6 +131,8 @@ class FakeEgmRobot:
             wall_time,
             converged=self.converged(),
         )
+        self.seqno += 1
+        return msg
 
 
 def run(
@@ -196,11 +199,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--rate", type=float, default=250.0, help="Hz (EGM: 250)")
     parser.add_argument("--duration", type=float, default=0.0, help="s, 0 = forever")
     parser.add_argument("--max-speed", type=float, default=20.0, help="deg/s cap")
+    parser.add_argument(
+        "--start-deg",
+        type=float,
+        nargs=6,
+        default=None,
+        help="start joints [deg] (default: the robot config home)",
+    )
     ns = parser.parse_args(argv)
     from ctrl_weld.hardware import load_robot_config
 
     cfg = load_robot_config(ns.robot)
-    q0 = [math.degrees(q) for q in cfg.home_positions]
+    q0 = ns.start_deg or [math.degrees(q) for q in cfg.home_positions]
     print(f"[egm_fake] sending EgmRobot to {ns.host}:{ns.port} at {ns.rate:g} Hz")
     run(ns.host, ns.port, q0, 1.0 / ns.rate, ns.duration, ns.max_speed)
     return 0

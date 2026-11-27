@@ -118,6 +118,10 @@ P1–P4 deliver the "visual" and the sim the team develops against. P5–P6 deli
 - Next on the robot: EGM option + Transmission Protocol on the controller, then a read-only joint check, then jog.
 - The paused Phase 6 worktrees still reference the 5/0.95; switch them to the 12/1.27 when resuming.
 
+## Progress (2026-11-28)
+- First EGM test on the GoFa: EGM option 3124-1, UDP device `ROB_1` and `CtrlWeldEGM` were all present. **Incident:** the unpatched driver drove the robot to all-zero joints on activation. Root cause found and reproduced offline. Fixed with a driver patch, the hold-measured setting, an RWS activation gate and session/divergence guards (ADR-008). `make egm-safety-test` passes 4/4. Not yet re-run on the robot.
+- Hand-eye calibration s1 applied; s2 (board moved) agrees within 3.6 mm / 0.34 deg.
+
 ## Open items (verify)
 - EGM option on the hackathon controller: requested from the organizers (2026-11-27). If it is not available, RAPID export is the main path.
 - The `abb_crb15000_support` xacro is ROS 1 era. Check that it processes cleanly under Jazzy xacro and that its joint limits match ABB's datasheet.

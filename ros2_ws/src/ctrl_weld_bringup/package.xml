@@ -16,6 +16,7 @@
   <exec_depend>joint_trajectory_controller</exec_depend>
   <exec_depend>hardware_interface</exec_depend>  <!-- mock_components/GenericSystem -->
   <exec_depend>control_msgs</exec_depend>
+  <exec_depend>controller_manager_msgs</exec_depend>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
   <!-- abb_hardware_interface lives in the image underlay (/opt/abb_ws, ADR-006). -->

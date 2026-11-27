@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -38,6 +39,9 @@ def test_abb_block_matches_driver_expectations() -> None:
     # EGM only: the driver must not try to configure itself over RWS (OmniCore).
     assert params["configure_via_rws"] == "false"
     assert params["egm_port"] == "6511"
+    assert float(params["max_command_state_diff"]) == pytest.approx(
+        math.radians(5.0), rel=1e-5
+    )
     joints = elem.findall("joint")
     assert [j.get("name") for j in joints] == list(ROBOT.joint_names)
     for i, j in enumerate(joints):
@@ -91,6 +95,9 @@ def test_controllers_params_match_topics() -> None:
     jtc = params[jtc_name]["ros__parameters"]
     assert jtc["joints"] == list(ROBOT.joint_names)
     assert jtc["command_interfaces"] == ["position", "velocity"]
+    # ADR-008: hold the measured pose on activation, not the last command.
+    assert jtc["set_last_command_interface_value_as_state_on_activation"] is False
+    assert jtc["open_loop_control"] is False
     for j in ROBOT.joint_names:
         assert 0 < jtc["constraints"][j]["trajectory"] <= 0.2  # rad, safety abort
     topics = yaml.safe_load((CONFIG_ROOT / "topics.yaml").read_text())

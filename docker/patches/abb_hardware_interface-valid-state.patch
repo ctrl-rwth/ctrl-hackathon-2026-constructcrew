@@ -1,0 +1,141 @@
+diff -ru a/abb_hardware_interface/include/abb_hardware_interface/abb_hardware_interface.hpp b/abb_hardware_interface/include/abb_hardware_interface/abb_hardware_interface.hpp
+--- a/abb_hardware_interface/include/abb_hardware_interface/abb_hardware_interface.hpp	2026-11-28 00:24:35.391012415 +0100
++++ b/abb_hardware_interface/include/abb_hardware_interface/abb_hardware_interface.hpp	2026-11-28 00:28:03.845111498 +0100
+@@ -71,6 +71,14 @@
+ 
+   // Store the state and commands for the robot(s)
+   abb::robot::MotionData motion_data_;
++
++  // ctrl_weld patch: true once a valid EGM joint state was read; until then
++  // write() sends nothing (prevents commanding default 0 rad, see on_activate).
++  bool state_valid_{ false };
++  // ctrl_weld patch: max |command - measured| [rad] before write() refuses (stale or
++  // wrong commands would otherwise drive the robot away); hardware param
++  // max_command_state_diff, default 5 deg.
++  double max_command_state_diff_{ 0.0872665 };
+ };
+ 
+ }  // namespace abb_hardware_interface
+diff -ru a/abb_hardware_interface/src/abb_hardware_interface.cpp b/abb_hardware_interface/src/abb_hardware_interface.cpp
+--- a/abb_hardware_interface/src/abb_hardware_interface.cpp	2026-11-28 00:24:35.391884358 +0100
++++ b/abb_hardware_interface/src/abb_hardware_interface.cpp	2026-11-28 00:28:03.845241758 +0100
+@@ -16,6 +16,8 @@
+ #include <abb_hardware_interface/abb_hardware_interface.hpp>
+ #include <abb_hardware_interface/utilities.hpp>
+ 
++#include <cmath>
++
+ using namespace std::chrono_literals;
+ 
+ namespace abb_hardware_interface
+@@ -160,6 +162,14 @@
+   RCLCPP_INFO_STREAM(LOGGER, "Robot controller description:\n"
+                                  << abb::robot::summaryText(robot_controller_description_));
+ 
++  // ctrl_weld patch: command/state divergence limit.
++  const auto diff_it = info_.hardware_parameters.find("max_command_state_diff");
++  if (diff_it != info_.hardware_parameters.end())
++  {
++    max_command_state_diff_ = std::stod(diff_it->second);
++  }
++  RCLCPP_INFO(LOGGER, "Max command/state difference: %.4f rad", max_command_state_diff_);
++
+   // Configure EGM
+   RCLCPP_INFO(LOGGER, "Configuring EGM interface...");
+ 
+@@ -276,7 +286,29 @@
+     rclcpp::sleep_for(500ms);
+   }
+ 
+-  egm_manager_->read(motion_data_);
++  // ctrl_weld patch: the first EGM message after connecting can be ignored by
++  // EGMManager::Channel::read (sequence-number check), leaving the joint states at
++  // their default 0 rad. Copying those into the commands made the robot drive to
++  // all-zero joints. Require several consecutive valid reads first.
++  state_valid_ = false;
++  constexpr size_t REQUIRED_VALID_READS = 5;
++  size_t valid_reads = 0;
++  for (size_t i = 0; rclcpp::ok() && i < 500 && valid_reads < REQUIRED_VALID_READS; ++i)
++  {
++    if (egm_manager_->waitForMessage(500) && egm_manager_->read(motion_data_))
++    {
++      ++valid_reads;
++    }
++    else
++    {
++      valid_reads = 0;
++    }
++  }
++  if (valid_reads < REQUIRED_VALID_READS)
++  {
++    RCLCPP_ERROR(LOGGER, "No valid EGM joint state received; refusing to activate");
++    return CallbackReturn::ERROR;
++  }
+   for (auto& group : motion_data_.groups)
+   {
+     for (auto& unit : group.units)
+@@ -285,9 +317,12 @@
+       {
+         joint.command.position = joint.state.position;
+         joint.command.velocity = 0.0;
++        RCLCPP_INFO(LOGGER, "Initial state %s = %.4f rad (command set to it)", joint.name.c_str(),
++                    joint.state.position);
+       }
+     }
+   }
++  state_valid_ = true;
+ 
+   RCLCPP_INFO(LOGGER, "ros2_control hardware interface was successfully started!");
+ 
+@@ -297,11 +332,51 @@
+ return_type ABBSystemHardware::read(const rclcpp::Time& time, const rclcpp::Duration& period)
+ {
+   egm_manager_->read(motion_data_);
++  if (state_valid_)
++  {
++    for (const auto& group : motion_data_.groups)
++    {
++      // ctrl_weld patch: the EGM session dropped or restarted after activation.
++      // The robot may have been moved meanwhile (e.g. jogged), so the stored
++      // commands are stale: stop instead of driving it back. Restart the driver.
++      if (group.egm_channel_data.was_activated_or_deactivated)
++      {
++        RCLCPP_ERROR(LOGGER, "EGM session %s after activation; stopping the hardware interface "
++                             "(restart the driver to continue)",
++                     group.egm_channel_data.is_active ? "restarted" : "dropped");
++        state_valid_ = false;
++        return return_type::ERROR;
++      }
++    }
++  }
+   return return_type::OK;
+ }
+ 
+ return_type ABBSystemHardware::write(const rclcpp::Time& time, const rclcpp::Duration& period)
+ {
++  if (!state_valid_)
++  {
++    return return_type::OK;  // ctrl_weld patch: never command before a valid state
++  }
++  // ctrl_weld patch: refuse commands far from the measured state.
++  for (const auto& group : motion_data_.groups)
++  {
++    for (const auto& unit : group.units)
++    {
++      for (const auto& joint : unit.joints)
++      {
++        const double diff = std::abs(joint.command.position - joint.state.position);
++        if (!std::isfinite(joint.command.position) || diff > max_command_state_diff_)
++        {
++          RCLCPP_ERROR(LOGGER, "Command for %s is %.4f rad from the measured state (limit %.4f); "
++                               "refusing and stopping the hardware interface",
++                       joint.name.c_str(), diff, max_command_state_diff_);
++          state_valid_ = false;
++          return return_type::ERROR;
++        }
++      }
++    }
++  }
+   egm_manager_->write(motion_data_);
+   return return_type::OK;
+ }

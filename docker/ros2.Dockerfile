@@ -81,6 +81,9 @@ RUN git clone --filter=blob:none "${ABB_REPO}" /tmp/abb \
 # abb_egm_rws_managers. Not released for Jazzy, so built from pinned sources into
 # the same /opt/abb_ws underlay. Only abb_hardware_interface is taken from abb_ros2
 # (its bringup/robot configs are IRB 1200 specific; ours live in ctrl_weld_bringup).
+# docker/patches/abb_hardware_interface-valid-state.patch (ADR-008): do not copy a
+# not-yet-valid (all-zero) EGM state into the commands on activation.
+COPY docker/patches /opt/patches
 ARG ABB_ROS2_COMMIT=e6486f7409073cdb2a10d6878bb50191dd50172b
 ARG ABB_LIBEGM_COMMIT=2c9350abfb67131cae796805fed8cd6eeb2ab7f9
 ARG ABB_LIBRWS_COMMIT=9ba08371482f3975f364011db9b1368fa0fc6b32
@@ -95,6 +98,7 @@ RUN set -e; cd /tmp \
     && git clone --filter=blob:none https://github.com/PickNikRobotics/abb_ros2.git /tmp/abb_ros2 \
     && git -C /tmp/abb_ros2 checkout -q "${ABB_ROS2_COMMIT}" \
     && cp -r /tmp/abb_ros2/abb_hardware_interface /opt/abb_ws/src/ \
+    && (cd /opt/abb_ws/src && patch -p1 < /opt/patches/abb_hardware_interface-valid-state.patch) \
     && cp /tmp/abb_ros2/LICENSE /opt/abb_ws/src/abb_hardware_interface/LICENSE \
     && rm -rf /tmp/abb_ros2 \
     && bash -c 'source /opt/ros/jazzy/setup.bash && cd /opt/abb_ws \

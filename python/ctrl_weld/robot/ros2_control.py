@@ -69,6 +69,9 @@ def ros2_control_xml(
             "rws_ip": robot.real.rws_ip,
             "rws_port": str(robot.real.rws_port),
             "egm_port": str(robot.real.egm_port),
+            # ctrl_weld driver patch (ADR-008): refuse commands further than this
+            # from the measured joint [rad] (5 deg); normal tracking lag is ~1 deg.
+            "max_command_state_diff": "0.0872665",
         }
         plugin = ABB_PLUGIN
     else:
@@ -161,6 +164,10 @@ def controllers_params(
                 "state_publish_rate": 100.0,
                 "action_monitor_rate": 20.0,
                 "allow_partial_joints_goal": False,
+                # Hold the MEASURED pose on activation, never the last command
+                # (2026-11-28 incident: a stale all-zero command was held, ADR-008).
+                "set_last_command_interface_value_as_state_on_activation": False,
+                "open_loop_control": False,
                 "constraints": constraints,
             }
         },

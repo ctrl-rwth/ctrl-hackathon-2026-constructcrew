@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Activate the real robot's trajectory controller only if ROS and the controller agree.
+
+Started by real.launch.py (gate:=rws, default for hardware:=abb). The trajectory
+controller is spawned INACTIVE. This script waits for /joint_states, reads the
+joints over RWS while the robot stands still, and compares them
+(ctrl_weld.robot.gate, raw values, tolerance --tol-deg). Only if they agree twice
+in a row does it activate the controller; otherwise it logs why and exits non-zero,
+leaving the controller inactive (nothing can command the robot).
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import sys
+import time
+
+import rclpy
+from controller_manager_msgs.srv import SwitchController
+from rclpy.node import Node
+from sensor_msgs.msg import JointState
+
+from ctrl_weld.robot.gate import compare_joints
+from ctrl_weld.robot.rws import RwsClient, RwsError
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--controller", default="joint_trajectory_controller")
+    p.add_argument("--robot", default="gofa_crb15000_12_127")
+    p.add_argument("--tol-deg", type=float, default=0.5)
+    p.add_argument("--timeout", type=float, default=120.0, help="s to wait for joint states")
+    ns, ros_args = p.parse_known_args()
+
+    rclpy.init(args=ros_args)
+    node = Node("activation_gate")
+    log = node.get_logger()
+    state: dict[str, float] = {}
+    node.create_subscription(
+        JointState, "/joint_states", lambda m: state.update(zip(m.name, m.position)), 10
+    )
+    names = [f"joint_{i}" for i in range(1, 7)]
+    try:
+        t0 = time.monotonic()
+        while rclpy.ok() and not all(n in state for n in names):
+            rclpy.spin_once(node, timeout_sec=0.1)
+            if time.monotonic() - t0 > ns.timeout:
+                log.error("GATE: no /joint_states; trajectory controller stays INACTIVE")
+                return 1
+        rws = RwsClient.from_robot_config(ns.robot)
+        agreed = 0
+        for _ in range(10):
+            try:
+                rws_deg = rws.stationary_state().joints_deg
+            except RwsError as exc:
+                log.error(f"GATE: RWS read failed ({exc}); controller stays INACTIVE")
+                return 1
+            for _ in range(5):
+                rclpy.spin_once(node, timeout_sec=0.02)
+            ros_deg = [math.degrees(state[n]) for n in names]
+            res = compare_joints(ros_deg, rws_deg, ns.tol_deg)
+            log.info(f"GATE: {res.message} -> {'agree' if res.ok else 'MISMATCH'}")
+            if not res.ok:
+                log.error(
+                    "GATE: ROS joint states do not match the robot; trajectory "
+                    "controller stays INACTIVE. Stop RAPID and investigate."
+                )
+                return 1
+            agreed += 1
+            if agreed >= 2:
+                break
+            time.sleep(0.3)
+        cli = node.create_client(SwitchController, "/controller_manager/switch_controller")
+        if not cli.wait_for_service(timeout_sec=10.0):
+            log.error("GATE: controller_manager not available")
+            return 1
+        req = SwitchController.Request()
+        req.activate_controllers = [ns.controller]
+        req.strictness = SwitchController.Request.STRICT
+        fut = cli.call_async(req)
+        rclpy.spin_until_future_complete(node, fut, timeout_sec=10.0)
+        if fut.result() is None or not fut.result().ok:
+            log.error("GATE: activating the trajectory controller failed")
+            return 1
+        log.info(f"GATE: joints agree within {ns.tol_deg} deg; {ns.controller} ACTIVATED")
+        return 0
+    finally:
+        node.destroy_node()
+        rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

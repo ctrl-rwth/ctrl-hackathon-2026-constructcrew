@@ -23,7 +23,7 @@ endef
         urdf sim sim-smoke viz viz-fake viz-demo eval demo rapid \
         real real-mock egm-fake jog egm-proto \
         camera-udev camera-list camera-snap camera-view camera camera-ros-snap camera-viewer \
-        calib-capture calib-solve calib-detect robot-state
+        calib-capture calib-solve calib-detect robot-state egm-safety-test
 
 help: ## List available targets.
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -124,6 +124,10 @@ egm-fake: ## Fake ABB controller: streams EGM to 127.0.0.1:6511, so `make real` 
 jog: build ## Move JOINT (joint_6) by DELTA (5) deg and back at <= 5 deg/s; dry run unless CONFIRM=1.
 	$(RUN) ros2 run ctrl_weld_bringup jog_joint --joint $(or $(JOINT),joint_6) \
 	  --delta-deg $(or $(DELTA),5) $(if $(CONFIRM),--confirm)
+
+EGM_TESTS ?= 1 2 3 4
+egm-safety-test: build ## OFFLINE EGM safety tests on port 16511 (start-up hold, session restart, RWS gate). EGM_TESTS="1 2" without RWS.
+	$(RUN) bash /ws/ros2_ws/src/ctrl_weld_bringup/scripts/egm_safety_test.sh $(EGM_TESTS)
 
 egm-proto: ## Regenerate python/ctrl_weld/robot/egm/egm_pb2.py from egm.proto (protoc 3.21).
 	$(RUN) bash -c 'cd python/ctrl_weld/robot/egm && protoc --python_out=. egm.proto'
