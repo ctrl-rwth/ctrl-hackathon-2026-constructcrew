@@ -1,0 +1,10 @@
+# Calibration checkerboard (hand-eye calibration of the wrist D405, ctrl_weld.calib).
+# PLACEHOLDER VALUES: replace with the real board before calibrating.
+# Units: m. Count INNER corners (where four squares meet), not squares:
+# a board of 10 x 7 squares has 9 x 6 inner corners.
+#
+# Board frame (OpenCV convention): origin at the first detected inner corner,
+# x along the `cols` direction, y along `rows`, z into the board.
+name: checkerboard
+inner_corners: [9, 6]     # [cols, rows] inner corners
+square_size: 0.020        # m, edge of one square (measure the print with calipers)

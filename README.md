@@ -39,6 +39,10 @@ make camera-udev                       # HOST, once: udev rules, then re-plug
 make camera-snap                       # RGB + depth PNGs + intrinsics check -> data/camera/
 make camera-view                       # live RGB / depth / cloud in the Rerun web viewer
 make camera                            # ROS 2 driver on /camera/... (same topics as the sim)
+
+# Hand-eye calibration of the wrist camera (docs/calibration.md)
+make calib-capture SESSION=s1          # live board detection + capture views with FlexPendant poses
+make calib-solve SESSION=s1 APPLY=1    # tool0 -> camera, written into configs/camera/d405.yaml
 ```
 
 ## Hardware assumptions (all configurable)

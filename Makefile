@@ -22,7 +22,8 @@ endef
 .PHONY: help setup build doctor test test-py test-ros lint format shell up down clean \
         urdf sim sim-smoke viz viz-fake viz-demo eval demo rapid \
         real real-mock egm-fake jog egm-proto \
-        camera-udev camera-list camera-snap camera-view camera camera-ros-snap camera-viewer
+        camera-udev camera-list camera-snap camera-view camera camera-ros-snap camera-viewer \
+        calib-capture calib-solve calib-detect
 
 help: ## List available targets.
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -152,6 +153,18 @@ camera-ros-snap: build ## Save one RGB + depth frame from the ROS camera topics 
 
 camera-viewer: ## Intel realsense-viewer GUI (X11; run `xhost +local:` on the host first).
 	$(RUN) realsense-viewer
+
+# Hand-eye calibration of the wrist camera (docs/calibration.md).
+SESSION ?=
+calib-capture: ## Live checkerboard detection (Rerun :9090) + capture views with FlexPendant poses (SESSION=name).
+	@echo "Rerun web viewer: http://localhost:9090/?url=ws://localhost:9877"
+	$(RUN) python3 -m ctrl_weld.calib.cli capture $(if $(SESSION),--session $(SESSION))
+
+calib-solve: ## Solve tool0 -> camera from data/calib/$(SESSION); APPLY=1 writes the mount into configs/camera/d405.yaml.
+	$(RUN) python3 -m ctrl_weld.calib.cli solve $(SESSION) $(if $(APPLY),--apply)
+
+calib-detect: ## Check the checkerboard config on one image: IMAGE=path.png (writes *_corners.png).
+	$(RUN) python3 -m ctrl_weld.calib.cli detect $(IMAGE)
 
 demo: ## Full sim run: scan, detect, plan, execute.
 	$(call DEFERRED,Phase 6)
