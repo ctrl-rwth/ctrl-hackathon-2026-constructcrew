@@ -25,7 +25,7 @@ The program needs a rough prior: within ±200 mm and ±20° in the plane, and th
 ## 2. Start the real stack (robot connected, nothing moves yet)
 Follow [`real_robot.md`](real_robot.md) §3 to start `CtrlWeldEGM` on the controller. Then on the laptop:
 ```
-make real REAL_ARGS="moveit:=true cell:=test_stand_short"
+make real REAL_ARGS="cell:=test_stand_short"
 ```
 Check in RViz that the robot pose matches the real robot and that the sawhorses are in the right place.
 

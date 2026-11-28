@@ -19,8 +19,8 @@ as the sim (ADR-004), so MoveIt, the planner and the twin are unchanged.
 - ``robot_state_publisher`` with the same cell URDF as the sim (+ ``<ros2_control>``).
 - The RealSense D405 driver (``camera.launch.py``, ``camera_driver:=false`` to
   skip); camera TF comes from the cell URDF.
-- Optional: ``rviz:=true``, ``twin:=true`` (Rerun).
-- ``moveit:=true``: ``move_group`` (ctrl_weld_moveit_config, wall time) and RViz
+- The Rerun twin (default ``twin:=true``); optional ``rviz:=true``.
+- ``moveit:=true`` (default): ``move_group`` (ctrl_weld_moveit_config, wall time) and RViz
   with the MotionPlanning panel (drag the goal, Plan, Execute). Every joint is
   capped at ``real.max_joint_velocity`` / ``max_joint_acceleration`` (below the
   RAPID speed cap), whatever the RViz scaling sliders say.
@@ -63,10 +63,10 @@ ARGS = {
     "egm_port": ("", "UDP port for EGM on this PC (default: robot config)"),
     "rviz": ("false", "start RViz (robot model only; moveit:=true has its own)"),
     "moveit": (
-        "false",
+        "true",
         "start move_group + RViz MotionPlanning (joints capped at real.max_joint_*)",
     ),
-    "twin": ("false", "start the Rerun twin"),
+    "twin": ("true", "start the Rerun twin"),
     "web_port": ("9090", "twin web viewer HTTP port"),
     "ws_port": ("9877", "twin Rerun WebSocket port"),
     "camera_driver": ("true", "start the RealSense D405 driver (camera.launch.py)"),

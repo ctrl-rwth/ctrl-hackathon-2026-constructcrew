@@ -126,7 +126,7 @@ localize: ## Trigger one localization (survey + cage pose + crossings + hover vi
 	$(RUN) ros2 service call /ctrl_weld/localize std_srvs/srv/Trigger
 
 LOC_NODE_ARGS ?=
-loc-node: build ## Localize node against a running real stack (`make real REAL_ARGS="moveit:=true cell:=..."`); CELL=test_stand_short LOC_NODE_ARGS="-p visit:=false -p save_dir:=/ws/data/scans/s1".
+loc-node: build ## Localize node against a running real stack (`make real REAL_ARGS="cell:=..."`); CELL=test_stand_short LOC_NODE_ARGS="-p visit:=false -p save_dir:=/ws/data/scans/s1".
 	$(RUN) ros2 run ctrl_weld_localization localize_node --ros-args -p use_sim_time:=false -p cell:=$(or $(CELL),test_stand_short) $(LOC_NODE_ARGS)
 
 loc-go: ## Run the move the localize node planned and showed in RViz (confirm_moves:=true).
