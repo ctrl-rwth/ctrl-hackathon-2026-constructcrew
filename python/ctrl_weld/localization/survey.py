@@ -110,7 +110,7 @@ def fixed_views(p: SurveyParams) -> list[NDArray[np.float64]]:
     for v in p.fixed_views:
         if len(v) != 6:
             raise ValueError(f"fixed view {v}: need (eye x y z, target x y z)")
-        out.append(look_at(np.array(v[:3]), np.array(v[3:]), (1.0, 0.0, 0.0)))
+        out.append(look_at(np.array(v[:3]), np.array(v[3:]), p.fixed_view_up))
     return out
 
 

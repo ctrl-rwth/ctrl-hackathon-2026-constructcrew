@@ -46,6 +46,10 @@ class SurveyParams:
     # [m] each: the same at every robot position, safe without a good prior.
     # Empty = the raster over the prior footprint.
     fixed_views: tuple[tuple[float, ...], ...] = ()
+    # World direction of the image "up" (-y) in the fixed views: (1, 0, 0) =
+    # landscape, wide image axis along world y; (0, +-1, 0) = portrait, wide
+    # image axis along world x (forward).
+    fixed_view_up: tuple[float, ...] = (1.0, 0.0, 0.0)
 
 
 @dataclass(frozen=True)
