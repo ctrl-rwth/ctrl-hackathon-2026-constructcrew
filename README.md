@@ -22,11 +22,13 @@ make test     # pytest + colcon test
 make help     # all targets
 
 make cage CONFIG=beam SEED=0           # ground-truth cage -> data/cages/beam_s0.json
-make urdf                              # cell URDF (robot + weld head + camera + table) -> data/urdf/cell.urdf
+make cage CONFIG=st1000                # real ST1000 cage imported from the organizers' GLB (docs/test_stand.md)
+make urdf                              # cell URDF (robot + weld head + camera + stand) -> data/urdf/cell.urdf
 make viz-demo MODE=web CAGE=beam       # offline twin, open http://localhost:9090/?url=ws://localhost:9877
 make viz-fake                          # live twin node fed by fake ROS sources (same URL)
 make sim CAGE=beam SIM_ARGS="twin:=true"  # MuJoCo sim + live twin (same URL)
 make sim-smoke                         # headless sim check: joint states, camera, trajectory, ground truth
+make sim CAGE=st1000 CELL=test_stand_short  # lab test stand: real cage on sawhorses, robot at the short side (or test_stand_long)
 
 # Real robot over EGM (docs/real_robot.md)
 make real-mock                         # real stack with mock hardware (no robot)

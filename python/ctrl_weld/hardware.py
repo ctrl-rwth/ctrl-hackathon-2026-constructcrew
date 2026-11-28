@@ -706,40 +706,163 @@ def load_weld_head_config(name_or_path: str | Path = "dummy_torch") -> WeldHeadC
 # Cell (static environment)
 # --------------------------------------------------------------------------- #
 @dataclass(frozen=True)
+class FloorConfig:
+    """Floor slab (URDF visual + collision; MuJoCo also draws a plane)."""
+
+    size: tuple[float, float] = (4.0, 4.0)  # m, along world x, y
+    xy: tuple[float, float] = (0.8, 0.0)  # m, slab centre in world
+    thickness: float = 0.02  # m
+
+
+@dataclass(frozen=True)
+class StandConfig:
+    """Movable robot stand around the column (``table``): top plate, base, casters.
+
+    All sizes in m. The column is ``CellConfig.table_*``; these parts are added
+    to the same URDF link ``table`` (see :mod:`ctrl_weld.cell`).
+    """
+
+    plate_size: Vec3  # top plate x, y, z; centred on the column, top at the column top
+    profile: tuple[float, float]  # base feet cross-section: width, height
+    base_height: float  # underside of the feet above the floor (caster height)
+    feet: tuple[
+        float, float, float, float
+    ]  # foot length from column axis: +x, -x, +y, -y
+    brace_run: float  # diagonal brace: horizontal run from the column face (0 = none)
+    brace_rise: float  # diagonal brace: vertical rise above the feet
+    brace_profile: float  # brace square section
+    caster_diameter: float
+    caster_width: float
+
+
+@dataclass(frozen=True)
+class CageSupportConfig:
+    """Cage on sawhorses; the pose moves cage and sawhorses together.
+
+    Support frame: origin at the centre of the cage footprint on top of the
+    sawhorse beams (= cage frame origin, z = 0 at the underside of the bars),
+    x along the cage's long side, z up. ``xyz`` [m] + ``yaw`` [rad] place it in
+    ``world``; the sawhorse legs reach down to the floor.
+    """
+
+    xyz: Vec3
+    yaw: float
+    positions: tuple[float, ...]  # sawhorse centres along support x [m]
+    beam: Vec3  # top beam: length (along support y), width (x), height (z) [m]
+    leg: tuple[float, float]  # leg section: along support x, along y [m]
+    leg_inset: float  # leg top from the beam end, along the beam [m]
+    leg_spread: tuple[
+        float, float
+    ]  # foot offset from leg top: across (x), along (y) [m]
+
+    def matrix(self) -> np.ndarray:
+        return transform(self.xyz, (0.0, 0.0, self.yaw))
+
+
+@dataclass(frozen=True)
 class CellConfig:
     name: str
-    table_size: Vec3  # m, along world x, y, z
-    table_xyz: Vec3  # m, table box centre in world
+    table_size: Vec3  # m, stand column along world x, y, z
+    table_xyz: Vec3  # m, column box centre in world
     source: Path | None = field(default=None, compare=False)
+    floor: FloorConfig = field(default_factory=FloorConfig)
+    stand: StandConfig | None = None  # None = bare column
+    cage_support: CageSupportConfig | None = None  # None = cage at its own placement
 
     @property
     def table_top_z(self) -> float:
         return self.table_xyz[2] + self.table_size[2] / 2.0
 
+    @property
+    def floor_z(self) -> float:
+        """World z of the floor = bottom of the stand column [m]."""
+        return self.table_xyz[2] - self.table_size[2] / 2.0
+
+
+def _read_stand(r: _Reader) -> StandConfig:
+    base = r.sub("base")
+    feet = base.sub("feet")
+    brace = base.sub("brace") if base.has("brace") else None
+    caster = base.sub("caster")
+    return StandConfig(
+        plate_size=r.sub("top_plate").vec3("size", positive=True),
+        profile=base.vec("profile", 2, positive=True),  # type: ignore[arg-type]
+        base_height=base.number("height", nonnegative=True),
+        feet=tuple(feet.number(k, nonnegative=True) for k in ("px", "nx", "py", "ny")),  # type: ignore[arg-type]
+        brace_run=brace.number("run", nonnegative=True) if brace else 0.0,
+        brace_rise=brace.number("rise", positive=True) if brace else 1.0,
+        brace_profile=brace.number("profile", positive=True) if brace else 0.04,
+        caster_diameter=caster.number("diameter", positive=True),
+        caster_width=caster.number("width", positive=True),
+    )
+
+
+def _read_cage_support(r: _Reader, floor_z: float) -> CageSupportConfig:
+    horse = r.sub("sawhorse")
+    raw = horse.raw("positions")
+    if not isinstance(raw, Sequence) or isinstance(raw, str) or not raw:
+        raise horse._fail("positions", "must be a non-empty list of numbers")
+    positions = horse.vec("positions", len(raw))
+    out = CageSupportConfig(
+        xyz=r.vec3("xyz"),
+        yaw=r.number("yaw", 0.0),
+        positions=positions,
+        beam=horse.vec3("beam", positive=True),
+        leg=horse.vec("leg", 2, positive=True),  # type: ignore[arg-type]
+        leg_inset=horse.number("leg_inset", nonnegative=True),
+        leg_spread=horse.vec("leg_spread", 2),  # type: ignore[arg-type]
+    )
+    if out.xyz[2] - out.beam[2] <= floor_z + 0.05:
+        raise r._fail("xyz", f"support top z {out.xyz[2]} too close to the floor")
+    if 2 * out.leg_inset >= out.beam[0]:
+        raise horse._fail("leg_inset", "must be less than half the beam length")
+    return out
+
 
 def load_cell_config(name_or_path: str | Path = "default") -> CellConfig:
     r, path = _reader("cell", name_or_path)
     table = r.sub("table")
+    size = table.vec3("size", positive=True)
+    xyz = table.vec3("xyz")
+    floor_z = xyz[2] - size[2] / 2.0
+    floor = FloorConfig()
+    if r.has("floor"):
+        f = r.sub("floor")
+        floor = FloorConfig(
+            size=f.vec("size", 2, positive=True),  # type: ignore[arg-type]
+            xy=f.vec("xy", 2),  # type: ignore[arg-type]
+            thickness=f.number("thickness", 0.02, positive=True),
+        )
     return CellConfig(
         name=r.text("name"),
-        table_size=table.vec3("size", positive=True),
-        table_xyz=table.vec3("xyz"),
+        table_size=size,
+        table_xyz=xyz,
         source=path,
+        floor=floor,
+        stand=_read_stand(r.sub("stand")) if r.has("stand") else None,
+        cage_support=(
+            _read_cage_support(r.sub("cage_support"), floor_z)
+            if r.has("cage_support")
+            else None
+        ),
     )
 
 
 __all__ = [
     "OPTICAL_RPY",
     "BoxPart",
+    "CageSupportConfig",
     "CameraConfig",
     "CellConfig",
     "ConfigError",
     "CylinderPart",
     "DepthNoiseModel",
+    "FloorConfig",
     "Inertial",
     "Pose",
     "RobotConfig",
     "RobotSimConfig",
+    "StandConfig",
     "StreamIntrinsics",
     "WeldHeadConfig",
     "camera_link_pose_from_optical",

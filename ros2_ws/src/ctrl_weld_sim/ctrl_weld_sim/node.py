@@ -153,6 +153,7 @@ class SimNode(Node):
         self.pub_contacts = self.create_publisher(
             String, gt.get("contacts", "/sim/gt/contacts"), 10
         )
+        cage = self.scene.cage  # placed on the cell's sawhorses, if the cell has them
         cage_json = "null" if cage is None else json.dumps(cage.to_dict())
         self.pub_cage.publish(String(data=cage_json))
         self.tf_static = StaticTransformBroadcaster(self)
