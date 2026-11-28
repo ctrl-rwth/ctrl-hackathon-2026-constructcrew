@@ -94,7 +94,7 @@ def test_layers_present(recording: Path) -> None:
         LINK_1,  # robot transforms
         "world/camera",
         "world/camera/image",  # Pinhole
-        "camera_view/rgb",
+        "world/camera/image/rgb",
         "world/camera/image/depth",
         "world/cloud",
         "world/gt/cage/bars",
