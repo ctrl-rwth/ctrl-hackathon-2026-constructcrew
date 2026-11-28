@@ -31,7 +31,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from ctrl_weld.cage.model import Bar, Cage, Crossing, CrossingState
+from ctrl_weld.cage.model import Bar, Cage, Crossing, CrossingState, TieWire, WeldBead
 from ctrl_weld.cage.params import CageParams
 from ctrl_weld.cage.ties import make_tie_wire, make_weld_bead
 from ctrl_weld.config import load_config
@@ -375,13 +375,74 @@ def generate_cage(params: dict[str, Any] | CageParams, seed: int) -> Cage:
     return Cage(bars, crossings, ties, T, meta, beads)
 
 
+def apply_states(
+    bars: list[Bar], crossings: list[Crossing], p: CageParams, seed: int
+) -> tuple[list[TieWire], list[WeldBead]]:
+    """Seeded states + tie wires / weld beads for crossings of any cage.
+
+    For cages that were not generated (e.g. imported models): sets
+    ``Crossing.state`` in place from ``p.states`` and returns the tie wires and
+    weld beads from ``p.ties``. The ``corners`` pattern ties crossings near
+    the faces of the crossings' bounding box first (more faces = earlier);
+    ``checker`` alternates on a 0.1 m grid in cage x/y. Same seed streams as
+    :func:`generate_cage` (geometry, state, tie).
+    """
+    _, state_rng, tie_rng = (
+        np.random.default_rng(s) for s in np.random.SeedSequence(int(seed)).spawn(3)
+    )
+    if not crossings:
+        return [], []
+    pts = np.array([c.point for c in crossings])
+    lo, hi = pts.min(axis=0), pts.max(axis=0)
+    near = 0.03  # [m] "on a face" of the crossing bounding box
+    protos = [
+        _Proto(
+            c.bar_ids[0],
+            c.bar_ids[1],
+            c.point,
+            c.dir_a,
+            c.dir_b,
+            c.normal,
+            (int(np.rint(c.point[0] / 0.1)), int(np.rint(c.point[1] / 0.1))),
+            int(
+                np.sum(np.abs(c.point - lo) < near)
+                + np.sum(np.abs(hi - c.point) < near)
+            ),
+        )
+        for c in crossings
+    ]
+    for c, st in zip(crossings, _assign_states(protos, p, state_rng), strict=True):
+        c.state = st
+    radius = {b.id: b.radius for b in bars}
+    ties, beads = [], []
+    for c in crossings:
+        ra, rb = radius[c.bar_ids[0]], radius[c.bar_ids[1]]
+        if c.state is CrossingState.TIED:
+            obstacles = [b for b in bars if _near(b, c.point, 0.05)]
+            ties.append(make_tie_wire(c, ra, rb, tie_rng, p.ties, obstacles))
+        elif c.state is CrossingState.WELDED:
+            beads.append(make_weld_bead(c, ra, rb, tie_rng))
+    return ties, beads
+
+
 def load_cage_params(name_or_path: str | Path) -> CageParams:
     """Load ``configs/cage/<name>.yaml`` (or a YAML path) as :class:`CageParams`."""
     return CageParams.from_dict(load_config("cage", name_or_path))
 
 
 def generate_from_config(name_or_path: str | Path, seed: int) -> Cage:
-    """Shortcut: :func:`load_cage_params` then :func:`generate_cage`."""
-    cage = generate_cage(load_cage_params(name_or_path), seed)
+    """Cage from ``configs/cage/<name>.yaml`` (or a YAML path).
+
+    ``type: beam | mat`` -> :func:`generate_cage`; ``type: model`` -> the
+    model importer (:func:`ctrl_weld.cage.importer.import_from_config`).
+    """
+    data = load_config("cage", name_or_path)
+    if data.get("type") == "model":
+        from ctrl_weld.cage.importer import import_from_config
+
+        cage = import_from_config(data, seed)
+        cage.meta["config"] = str(name_or_path)
+        return cage
+    cage = generate_cage(CageParams.from_dict(data), seed)
     cage.meta["config"] = str(name_or_path)
     return cage
