@@ -15,15 +15,14 @@ MODULE CtrlWeldEGM
 !   * NO move to a home pose: EGM starts at the current position, so nothing moves
 !     until ROS sends a trajectory.
 !   * Speed cap: \MaxSpeedDeviation (deg/s) is enforced by the controller on top of
-!     whatever ROS sends. 10 deg/s for first tests; raise deliberately later.
+!     whatever ROS sends. 20 deg/s.
 !   * On EGM communication loss the robot stops (EGM_STOP_HOLD) and the loop
 !     restarts EGM. The ROS driver does not resume a restarted session; restart
 !     `make real` (ADR-008).
 !======================================================================================
 
-    ! Max joint speed EGM may command [deg/s]. 10 for the first auto-mode tests
-    ! (no 250 mm/s manual limit there); raise deliberately later.
-    PERS num egm_max_speed_dev := 10;
+    ! Max joint speed EGM may command [deg/s].
+    PERS num egm_max_speed_dev := 20;
 
     LOCAL VAR egmident egm_id;
     ! Convergence condition [deg]: when the robot is within this of the reference.

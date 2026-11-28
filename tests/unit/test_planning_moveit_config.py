@@ -102,4 +102,4 @@ def test_real_caps_stay_below_rapid_speed_cap() -> None:
     import math
 
     real = load_robot_config("gofa_crb15000_12_127").real
-    assert math.degrees(real.max_joint_velocity) < 10.0  # CtrlWeldEGM.mod
+    assert math.degrees(real.max_joint_velocity) < 20.0  # CtrlWeldEGM.mod
