@@ -66,7 +66,7 @@ neck:             # black swan neck: lead -> arc -> straight, diameter constant
   lead_length: 0.030       # m, straight along tool0 z before the bend (estimate)
   bend_radius: 0.060       # m, centre-line radius of the bend (estimate)
   bend_segments: 4         # cylinder chords that approximate the arc
-  straight_length: 0.080   # m, straight after the bend, along the TCP z axis (estimate)
+  straight_length: 0.039   # m, straight after the bend, along the TCP z axis (fitted so the torch body axis is 115 mm from tool0, MEASURED 2026-11-28)
   diameter: 0.022          # m (estimate)
 nozzle:           # silver gas nozzle (contact tip inside), coaxial with the TCP z axis
   length: 0.075     # m, incl. the knurled sleeve (estimate)
@@ -74,10 +74,10 @@ nozzle:           # silver gas nozzle (contact tip inside), coaxial with the TCP
 wire_stickout: 0.020  # m, nozzle end -> wire tip along the nozzle axis (MEASURED 2026-11-28)
 
 cable_box:        # black hose-package connector box on the torch rear, on the torch axis
-  # The torch axis is at tool0 x ~ -0.136, y ~ 0 (derived from the TCP; a unit
-  # test checks that this box and the clamp jaw stay on it).
+  # The torch axis is at tool0 x ~ -0.115, y ~ 0 (115 mm MEASURED 2026-11-28;
+  # derived from the TCP; a unit test checks that this box and the clamp jaw stay on it).
   size: [0.050, 0.042, 0.075]   # m, box edge lengths along tool0 x, y, z (estimate)
-  xyz: [-0.140, 0.0, 0.0475]    # m, box centre in tool0 (z 0.010 .. 0.085) (estimate)
+  xyz: [-0.115, 0.0, 0.0475]    # m, box centre in tool0 (z 0.010 .. 0.085) (estimate)
 
 torch_bracket:    # aluminium clamp bracket: adapter -> torch (boxes, centres in tool0)
   base:           # plate bolted on the adapter face, from beside the camera block toward the torch
@@ -88,7 +88,7 @@ torch_bracket:    # aluminium clamp bracket: adapter -> torch (boxes, centres in
     xyz: [-0.100, 0.0, 0.060]     # m (z 0.025 .. 0.095)
   clamp:          # jaw around the torch behind the knurled connector
     size: [0.070, 0.060, 0.035]   # m (estimate)
-    xyz: [-0.136, 0.0, 0.0775]    # m, on the torch axis (z 0.060 .. 0.095)
+    xyz: [-0.115, 0.0, 0.0775]    # m, on the torch axis (z 0.060 .. 0.095)
 
 camera_bracket:   # aluminium block between the adapter face and the D405 back.
   # The calibrated D405 (configs/camera/d405.yaml) body spans tool0

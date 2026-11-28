@@ -31,8 +31,8 @@
   <xacro:arg name="wh_adapter_ring_diameter" default="0.085"/>
   <xacro:arg name="wh_adapter_ring_thickness" default="0.01"/>
   <xacro:arg name="wh_body_diameter" default="0.05"/>
-  <xacro:arg name="wh_body_length" default="0.12923946676315076"/>
-  <xacro:arg name="wh_body_xy" default="-0.13900437750756017 0.00013345386636056853"/>
+  <xacro:arg name="wh_body_length" default="0.16243556257220312"/>
+  <xacro:arg name="wh_body_xy" default="-0.11494352454262668 0.0004409886384868012"/>
   <xacro:arg name="wh_body_rear_diameter" default="0.04"/>
   <xacro:arg name="wh_body_connector_length" default="0.04"/>
   <xacro:arg name="wh_body_front_diameter" default="0.032"/>
@@ -42,20 +42,20 @@
   <xacro:arg name="wh_neck_lead_length" default="0.03"/>
   <xacro:arg name="wh_neck_bend_radius" default="0.06"/>
   <xacro:arg name="wh_neck_bend_segments" default="4"/>
-  <xacro:arg name="wh_neck_length" default="0.08"/>
+  <xacro:arg name="wh_neck_length" default="0.039"/>
   <xacro:arg name="wh_neck_diameter" default="0.022"/>
   <xacro:arg name="wh_nozzle_length" default="0.075"/>
   <xacro:arg name="wh_nozzle_diameter" default="0.022"/>
   <xacro:arg name="wh_wire_stickout" default="0.02"/>
   <xacro:arg name="wh_tcp_rpy" default="8.673617379884035e-19 -1.1102230246251565e-16 -0.010348361537184155"/>
   <xacro:arg name="wh_cable_box_size" default="0.05 0.042 0.075"/>
-  <xacro:arg name="wh_cable_box_xyz" default="-0.14 0.0 0.0475"/>
+  <xacro:arg name="wh_cable_box_xyz" default="-0.115 0.0 0.0475"/>
   <xacro:arg name="wh_tb_base_size" default="0.085 0.04 0.012"/>
   <xacro:arg name="wh_tb_base_xyz" default="-0.0675 0.0 0.031"/>
   <xacro:arg name="wh_tb_arm_size" default="0.014 0.04 0.07"/>
   <xacro:arg name="wh_tb_arm_xyz" default="-0.1 0.0 0.06"/>
   <xacro:arg name="wh_tb_clamp_size" default="0.07 0.06 0.035"/>
-  <xacro:arg name="wh_tb_clamp_xyz" default="-0.136 0.0 0.0775"/>
+  <xacro:arg name="wh_tb_clamp_xyz" default="-0.115 0.0 0.0775"/>
   <xacro:arg name="wh_bracket_size" default="0.045 0.042 0.033"/>
   <xacro:arg name="wh_bracket_xyz" default="-0.0025 0.0005 0.0415"/>
   <xacro:arg name="wh_margin" default="0.01"/>
