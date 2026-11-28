@@ -6,7 +6,14 @@ import json
 
 import pytest
 from ctrl_weld.calib.poses import parse_pose
-from ctrl_weld.robot.rws import RobotState, RwsError, parse_jointtarget, parse_robtarget
+from ctrl_weld.robot.rws import (
+    Panel,
+    RobotState,
+    RwsError,
+    parse_jointtarget,
+    parse_panel_value,
+    parse_robtarget,
+)
 
 JOINTS = json.loads(
     '{ "state" : [ { "_type" : "ms-jointtarget", "_title" : "ROB_1", "rax_1" : "21.654857635498",'
@@ -45,3 +52,13 @@ def test_pose_line_feeds_the_calibration_parser() -> None:
     assert pose.T_base_tool0[:3, 3] == pytest.approx(
         [0.725164771, 0.262648940, 0.703826547]
     )
+
+
+def test_panel_values_and_description() -> None:
+    doc = {"state": [{"_type": "pnl-opmode", "opmode": "AUTO"}]}
+    assert parse_panel_value(doc, "opmode") == "AUTO"
+    with pytest.raises(RwsError):
+        parse_panel_value({"state": []}, "opmode")
+    p = Panel("MANR", 7, "guardstop")
+    assert p.describe() == "mode manual reduced speed, speed override 7%, guardstop"
+    assert "mode auto" in Panel("AUTO", 100, "motoron").describe()

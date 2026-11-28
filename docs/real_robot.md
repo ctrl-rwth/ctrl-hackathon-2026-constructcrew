@@ -22,7 +22,7 @@ The controller is the UDP client: it sends `EgmRobot` messages (joint feedback, 
    - Local port: `0`
 
    Restart the controller when asked.
-4. **RAPID:** load `ros2_ws/src/ctrl_weld_bringup/rapid/CtrlWeldEGM.mod` into task `T_ROB1`. Don't load abb_ros2's `TRob1Main.mod`: it moves to a home pose at v200 first. Our module starts EGM at the current pose. It caps speed with `egm_max_speed_dev` (20 deg/s, controller-enforced) and stops on loss of communication.
+4. **RAPID:** load `ros2_ws/src/ctrl_weld_bringup/rapid/CtrlWeldEGM.mod` into task `T_ROB1`. Don't load abb_ros2's `TRob1Main.mod`: it moves to a home pose at v200 first. Our module starts EGM at the current pose. It caps speed with `egm_max_speed_dev` (10 deg/s for testing, controller-enforced) and stops on loss of communication.
 5. **Firewall on the laptop:** if ufw is on, run `sudo ufw allow 6511/udp`. The container uses host networking.
 
 ## 2. Test without the robot (laptop only)
@@ -37,12 +37,14 @@ Measured on 2026-11-27: the driver connects at once, with about 250 EGM replies 
 ## 3. Run on the robot
 > On 2026-11-28 the unpatched driver drove the robot to all-zero joints the moment it activated (ADR-008). The image now carries a driver patch, the trajectory controller holds the measured pose, and an RWS activation gate is in place. Follow these steps in order.
 
-Two people: one on the FlexPendant with the enabling device and the emergency stop, one on the laptop. Clear the cell. Keep the cage off the table for the first moves.
+Two people: one on the FlexPendant with a hand on the emergency stop, one on the laptop.
+
+**Operating mode:** the default is **Auto** (allowed by the organizers). No enabling device is held, and the program runs after motors on + Play. The only stops are the pendant's **emergency stop** and Stop, so the pendant operator keeps a hand on the emergency stop during every run. Auto mode drops the 250 mm/s limit of manual reduced speed, and ABB normally sets the speed override to 100% there. The remaining caps are RAPID's `egm_max_speed_dev` (10°/s for testing), the driver's 5° divergence guard and the GoFa's collision detection. Manual reduced speed also works: then hold the enabling device during the whole run. The gate logs the mode (`GATE: controller mode auto, speed override …`), and `make robot-state` prints it. Clear the cell. Keep the cage off the table for the first moves.
 
 0. **Offline safety test on the current image:** `make egm-safety-test`. All four scenarios must PASS. It uses port 16511, so it can't reach the robot, but it does read the robot's joints over RWS.
 1. Make sure the program pointer is **not** in the cell program's `main`, which runs the organizers' demo at v500. Set "PP to Routine" `CtrlWeldEGM_run`.
 2. Start ROS: `make real` (add `REAL_ARGS="twin:=true"` for the browser twin). It waits about 100 s for the first EGM message.
-3. On the FlexPendant: motors on, then Play while holding the enabling device. The log must show:
+3. On the FlexPendant: motors on, then Play (in manual mode, hold the enabling device). The log must show:
    - `Initial state joint_N = …`, the robot's real joints, **not 0**
    - `successfully started`
    - `GATE: … agree`, then `GATE: … ACTIVATED`
@@ -50,8 +52,8 @@ Two people: one on the FlexPendant with the enabling device and the emergency st
    If the gate says MISMATCH, the trajectory controller stays inactive: stop RAPID and investigate. Nothing can move the robot in that state.
 4. **Read only:** `make robot-state` (RWS) and `/joint_states` (`make shell`, then `ros2 topic echo --once /joint_states`) must agree.
 5. **First motion:** `make jog JOINT=joint_6 DELTA=5 CONFIRM=1`. Then the other joints, one at a time, with small deltas.
-6. **After any interruption**, the driver stops itself and must be restarted with `make real`. Interruptions include RAPID stopped, the enabling device released for long, a controller restart, or the robot jogged by hand.
-7. Only then use MoveIt or planner motions, with `motion.velocity_scaling` at 0.25 or lower and below the RAPID cap (20°/s). Faster trajectories lag more than 5° and stop the driver.
+6. **After any interruption**, the driver stops itself and must be restarted with `make real`. Interruptions include RAPID stopped, the emergency stop or (manual mode) the enabling device released, a controller restart, or the robot jogged by hand.
+7. Only then use MoveIt or planner motions, with `motion.velocity_scaling` at 0.25 or lower and below the RAPID cap (10°/s for testing). Faster trajectories lag more than 5° and stop the driver.
 
 ## Speed and safety
 - `real.launch.py` refuses to start without `robot:=real`. It starts nothing that moves by itself.

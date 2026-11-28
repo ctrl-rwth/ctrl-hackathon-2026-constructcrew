@@ -30,7 +30,9 @@ def main() -> int:
     p.add_argument("--controller", default="joint_trajectory_controller")
     p.add_argument("--robot", default="gofa_crb15000_12_127")
     p.add_argument("--tol-deg", type=float, default=0.5)
-    p.add_argument("--timeout", type=float, default=120.0, help="s to wait for joint states")
+    p.add_argument(
+        "--timeout", type=float, default=120.0, help="s to wait for joint states"
+    )
     ns, ros_args = p.parse_known_args()
 
     rclpy.init(args=ros_args)
@@ -46,9 +48,17 @@ def main() -> int:
         while rclpy.ok() and not all(n in state for n in names):
             rclpy.spin_once(node, timeout_sec=0.1)
             if time.monotonic() - t0 > ns.timeout:
-                log.error("GATE: no /joint_states; trajectory controller stays INACTIVE")
+                log.error(
+                    "GATE: no /joint_states; trajectory controller stays INACTIVE"
+                )
                 return 1
         rws = RwsClient.from_robot_config(ns.robot)
+        try:
+            # Logged, not checked: auto mode is allowed (no enabling device; the
+            # operator keeps a hand on the emergency stop, docs/real_robot.md).
+            log.info(f"GATE: controller {rws.panel().describe()}")
+        except RwsError as exc:
+            log.warning(f"GATE: could not read the operating mode ({exc})")
         agreed = 0
         for _ in range(10):
             try:
@@ -71,7 +81,9 @@ def main() -> int:
             if agreed >= 2:
                 break
             time.sleep(0.3)
-        cli = node.create_client(SwitchController, "/controller_manager/switch_controller")
+        cli = node.create_client(
+            SwitchController, "/controller_manager/switch_controller"
+        )
         if not cli.wait_for_service(timeout_sec=10.0):
             log.error("GATE: controller_manager not available")
             return 1
@@ -83,7 +95,9 @@ def main() -> int:
         if fut.result() is None or not fut.result().ok:
             log.error("GATE: activating the trajectory controller failed")
             return 1
-        log.info(f"GATE: joints agree within {ns.tol_deg} deg; {ns.controller} ACTIVATED")
+        log.info(
+            f"GATE: joints agree within {ns.tol_deg} deg; {ns.controller} ACTIVATED"
+        )
         return 0
     finally:
         node.destroy_node()

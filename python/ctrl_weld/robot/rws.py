@@ -1,6 +1,7 @@
-"""Read-only ABB Robot Web Services (RWS 2.0, OmniCore) client: joints and tool0 pose.
+"""Read-only ABB Robot Web Services (RWS 2.0, OmniCore) client: joints, tool0 pose,
+operating mode.
 
-    python -m ctrl_weld.robot.rws            # print joints [deg] and tool0 pose [mm, q]
+    python -m ctrl_weld.robot.rws            # joints [deg], tool0 [mm, q], mode
 
 Only GET requests: this module cannot move the robot. Defaults come from
 ``configs/robot/<name>.yaml`` (``real.rws_ip``, ``real.rws_port``): OmniCore serves
@@ -51,6 +52,33 @@ def parse_robtarget(doc: dict) -> list[float]:
         return [float(s[k]) for k in ("x", "y", "z", "q1", "q2", "q3", "q4")]
     except (KeyError, IndexError, TypeError, ValueError) as exc:
         raise RwsError(f"unexpected robtarget response: {doc!r:.300}") from exc
+
+
+OPMODES = {
+    "AUTO": "auto",
+    "MANR": "manual reduced speed",
+    "MANF": "manual full speed",
+    "INIT": "init",
+}
+
+
+def parse_panel_value(doc: dict, key: str) -> str:
+    """``/rw/panel/{opmode,speedratio,ctrl-state}`` -> the ``key`` value."""
+    try:
+        return str(doc["state"][0][key])
+    except (KeyError, IndexError, TypeError) as exc:
+        raise RwsError(f"unexpected panel response: {doc!r:.300}") from exc
+
+
+@dataclass
+class Panel:
+    opmode: str  # AUTO | MANR | MANF | INIT ...
+    speedratio: int  # speed override [%]
+    ctrlstate: str  # motoron | motoroff | guardstop | emergencystop ...
+
+    def describe(self) -> str:
+        mode = OPMODES.get(self.opmode, self.opmode)
+        return f"mode {mode}, speed override {self.speedratio}%, {self.ctrlstate}"
 
 
 @dataclass
@@ -120,6 +148,14 @@ class RwsClient:
             )
         )
 
+    def panel(self) -> Panel:
+        """Operating mode, speed override and motor state (read-only)."""
+        return Panel(
+            parse_panel_value(self.get("/rw/panel/opmode"), "opmode"),
+            int(parse_panel_value(self.get("/rw/panel/speedratio"), "speedratio")),
+            parse_panel_value(self.get("/rw/panel/ctrl-state"), "ctrlstate"),
+        )
+
     def state(self) -> RobotState:
         return RobotState(self.joints_deg(), self.tool0())
 
@@ -175,6 +211,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"tool0 [mm]:   x {t[0]:.2f}  y {t[1]:.2f}  z {t[2]:.2f}   "
             f"q [{t[3]:.5f}, {t[4]:.5f}, {t[5]:.5f}, {t[6]:.5f}]"
         )
+        try:
+            print(f"controller:   {client.panel().describe()}")
+        except RwsError as exc:
+            print(f"controller:   unknown ({exc})")
         if ns.watch <= 0:
             return 0
         time.sleep(ns.watch)

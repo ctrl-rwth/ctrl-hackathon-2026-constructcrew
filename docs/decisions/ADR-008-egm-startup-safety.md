@@ -41,6 +41,7 @@ While testing the fix a second hazard showed up. A driver that keeps running acr
 
 ## Consequences
 - After any EGM interruption (RAPID stopped, controller restart, network), restart `make real`. The driver will not resume by itself.
-- Trajectories must stay within the RAPID speed cap (20°/s for now). Otherwise the tracking lag exceeds 5° and the driver stops, which is safe but stops the run.
+- Trajectories must stay within the RAPID speed cap (`egm_max_speed_dev`, lowered to 10°/s for the first auto-mode tests). Otherwise the tracking lag exceeds 5° and the driver stops, which is safe but stops the run.
+- RAPID's `EGMRunJoint` needs a huge `\CondTime` (2000000). With 5 s, the session ended after 5 s on target and restarted, and the driver stopped (seen on the robot).
 - A real-robot run requires `make egm-safety-test` to pass on the current image first.
-- Order on the robot: start `make real`, then Play `CtrlWeldEGM_run`, holding the enabling device. Check the `GATE … ACTIVATED` line before sending any motion.
+- Order on the robot: start `make real`, then Play `CtrlWeldEGM_run`, holding the enabling device in manual mode (auto mode is the default since 2026-11-28, docs/real_robot.md). Check the `GATE … ACTIVATED` line before sending any motion.
