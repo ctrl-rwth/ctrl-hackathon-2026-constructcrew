@@ -18,8 +18,8 @@ Goal for the demo: the operator moves the cage (or the robot stand) a few centim
   - Checkerboard-only. The board lies loose on the cage, so its pose says nothing about the bars to within millimetres.
   - Model-free detection only (perception v0). It has no IDs, cannot tell you what is missing, and its recall is not measurable on the real cage. It stays as a cross-check that reports unexpected crossings.
 
-**Accuracy target (jury criterion "positional accuracy at the crossing"):** wire tip to the real crossing ≤ **2 mm** (95th percentile, 3D) and torch axis ≤ **5°** from the planned direction. Stretch goal: 1 mm.
-- **Why 2 mm:** the joint is the groove between two Ø12 bars, and the wire is Ø1.0–1.2 mm. More than about 3 mm off (half a bar radius) puts the arc on one bar only. Robotic MIG seam placement is normally held to ±1–2 mm, and the contact-tip-to-work distance tolerates ±3 mm along the torch axis.
+**Accuracy target (jury criterion "positional accuracy at the crossing"):** wire tip to the real crossing ≤ **3 mm** (95th percentile, 3D) and torch axis ≤ **5°** from the planned direction. Stretch goal: 2 mm.
+- **Why 3 mm:** nothing is welded at the event (dummy torch), so the team's acceptance value is 3 mm from the crossing. About 3 mm (half a bar radius) is also where a real arc would start to land on one bar only; a production weld may need a tighter value from nesseler.
 - **Global pose target:** only ≤ 10 mm / 1°. It must stay well inside the ±50 mm half-pitch, because the local window does the rest.
 
 ## 2. What we are dealing with
@@ -28,7 +28,7 @@ Goal for the demo: the operator moves the cage (or the robot stand) a few centim
 Consequences:
 - **Periodicity is the main failure mode of global registration.** A 100 mm shift aligns most bars too. In the experiment below, an aliased pose still had 69–83% inliers.
 - **The cage outline breaks the periodicity:** the loop end legs, the bends, the last bar.
-- **The bottom face (187 crossings) cannot be reached from above.** It is out of scope unless the cage is turned over (open question). On the cage in the photo the robot stands at one end: with 1.27 m reach and a 0.36 m tool, the top crossings within about 1.0 m horizontal of the base are reachable, roughly 80–100 of the 187. The reachability map (§6) gives the real number per cage pose.
+- **The bottom face (187 crossings) cannot be reached from above.** In production the cage is turned over for the other layer (workers tie a few underside crossings so it holds its shape); the robot always works on the top face. On the cage in the photo the robot stands at one end: with 1.27 m reach and a 0.36 m tool, the top crossings within about 1.0 m horizontal of the base are reachable, roughly 80–100 of the 187. The reachability map (§6) gives the real number per cage pose.
 - **The camera looks along tool0 z, and the TCP lies almost on the optical axis:** tGun TCP at (−25, 1.6, 361) mm in tool0, camera at z = 81 mm, so the wire tip is about 0.28 m in front of the lens, 6° off axis. Two consequences:
   - Looking straight at a surface needs **≥ 0.33 m camera standoff** (0.28 m plus 50 mm clearance), or an aim offset. The scan planner in `feature/perception-node` already handles this with `aim_offsets_deg`.
   - **The torch is in every depth image.** Mask it, using a static mask rendered from the URDF plus a near-depth gate at < 0.30 m. It also hides a strip near the image centre, so neighbouring views must overlap by about half a footprint.
@@ -138,7 +138,7 @@ For each model crossing c (after the global pose):
    | Direction vs prior | ≤ 8° | ≤ 15° | More |
    | Angle between bars | 75–105° | 60–120° | Outside |
    | Shift ‖p − p₀‖ (in-plane) | ≤ 10 mm | 10–25 mm (hand-placed bar, accepted if the fit is good) | > 25 mm (wrong bar likely) |
-   | Gap | ≤ 1.5 mm | 1.5–3 mm (weldable, logged) | > 3 mm: "gap too large" |
+   | Gap | ≤ `gap_limit` (config; the real weldable limit is unknown, to be set with nesseler) | | > `gap_limit`: "gap too large" (every gap is logged, so the limit can be changed afterwards) |
    | Bar missing (no points where the model has a bar that should be visible) | | | SKIP "bar missing" |
 
    Tied or welded state is a separate question. The central ±15 mm residual that we exclude here is exactly the feature `perception.crossings.classify` uses, so the classifier runs on the same window for free.
@@ -189,7 +189,7 @@ Error of the wire tip relative to the true crossing, per crossing, after local r
 | TCP (tGun tooldata vs the real wire tip) | Unknown, probably about 1 mm | 0.5 mm | Reorientation test: hold the tip on a fixed point (a cone tip) and rotate ±30° in tGun; the drift shows the TCP error | ABB 4-point TCP calibration on the FlexPendant; check the stick-out length |
 | Crossing definition (ribs ±0.8 mm, ovality) | 0.5 mm | 0.5 mm | Gap and residual statistics on the real cage | Free radius in [5.5, 7.5] mm |
 | EGM tracking at the target (robot settled) | < 0.1 mm | < 0.1 mm | `/joint_states` vs the command after settling | Dwell until the error is < 0.05° |
-| **Total, RSS** | **≈ 3–7 mm (95%), dominated by depth bias and hand-eye** | **≈ 1.3 mm 1σ → ≈ 2 mm (95%)** | Hover test (M5) | |
+| **Total, RSS** | **≈ 3–7 mm (95%), dominated by depth bias and hand-eye** | **≈ 1.3 mm 1σ → ≈ 2 mm (95%), inside the 3 mm target** | Hover test (M5) | |
 
 **Closure test** (the most valuable measurement; it checks the whole camera-to-TCP chain at once):
 1. With the board fixed, `make calib-solve` already gives `T_base_board`, the board seen through the camera.
@@ -265,13 +265,13 @@ The node publishes the existing `crossings` (measured) and `cage_model` (as-buil
 |---|---|---|
 | Global pose error | Translation in mm, rotation in deg, vs ground truth (sim) or vs the known displacement (real move test) | ≤ 3 mm / 0.3° (not critical) |
 | Ambiguity margin | Best − runner-up score | ≥ 0.10 |
-| Per-crossing error | ‖p_measured − p_gt‖, median / p95 / max, over OK crossings | p95 ≤ 1 mm sim, ≤ 2 mm real |
+| Per-crossing error | ‖p_measured − p_gt‖, median / p95 / max, over OK crossings | p95 ≤ 1 mm sim, ≤ 3 mm real |
 | Frame error | Bar direction / normal error, deg | ≤ 2° |
 | OK recall | OK ÷ (ground-truth crossings that are reachable, visible and weldable) | ≥ 0.95 |
 | False OK | OK crossings with error > 3 mm, or the wrong bar | **0**, hard requirement |
 | Correct SKIP | SKIP with the right reason for planted gap, missing and deviated cases | 100% on synthetic plants |
 | Repeatability (real) | Std of p over 5 localizations of a static cage | ≤ 0.5 mm |
-| Hover error (real) | Wire tip vs crossing, measured with a feeler gauge / ruler on 10 crossings | ≤ 2 mm |
+| Hover error (real) | Wire tip vs crossing, measured with a feeler gauge / ruler on 10 crossings | ≤ 3 mm |
 | Time | Survey s, compute s, re-shot s, s per crossing | ≤ 1.5 min per ~90 crossings |
 
 ## 7. Milestones (smallest working demo first)
@@ -343,7 +343,7 @@ Each milestone is a commit-sized chunk for review.
 ## 10. Open questions
 1. Is the lab cage exactly ST1000? If not, can we get its PXML or IFC before the event? The README says it "may differ".
 2. What tolerance will the jury use for "positional accuracy", and do they want the tip touching, at contact distance (about 15 mm stick-out), or hovering?
-3. Which crossings are in scope: the reachable top face only? Is turning the cage over or moving the stand allowed during the run?
+3. Is moving the stand allowed during the run (the cage is turned over for the bottom layer, so only the top face is in scope)?
 4. May we mark the cage (paint, ArUco on two bars) and leave the checkerboard on it during the demo?
 5. Will EGM be allowed for the demo, or must the final motion be RAPID? This decides the M5/M6 path.
 6. How far will the cage be moved in the demo (cm, degrees)? It sets the survey margin; ±0.20 m / ±20° is planned.

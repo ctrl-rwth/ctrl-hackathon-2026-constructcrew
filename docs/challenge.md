@@ -93,9 +93,9 @@ How we computed this: a throwaway Python script read the `crossings` node of `ST
 
 **[estimate]** We do not know yet if every other edge crossing (C, D) holds the bars well enough for transport to the robot cell. nesseler must confirm the minimum pre-tie pattern.
 
-### 5.4 The bottom layer is a real problem
+### 5.4 The bottom layer: flip the cage
 
-Half of the crossings (187) are in the bottom layer, 316 mm below the top layer. From above, the torch must reach them through a 100 × 100 mm mesh opening (about 88 mm clear between Ø12 bars). **[estimate]** This is likely too tight for a MIG torch and the wrist camera. Options: weld the bottom layer from below (cage on trestles), turn the cage over, or weld the bottom layer before the top layer is placed. This is a question for nesseler.
+Half of the crossings (187) are in the bottom layer, 316 mm below the top layer. From above, the torch would have to reach them through a 100 × 100 mm mesh opening (about 88 mm clear between Ø12 bars), which is too tight for the torch and the wrist camera. So the robot only welds the top layer, and the cage is **turned over** for the other layer. **[team]** Workers probably also tie a few crossings on the underside so that the bars hold their positions when the cage is turned. **[estimate]** For one robot pass this means: 187 reachable crossings per side, two passes per cage, and the pre-ties are split over both layers.
 
 ## 6. When can a crossing be welded? (gap criterion)
 
@@ -119,13 +119,12 @@ Half of the crossings (187) are in the bottom layer, 316 mm below the top layer.
 
 ISO 5817 also notes that a larger gap can sometimes be compensated with a larger throat. The throat *a* = 3 mm for a tack weld on Ø12 is our guess, not a WPS value.
 
-**Our working criterion [estimate, to confirm with nesseler's welding coordinator]:**
+**Working criterion [open]:** we don't know the real limit, and the ISO 5817 numbers above (about 1 to 2 mm) are probably too conservative for a tack weld on rebar, where a larger throat can bridge more. Until nesseler's welding coordinator gives a value, the gap limit is a **config parameter**, not a fixed number. We measure and log the gap at every crossing, so the reject rate can be computed for any limit afterwards:
 
 | Measured gap between bar surfaces | Action |
 |---|---|
-| ≤ 1.0 mm | weld |
-| 1.0 to 2.0 mm | weld, with a longer arc time or larger throat (if the WPS allows it) |
-| > 2.0 mm | reject: do not weld, flag for a worker (tie with wire) |
+| ≤ limit (config, to be set with nesseler) | weld |
+| > limit | reject: do not weld, flag for a worker (tie with wire) |
 
 The gap is the distance between the two bar surfaces along their common normal: the distance between the two fitted bar axes minus the two radii (6 + 6 mm). Note that the ribs of B500B bars add about ±1 mm of surface variation **[estimate]**, so a gap measurement below about 1 mm is hard to trust.
 
@@ -140,14 +139,14 @@ We classify each crossing as **open**, **tied** (wire) or **welded**, and each o
 | Open-crossing recall | open crossings found / open crossings in the cage | ≥ 0.99 | A missed crossing stays unconnected. That is a quality defect. |
 | Open-crossing precision | crossings called open that really are open / crossings called open | ≥ 0.95 | A false "open" means a weld on a tied crossing: it wastes time and burns the wire, but is not dangerous. |
 | Tied-crossing recall | tied crossings found / tied crossings | ≥ 0.95 | Same error seen from the other side. |
-| Position error | distance from detected to true crossing point | ≤ 1.5 mm (see 7.2) | Torch accuracy. |
+| Position error | distance from detected to true crossing point | ≤ 3 mm (see 7.2) | Torch accuracy. |
 | Gap error | measured gap − true gap | ≤ ±0.5 mm | The reject decision depends on it. |
 
 Our perception v0 on synthetic scans (not the real cage) reached open recall 0.97 / 0.98, open precision 0.83 / 0.86 and a median position error of 0.25 mm (see `PLAN.md` and `data/runs/RUNS.md`). **[measured, synthetic only]**
 
 ### 7.2 Positional accuracy at the torch
 
-The weld goes into the small saddle where two Ø12 bars meet. **[estimate]** We set a budget of **±1.5 mm across the joint** (a quarter of the bar diameter) and **±2 mm along the torch axis** (contact-tip-to-work distance). The welding engineer at nesseler should confirm these numbers.
+The weld goes into the small saddle where two Ø12 bars meet. At the event nothing is welded (dummy torch), so the target is: **the wire tip ends within 3 mm of the real crossing point**. **[team]** A real weld may need a tighter value; the welding engineer at nesseler should give it.
 
 Error sources:
 
@@ -159,7 +158,7 @@ Error sources:
 | Hand-eye calibration | two sessions agreed within 3.6 mm / 0.34° | [measured] PLAN.md |
 | Plan vs real bar position | some mm to cm | [nesseler] |
 
-Conclusion **[estimate]**: a single far scan is not enough. The calibration error alone (3.6 mm) is larger than the budget. We need a close-up look at each crossing (camera at about 10 to 20 cm, where the D405 is far better than at 50 cm) and we should correct the torch target relative to the bars seen in that close-up view.
+Conclusion **[estimate]**: a single far scan is not enough. The calibration error alone (3.6 mm) uses up the 3 mm budget. We need a close-up look at each crossing (camera at about 10 to 20 cm, where the D405 is far better than at 50 cm) and we should correct the torch target relative to the bars seen in that close-up view.
 
 ### 7.3 Time per crossing and per cage
 
@@ -205,7 +204,7 @@ The rejected-crossing rate is the most important unknown. It depends on how stra
 1. Weld every remaining crossing, or every other one like the wire practice?
 2. Which crossings must workers tie so that the cage holds its shape? Is every other edge crossing enough?
 3. What is the largest gap the welding coordinator accepts for a tack weld on Ø12 B500B? Is there a WPS we can use?
-4. How is the bottom layer reached in production: from below, by turning the cage, or before the top layer is placed?
+4. Is the cage turned over to weld the bottom layer? Which underside crossings do workers tie so that it holds its shape when turned?
 5. How large are the real deviations from the IFC plan (mm)? Is there measured data?
 6. What is today's labour time per cage, and the target cycle time for a robot cell?
 
