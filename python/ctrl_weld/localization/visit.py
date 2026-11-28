@@ -66,6 +66,53 @@ def hover_target(
     return HoverTarget(r.model_id, T, P)
 
 
+def weld_targets(
+    r: RefinedCrossing,
+    radius_a: float,
+    radius_b: float,
+    tilt_deg: float = 35.0,
+    standoff: float = 0.025,
+    approach: float = 0.05,
+    base_xyz: Sequence[float] = (0.0, 0.0, 0.0),
+) -> list[HoverTarget]:
+    """Tilted weld poses at ``r``, one per quadrant, best first (demo version
+    of the weld pose planner).
+
+    The wire tip aims at the inside corner of a quadrant (on top of bar a,
+    against the side of the upper bar b): ``aim = point + q * sqrt(2) * r_b``
+    with ``q`` the quadrant bisector in the crossing plane (``point`` is the
+    contact of the two bars, i.e. the top of bar a). The torch leans out over that
+    quadrant: tool z = ``-n cos(tilt) - q sin(tilt)`` (into the corner), the
+    TCP ``standoff`` back along it. Quadrants facing the robot base come
+    first (shorter reach, the torch leans away from the robot). Roll about
+    the tool axis is left to the caller (try several).
+    """
+    if r.point is None or r.normal is None:
+        raise ValueError(f"crossing {r.model_id} has no measurement")
+    n = unit(r.normal)
+    a = r.dir_a if r.dir_a is not None else np.array([1.0, 0.0, 0.0])
+    a = unit(a - (a @ n) * n)
+    b = unit(np.cross(n, a))
+    to_base = np.asarray(base_xyz, float) - r.point
+    to_base = to_base - (to_base @ n) * n
+    quads = [unit(sa * a + sb * b) for sa in (1.0, -1.0) for sb in (1.0, -1.0)]
+    quads.sort(key=lambda q: -float(q @ to_base))
+    t = np.radians(tilt_deg)
+    out = []
+    for q in quads:
+        z = unit(-n * np.cos(t) - q * np.sin(t))
+        x = unit(np.cross(n, z)) if abs(z @ n) < 0.999 else a
+        y = np.cross(z, x)
+        aim = r.point + q * np.sqrt(2.0) * radius_b
+        T = np.eye(4)
+        T[:3, 0], T[:3, 1], T[:3, 2] = x, y, z
+        T[:3, 3] = aim - standoff * z
+        P = T.copy()
+        P[:3, 3] = T[:3, 3] - approach * z
+        out.append(HoverTarget(r.model_id, T, P))
+    return out
+
+
 def hover_targets(
     crossings: Sequence[RefinedCrossing],
     radius: dict[int, float],
@@ -130,4 +177,5 @@ __all__ = [
     "hover_target",
     "hover_targets",
     "visit_order",
+    "weld_targets",
 ]

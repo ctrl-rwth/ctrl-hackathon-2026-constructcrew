@@ -62,7 +62,7 @@ from ctrl_weld.localization.refine import (
     refine_crossings,
 )
 from ctrl_weld.localization.survey import survey_views
-from ctrl_weld.localization.visit import hover_target, visit_order
+from ctrl_weld.localization.visit import hover_target, visit_order, weld_targets
 from ctrl_weld.perception.fusion import FusionParams, fuse_frames
 from ctrl_weld.perception.synthetic import CameraModel, look_at
 from ctrl_weld.urdf import UrdfModel
@@ -123,9 +123,13 @@ PARAMS: dict[str, Any] = {
     "max_visits": 0,  # 0 = all OK crossings
     "hover_clearance": 0.010,  # m, TCP above the top of the upper bar
     "approach": 0.05,  # m, pre / retreat pose above the hover pose
-    "line_speed": 0.04,  # m/s, TCP speed of the straight moves near the bars
+    "line_speed": 0.04,  # m/s
+    "lin_max_trans_vel": 0.5,  # m/s, pilz_cartesian_limits max_trans_vel (LIN speed = line_speed / this as scaling), TCP speed of the straight moves near the bars
     "transit": 0.12,  # m, travel height above the hover poses between crossings (moves near the bars are vertical only)
     "dwell": 1.0,  # s (node time) at each hover pose
+    "pose": "hover",  # hover: top-down, hover_clearance above the bar | weld: tilted weld pose (weld_tilt_deg, weld_standoff)
+    "weld_tilt_deg": 35.0,  # deg, torch axis from -normal, leaning out over a quadrant
+    "weld_standoff": 0.025,  # m, wire tip -> inside corner of the crossing, along the torch axis (nozzle collision shape is inflated 10 mm)
     "closeup": True,  # before each visit: one camera frame right above the crossing, refine it again (OK and REVIEW crossings are tried)
     "closeup_standoff": 0.45,  # m, camera above the crossing point for the close-up (TCP ~0.17 m above it)
     "bar_margin": 0.005,  # m, collision inflation of the measured bars
@@ -512,13 +516,22 @@ class LocalizeNode(Node):
         return None if best is None else best[1]
 
     def _straight(self, T_world_tcp: np.ndarray, label: str) -> bool:
-        """Straight TCP line to ``T_world_tcp`` (Cartesian path, collision-checked
-        every 2.5 mm, ``line_speed``). False if the whole line cannot be planned
-        (the robot has not moved). Execution failures (e.g. a contact abort)
-        propagate."""
+        """Straight TCP line to ``T_world_tcp`` at ``line_speed``: Pilz LIN,
+        else the MoveIt Cartesian path (collision-checked every 2.5 mm). False
+        if neither can be planned (the robot has not moved). Execution
+        failures (e.g. a contact abort) propagate."""
+        p = self.p
+        scale = min(1.0, float(p["line_speed"]) / float(p["lin_max_trans_vel"]))
+        try:
+            self.moveit.move_lin(T_world_tcp, label, velocity_scaling=scale)
+            return True
+        except MoveItError as exc:
+            if not exc.planning_failed:
+                raise
+            self.get_logger().warning(f"{exc}; trying the Cartesian path")
         try:
             self.moveit.move_cartesian(
-                [T_world_tcp], label, speed=float(self.p["line_speed"])
+                [T_world_tcp], label, speed=float(p["line_speed"])
             )
         except MoveItError as exc:
             if not exc.planning_failed:
@@ -822,21 +835,19 @@ class LocalizeNode(Node):
         if int(p["max_visits"]) > 0:
             targets = targets[: int(p["max_visits"])]
         out = []
-        up = np.eye(4)
+        weld = str(p["pose"]) == "weld"
         for k, t in enumerate(targets):
             rec: dict[str, Any] = {
                 "id": t.model_id,
                 "target": t.T_world_tcp[:3, 3].tolist(),
             }
-            n = -t.T_world_tcp[:3, 2]
-            up[:3, 3] = n * float(p["transit"])
-            T_high = t.T_world_tcp.copy()
-            T_high[:3, 3] = t.T_world_tcp[:3, 3] + up[:3, 3]
-            # Travel at the transit height (joint-space, collision-checked),
-            # then straight down (Cartesian lines) through the pre-pose to the hover
-            # pose, keeping the arm configuration; back up the same lines.
+            # Travel pose `transit` back along the tool axis (top-down: straight
+            # above), joint move there (collision-checked), then straight lines
+            # along the tool axis through the pre-pose to the hover / weld pose
+            # (same arm configuration); back out the same lines.
+            r_use = meas[t.model_id]
             if closeup:
-                r2, why, q = self._closeup(loc, meas[t.model_id], q)
+                r2, why, q = self._closeup(loc, r_use, q)
                 rec["closeup"] = why
                 if r2 is None:
                     rec["result"] = f"not welded ({why})"
@@ -845,23 +856,36 @@ class LocalizeNode(Node):
                     )
                     out.append(rec)
                     continue
-                t = target(r2)
-                rec["target"] = t.T_world_tcp[:3, 3].tolist()
-                T_high = t.T_world_tcp.copy()
-                T_high[:3, 3] = t.T_world_tcp[:3, 3] + up[:3, 3]
-            # Tool roll about its axis: the first of 4 for which the travel pose
-            # has IK and the straight descent plans from it (plan only).
+                r_use = r2
+            if weld:
+                cands = weld_targets(
+                    r_use,
+                    radius[r_use.bar_ids[0]],
+                    radius[r_use.bar_ids[1]],
+                    float(p["weld_tilt_deg"]),
+                    float(p["weld_standoff"]),
+                    float(p["approach"]),
+                )
+            else:
+                cands = [target(r_use)]
+            # Candidate (quadrant) x tool roll about its axis: the first for
+            # which the travel pose has IK and the straight approach plans
+            # from it (plan only).
             q_high = None
-            for k_roll in range(4):
-                tr = _rolled(t, k_roll * np.pi / 2)
-                Th = tr.T_world_tcp.copy()
-                Th[:3, 3] = tr.T_world_tcp[:3, 3] + up[:3, 3]
-                qh = self._ik(Th, q)
-                if qh is not None and self.moveit.cartesian_ok(
-                    [tr.T_world_pre, tr.T_world_tcp], qh
-                ):
-                    t, T_high, q_high = tr, Th, qh
+            for cand in cands:
+                for k_roll in range(4):
+                    tr = _rolled(cand, k_roll * np.pi / 2)
+                    Th = tr.T_world_tcp.copy()
+                    Th[:3, 3] -= tr.T_world_tcp[:3, 2] * float(p["transit"])
+                    qh = self._ik(Th, q)
+                    if qh is not None and self.moveit.cartesian_ok(
+                        [tr.T_world_pre, tr.T_world_tcp], qh
+                    ):
+                        t, T_high, q_high = tr, Th, qh
+                        break
+                if q_high is not None:
                     break
+            rec["target"] = t.T_world_tcp[:3, 3].tolist()
             if q_high is None:
                 free = self.moveit.solve_ik(
                     t.T_world_tcp, q, timeout=1.0, avoid_collisions=False
@@ -886,7 +910,8 @@ class LocalizeNode(Node):
                 T_now = self._tf(p["world_frame"], p["tcp_frame"])
                 rec["tcp"] = T_now[:3, 3].tolist()
                 rec["tcp_z"] = T_now[:3, 2].tolist()
-                rec["result"] = "hovered"
+                rec["q"] = self._q().tolist()
+                rec["result"] = "welded (mock)" if weld else "hovered"
                 job["done"].append(int(t.model_id))
                 job["visits"].append({**rec, "cell": p["cell"], "time": time.time()})
                 self._save_job(job)

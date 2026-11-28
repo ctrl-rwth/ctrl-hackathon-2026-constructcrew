@@ -21,12 +21,15 @@ import numpy as np
 from geometry_msgs.msg import Pose
 from moveit_msgs.action import ExecuteTrajectory, MoveGroup
 from moveit_msgs.msg import (
+    BoundingVolume,
     CollisionObject,
     Constraints,
     JointConstraint,
     MoveItErrorCodes,
+    OrientationConstraint,
     PlanningScene,
     PlanningSceneWorld,
+    PositionConstraint,
     RobotState,
 )
 from moveit_msgs.srv import (
@@ -253,6 +256,67 @@ class MoveItClient:
         code = result.result.error_code.val
         if code != MoveItErrorCodes.SUCCESS:
             raise MoveItError(f"{label!r} failed: MoveItErrorCodes {code}", code)
+
+    def move_lin(
+        self,
+        T_world_tip: np.ndarray,
+        label: str = "",
+        velocity_scaling: float = 0.1,
+        timeout: float = 60.0,
+    ) -> None:
+        """Pilz LIN: straight TCP line from the current pose to ``T_world_tip``
+        (trajectory collision-checked by the pipeline's ValidateSolution).
+        ``velocity_scaling`` is the fraction of pilz_cartesian_limits
+        max_trans_vel. Raises (``planning_failed`` if nothing moved)."""
+        goal = MoveGroup.Goal()
+        req = goal.request
+        req.pipeline_id = "pilz_industrial_motion_planner"
+        req.planner_id = "LIN"
+        req.group_name = self.group
+        req.num_planning_attempts = 1
+        req.allowed_planning_time = 5.0
+        req.max_velocity_scaling_factor = float(velocity_scaling)
+        req.max_acceleration_scaling_factor = self.acc
+        req.start_state.is_diff = True
+        pose = pose_msg(T_world_tip)
+        hdr = Header(frame_id=self.frame)
+        region = BoundingVolume(
+            primitives=[SolidPrimitive(type=SolidPrimitive.SPHERE, dimensions=[1e-4])],
+            primitive_poses=[pose],
+        )
+        req.goal_constraints = [
+            Constraints(
+                position_constraints=[
+                    PositionConstraint(
+                        header=hdr,
+                        link_name=self.tip,
+                        constraint_region=region,
+                        weight=1.0,
+                    )
+                ],
+                orientation_constraints=[
+                    OrientationConstraint(
+                        header=hdr,
+                        link_name=self.tip,
+                        orientation=pose.orientation,
+                        absolute_x_axis_tolerance=1e-3,
+                        absolute_y_axis_tolerance=1e-3,
+                        absolute_z_axis_tolerance=1e-3,
+                        weight=1.0,
+                    )
+                ],
+            )
+        ]
+        goal.planning_options.plan_only = True
+        goal.planning_options.replan = False
+        handle = _wait(self.move.send_goal_async(goal), 15.0, "move_action goal")
+        if not handle.accepted:
+            raise MoveItError(f"LIN {label!r}: move_action goal rejected")
+        result = _wait(handle.get_result_async(), 30.0, "move_action result")
+        code = result.result.error_code.val
+        if code != MoveItErrorCodes.SUCCESS:
+            raise MoveItError(f"LIN {label!r} failed: MoveItErrorCodes {code}", code)
+        self.execute_planned(result.result.planned_trajectory, label, timeout)
 
     def _cartesian(
         self,
