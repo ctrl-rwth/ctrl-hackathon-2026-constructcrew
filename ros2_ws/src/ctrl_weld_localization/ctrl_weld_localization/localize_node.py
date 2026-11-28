@@ -54,7 +54,13 @@ from ctrl_weld.localization.global_pose import GlobalPose
 from ctrl_weld.localization.model_prior import ModelPrior
 from ctrl_weld.localization.params import LocalizationParams
 from ctrl_weld.localization.pipeline import Localization, localize
-from ctrl_weld.localization.refine import OK, REVIEW, RefinedCrossing, refine_crossings
+from ctrl_weld.localization.refine import (
+    OK,
+    REVIEW,
+    SKIP,
+    RefinedCrossing,
+    refine_crossings,
+)
 from ctrl_weld.localization.survey import survey_views
 from ctrl_weld.localization.visit import hover_target, visit_order
 from ctrl_weld.perception.fusion import FusionParams, fuse_frames
@@ -780,15 +786,13 @@ class LocalizeNode(Node):
             if r.status in ok and r.point is not None
         }
         if closeup:
-            # Not (well) seen by the scan: the close-up measures them from the
-            # global pose (model position); SKIP for a reason (gap, missing
-            # bar, wrong bar) stays SKIP.
+            # The scan (0.65 m, ~1 cm depth noise) only fixes the cage pose and
+            # the crossing IDs: every other crossing gets its close-up from the
+            # global pose (model position); the close-up decides.
             T = loc.global_pose.T_world_cage
             cmap = {c.id: c for c in self.model.crossings}
             for r in loc.crossings:
-                if r.model_id in meas or not (
-                    r.reason.startswith("not seen") or r.reason.startswith("too few")
-                ):
+                if r.model_id in meas:
                     continue
                 c = cmap[r.model_id]
                 meas[r.model_id] = dataclasses.replace(
@@ -938,11 +942,16 @@ class LocalizeNode(Node):
             self.params.refine,
             [r.model_id],
         )
-        if not res or res[0].status != OK or res[0].point is None:
+        # OK or REVIEW (measured, e.g. fit RMS just over the OK gate at this
+        # range) is visited; SKIP (gap, missing or wrong bar, not seen) is not.
+        if not res or res[0].status == SKIP or res[0].point is None:
             why = res[0].reason if res else "no result"
             return None, f"close-up {res[0].status if res else 'SKIP'}: {why}", q_new
         moved = float(np.linalg.norm(res[0].point - point))
-        return res[0], f"close-up OK (moved {1e3 * moved:.1f} mm)", q_new
+        note = f"close-up {res[0].status} (moved {1e3 * moved:.1f} mm)"
+        if res[0].status != OK:
+            note += f": {res[0].reason}"
+        return res[0], note, q_new
 
     def _publish(self, loc: Any, cloud: Any, header: Header) -> None:
         g = loc.global_pose

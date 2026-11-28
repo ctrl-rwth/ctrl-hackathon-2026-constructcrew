@@ -53,7 +53,7 @@ global:
   inlier_dist: 0.010        # m, |residual| below this counts as an inlier for the score
   empty_dist: 0.020         # m, a predicted visible model point with no measured point this close is "empty"
   visibility_stride: 8      # px, ray subsampling of the survey views for the visibility prediction
-  min_score: 0.35           # accept: score = inlier ratio - empty ratio >= this ...
+  min_score: 0.25           # accept: score = inlier ratio - empty ratio >= this ... (real D405 scans at 0.65 m score ~0.31, 2026-11-28)
   min_margin: 0.10          # ... and best - runner-up >= this; else AMBIGUOUS (never guess)
   dedupe: [0.012, 1.5]      # m, deg: converged hypotheses closer than this are the same pose
   seed: 0                   # subsampling seed
