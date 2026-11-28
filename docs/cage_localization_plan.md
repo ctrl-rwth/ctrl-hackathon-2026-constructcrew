@@ -10,7 +10,7 @@ Goal for the demo: the operator moves the cage (or the robot stand) a few centim
   3. Find the dominant bar directions: yaw modulo 90°.
   4. Run a **hypothesis search over whole grid shifts** (k × 100 mm) and the remaining yaw candidates. Each hypothesis is refined by robust **point-to-axis ICP** (distance to the bar cylinder surface).
   5. Pick the winner with a score that **also penalizes free space**: model bars that should be visible but have no points.
-- **Fallback global step: fiducial bootstrap.** Use the existing checkerboard detector (`ctrl_weld.calib.board`) with the board at a marked spot on the cage. It gives `T_world_cage` to about ±5 mm / 1°, which is enough to choose the grid hypothesis. Then run the same ICP. We use the fallback when the primary is ambiguous (score margin too small) or when no cage edge is in view.
+- **When the global step is ambiguous** (score margin too small, or no cage edge in view): take extra survey views toward the predicted corners of the top hypotheses. If it is still ambiguous, stop and report; never weld. No markers or boards go on the cage.
 - **Local step: per crossing, fit the two bars in a window around the predicted crossing.** Fit two short cylinders with a fixed radius, one on each bar, using the arms on both sides of the crossing and leaving out the central ±15 mm (ties, wire, the other bar). Compute the actual crossing point, frame, gap and deviation, then apply quality gates: OK / REVIEW / SKIP. The window comes from the model and the global pose; nothing else from the model enters the result.
 - **Rejected as primary:**
   - FPFH + RANSAC global registration. Thin periodic bars give near-identical descriptors everywhere.
@@ -69,7 +69,7 @@ prior T_world_cage (last run in data/localization/last_pose.yaml, else the nomin
    │
 A  survey scan: fixed raster over the prior envelope ± 0.20 m, 8–12 views @ ~0.35 m, stop-and-shoot
    │   frames → fuse in world (existing perception.fusion, torch mask, crop below the top layer)
-B  global pose (§3.1)  → T_world_cage, score, margin, covariance   ── ambiguous? → fiducial fallback
+B  global pose (§3.1)  → T_world_cage, score, margin, covariance   ── ambiguous? → corner views, else stop
    │
 C  per-crossing refinement (§3.2) on the survey cloud
    │   status OK / REVIEW / SKIP per model crossing
@@ -102,17 +102,11 @@ Input: the fused cloud (voxel 2 mm, with view directions as in `FusedCloud`) and
    - This term makes a shifted grid lose: it predicts a bar beyond the real outline, or misses the real end leg.
 6. **Decision.**
    - Accept the best hypothesis if score ≥ 0.6 **and** margin to the runner-up ≥ 0.10.
-   - Otherwise `AMBIGUOUS` → fiducial fallback, or ask for one more survey view that includes a cage corner. The view planner targets the predicted corners of both top hypotheses.
+   - Otherwise `AMBIGUOUS` → one more survey view that includes a cage corner. The view planner targets the predicted corners of both top hypotheses.
    - Never guess.
 7. **Covariance** from the ICP Hessian at the optimum. It is logged and used to size the local windows (3σ, at least 10 mm).
 
 Requirement this creates: **the survey must see at least one cage corner** (two non-parallel outline edges). Otherwise the grid shift cannot be observed. The survey raster includes the nearest predicted corner by construction.
-
-### 3.1b Global pose (fallback: fiducial bootstrap)
-- **Board placement:** put the checkerboard (`configs/calib/checkerboard.yaml`) on the cage with one board corner against a marked crossing and one edge along a bar, so T_cage_board is known to ±5 mm / 2°. Mark the spot on the cage with paint.
-- **Pose:** the existing `calib.board.detect` + `board_pose` and the hand-eye mount give T_world_board from one view at 0.3–0.4 m. Then T_world_cage = T_world_board · T_cage_board⁻¹.
-- **Use:** it only selects the grid hypothesis. ICP from §3.1 step 4 then runs as usual, and the board points are excluded from the cloud by its known rectangle.
-- **ArUco variant:** two ArUco markers zip-tied to the cage at known crossings work the same way, are more robust to partial occlusion, and stay on the cage. It is a later option, not needed for the demo.
 
 ### 3.2 Per-crossing refinement
 For each model crossing c (after the global pose):
@@ -209,7 +203,6 @@ Pure core (no ROS), new package `python/ctrl_weld/localization/`:
 | `params.py` | `LocalizationParams.load("default")` from `configs/localization/default.yaml`: windows, gates, hypothesis grid, Huber δ, thresholds |
 | `model_prior.py` | Axis samples of the model bars (cage frame), top-layer selection, outline/corner features, visibility prediction for a set of views (Open3D ray cast, shared with `perception/synthetic.py`) |
 | `global_pose.py` | `estimate_global_pose(cloud, cage, prior, views, params) -> GlobalPose` (pose, score, margin, runner-up, covariance, status OK/AMBIGUOUS): plane, directions, hypotheses, robust point-to-axis ICP, free-space score |
-| `fiducial.py` | `pose_from_board(detection, T_world_cam, T_cage_board)`, a thin wrapper around `calib.board` |
 | `refine.py` | `refine_crossings(cloud, cage, T_world_cage, params) -> list[RefinedCrossing]`: model id, measured `Crossing`, gap, shift, rms, points, arms, status, reason. Reuses `perception.bars.fit_cylinder`, `perception.crossings.crossing_frame` / `classify`. |
 | `pipeline.py` | `localize(frames, cage, prior, params) -> Localization` with timings. `Localization.as_cage()` returns a `Cage` with the measured crossings, `T_world_cage` set, and per-crossing status, gap and model ids in `meta` (as perception v0 does, so the `cage.model` dataclasses stay unchanged, rule 7). |
 
@@ -238,10 +231,6 @@ Changes to existing code:
 ```
 The node publishes the existing `crossings` (measured) and `cage_model` (as-built bars) topics.
 
-**RAPID fallback** (if EGM is not allowed in the demo; the organizers say RAPID only):
-- **Survey:** the survey poses are exported as a RAPID module. At each stop the joints are read over RWS (`make robot-state`) while the camera captures from the laptop.
-- **Targets:** the result goes out as a **work object** `wobjCage` (= T_world_cage) plus per-crossing robtargets in that wobj. This is the industrial pattern: the plan is in the wobj, the measured offsets are in the targets.
-
 ### Tests
 - **Unit (synthetic, fast, `tests/unit/test_localization_*.py`):**
   - Global: recovers the pose within 2 mm / 0.2° for prior errors up to ±250 mm / ±20°.
@@ -250,7 +239,6 @@ The node publishes the existing `crossings` (measured) and `cage_model` (as-buil
   - Robustness: 10% missing bars, one extra bar, tie clutter.
   - The 180° symmetric case is handled.
   - Refine: hand-placed bar 15 mm off → OK with the right shift; sag 15 mm → OK; gap 2 mm → OK + logged; gap 5 mm → SKIP; bar missing → SKIP; tie wire on one arm → still OK, or REVIEW, never a wrong point; neighbour consistency rejects a planted outlier.
-  - Fiducial: board pose → cage pose round trip.
   - Small hand-made fixtures: a 3 × 3 grid, not the whole cage.
 - **Eval (`make eval-loc`):** perturbed ST1000 as-built cages from `perception/synthetic.py` raycast scans of the survey views, 20 seeds, numbers into RUNS.md.
 - **Sim (`make loc-smoke`, MuJoCo):**
@@ -275,7 +263,7 @@ The node publishes the existing `crossings` (measured) and `cage_model` (as-buil
 | Time | Survey s, compute s, re-shot s, s per crossing | ≤ 1.5 min per ~90 crossings |
 
 ## 7. Milestones (smallest working demo first)
-Each milestone is a commit-sized chunk for review.
+Each milestone is a commit-sized chunk for review. Robot time is scarce (other teams share the robot), so M1, M2 and M4 run without it, and M0, M3 and M5 are prepared as one runbook (`docs/localization_robot_session.md`) to do in a single session at the cell.
 
 - **M0 – Measure, no new robot code.** The robot is moved on the FlexPendant only.
   - Snap the real cage with `make camera-snap` at 0.30 / 0.35 / 0.45 m and record the robtargets.
@@ -302,7 +290,6 @@ Each milestone is a commit-sized chunk for review.
 - **M6 – Demo hardening.**
   - The full approach to the crossing (contact distance per the jury, still no contact force).
   - Re-shots.
-  - The fiducial fallback wired in.
   - The twin layers.
   - A rehearsal of the demo script, three times in a row, with timings in RUNS.md.
 
@@ -328,7 +315,7 @@ Each milestone is a commit-sized chunk for review.
 | Risk | Effect | Mitigation |
 |---|---|---|
 | D405 depth on dark, ribbed, shiny rebar is sparse or biased | Few points per arm, bias | M0 first. Average 5 frames. Use the D405 high-accuracy preset. Set exposure for steel. Free radius. Bias correction from the board. |
-| Grid aliasing with no corner in view | Pose off by 100 mm, so every crossing is wrong | Free-space score, margin test, corner-forcing survey view, fiducial fallback. AMBIGUOUS stops the run; it never welds. |
+| Grid aliasing with no corner in view | Pose off by 100 mm, so every crossing is wrong | Free-space score, margin test, corner-forcing survey view. AMBIGUOUS stops the run; it never welds. |
 | Torch occludes the image centre | Blind strip, missed arms | URDF-rendered mask + depth gate; 50% overlap; re-shots |
 | Torch tip too close to the bars when scanning straight down (TCP 0.28 m in front of the lens) | Collision during the scan | Standoff ≥ 0.33 m, aim offset, as-built collision scene in MoveIt, sim contact check before real |
 | Hand-eye or depth bias larger than budgeted | Systematic miss of 3–5 mm | Closure test, then a bias correction; scan with arm configurations near the weld configurations |
@@ -337,13 +324,13 @@ Each milestone is a commit-sized chunk for review.
 | Reach: only part of the top face reachable | Fewer crossings | Reachability map in the report; demo patch chosen inside it; moving the stand is part of the story |
 | Bottom face unreachable | 187 crossings out of scope | State it in the pitch; turning the cage over is the plant process |
 | Slow robot (8°/s) | Long survey | Patch-sized demo survey; survey ≪ weld time anyway; raise the caps only deliberately, never past the safety rules |
-| EGM or ROS not allowed at the event | No live survey | RAPID survey module + RWS joints + `wobjCage` export (§6) |
 | Time sync between frame and joints | mm errors | Stop-and-shoot only, joints sampled during the still capture |
 
-## 10. Open questions
-1. Is the lab cage exactly ST1000? If not, can we get its PXML or IFC before the event? The README says it "may differ".
-2. What tolerance will the jury use for "positional accuracy", and do they want the tip touching, at contact distance (about 15 mm stick-out), or hovering?
-3. Is moving the stand allowed during the run (the cage is turned over for the bottom layer, so only the top face is in scope)?
-4. May we mark the cage (paint, ArUco on two bars) and leave the checkerboard on it during the demo?
-5. Will EGM be allowed for the demo, or must the final motion be RAPID? This decides the M5/M6 path.
-6. How far will the cage be moved in the demo (cm, degrees)? It sets the survey margin; ±0.20 m / ±20° is planned.
+## 10. Settled questions (2026-11-28)
+1. The lab cage matches ST1000 (checked on site).
+2. For this test the TCP hovers 10 mm above each crossing, top-down (config value). The tilted welding pose comes with the weld pose planner (Phase 6).
+3. Moving the stand is part of the process (`worker_workflow.md` §3); only the top face is in scope, the cage is turned over for the bottom layer.
+4. No markers and no checkerboard on the cage. The checkerboard is only for hand-eye calibration.
+5. Motion is over EGM (it has run on the robot). There is no RAPID fallback.
+6. The demo moves the cage or the robot by up to ±0.20 m / ±20°.
+7. Visits: the 68 top-layer crossings of the weld checkerboard (`worker_workflow.md` §2), or a selected patch for the first real tries.

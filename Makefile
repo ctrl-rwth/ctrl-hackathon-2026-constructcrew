@@ -20,7 +20,7 @@ define DEFERRED
 endef
 
 .PHONY: help setup build doctor test test-py test-ros lint format shell up down clean \
-        urdf moveit-config sim sim-smoke viz viz-fake viz-demo eval demo rapid \
+        urdf moveit-config sim sim-smoke viz viz-fake viz-demo eval demo \
         real real-mock egm-fake jog egm-proto \
         camera-udev camera-list camera-snap camera-view camera camera-ros-snap camera-viewer \
         calib-capture calib-solve calib-detect robot-state egm-safety-test
@@ -182,6 +182,3 @@ calib-detect: ## Check the checkerboard config on one image: IMAGE=path.png (wri
 
 demo: ## Full sim run: scan, detect, plan, execute.
 	$(call DEFERRED,Phase 6)
-
-rapid: ## Export a planned run as an ABB RAPID module.
-	$(call DEFERRED,Phase 7)

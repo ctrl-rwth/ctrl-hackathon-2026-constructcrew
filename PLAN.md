@@ -21,7 +21,7 @@ Structure, Docker pattern and conventions are copied from the sibling repo `../c
 | Robot control boundary | Sim and real expose the **same interface**: `/joint_states` plus the `FollowJointTrajectory` action on `/joint_trajectory_controller/follow_joint_trajectory`. | `abb_ros2` uses `joint_trajectory_controller` through ros2_control, so MoveIt and the executor don't care which side they talk to. |
 | Motion planning | **MoveIt 2** (apt `ros-jazzy-moveit`), with `pick_ik` for IK and Pilz for straight approach/retreat moves. The MoveIt config is generated per robot YAML. | Standard tooling, and the base repo will likely use it too. |
 | Twin / visualization | **Rerun 0.22.1** (ADR-002) in a `ctrl_weld_viz` node, with our own URDF logger (`ctrl_weld.viz`). It shows the URDF with live joints, the camera frustum, depth clouds, the fused cloud, fitted bars, crossings colored by state, the planned path and clearance. It serves the **web viewer**, so you open a browser on the host and need no GUI in the container. RViz2 in the container (X11) is the fallback. | Looks good on a projector, records `.rrd` files for replay and the demo video. |
-| Robot fallback | Pure-Python **RAPID exporter** (`MoveAbsJ` / `MoveL` module from the planned trajectory). | Works without EGM or the ROS driver. It is the hackathon insurance from the strategy plan. |
+| Real robot | **EGM** through `abb_ros2` (`docs/real_robot.md`, ADR-008). | It has run on the robot. The earlier RAPID exporter fallback is dropped. |
 | Perception libs | Open3D 0.20 (cp312 wheels exist), numpy, scipy, scikit-image. | — |
 
 All pins go into `docs/VERSIONS.md`. The ROS venv keeps `numpy==1.26.4` to match Jazzy's apt numpy (lesson from the sibling repo). Checked: Open3D 0.20 works with numpy 1.26. Rerun 0.23+ needs numpy 2, so Rerun is pinned to 0.22.1 with pyarrow 21 (ADR-002).
@@ -29,14 +29,14 @@ All pins go into `docs/VERSIONS.md`. The ROS venv keeps `numpy==1.26.4` to match
 ## Repo layout
 ```
 docker/            ros2.Dockerfile, docker-compose.yml, doctor.sh
-Makefile           setup doctor sim viz scan detect demo eval test shell rapid
+Makefile           setup doctor sim viz scan detect demo eval test shell
 configs/           robot/  camera/  cage/  weld/  scan/   (YAML, units + frames commented)
 python/ctrl_weld/  pure Python, no ROS imports, unit-tested
   cage/            procedural cage generator + ground-truth crossings
   sim/             MjSpec scene builder, depth noise model, renderer
   perception/      fusion, bar fitting, crossing extraction, open/tied classification
   planning/        weld-pose sampler, sequencing (NN + 2-opt), scan viewpoints
-  robot/           RAPID exporter
+  robot/           ros2_control generation, fake EGM controller
   eval/            recall/precision, position error, timing report
   viz/             Rerun logging helpers (shared by the node and offline scripts)
 ros2_ws/src/
@@ -98,7 +98,6 @@ Hard rules taken over from `ctrl_insulation/AGENTS.md`:
 - Done when: `make demo` visits every detected open crossing in sim with zero collisions and reports time per crossing.
 
 **P7 – Real-robot readiness and data**
-- RAPID exporter with unit tests on a fixed trajectory, giving golden-file output.
 - `real.launch.py` stub wired to `abb_ros2` (`abb_hardware_interface`, EGM + RWS) with the robot YAML.
 - Recorder (MCAP) plus a converter to the HF dataset layout: per view, RGB PNG, 16-bit depth PNG, intrinsics, `T_base_cam` and joints; per cage, labels.
 - Draft the dataset card.
@@ -109,7 +108,7 @@ Hard rules taken over from `ctrl_insulation/AGENTS.md`:
 - Per crossing: look, find the real crossing near the model position, welding pose, dwell 1 s, retract; otherwise "tie by hand" with a reason (not found, gap, unreachable, already tied). The cage pose is a living estimate: automatic re-localization after a bump, "move the robot" when nothing reachable is left.
 - Done when: the demo runs on the real ST1000 (top layer, demo mode) and on the L cage in sim with the same UI.
 
-P1–P4 deliver the "visual" and the sim the team develops against. P5–P6 deliver the pipeline. P7 is insurance.
+P1–P4 deliver the "visual" and the sim the team develops against. P5–P6 deliver the pipeline. P7 is real-robot readiness and data.
 
 Background and plans: [`docs/challenge.md`](docs/challenge.md) (nesseler's problem, ST1000 counts, metrics) and [`docs/cage_localization_plan.md`](docs/cage_localization_plan.md) (cage pose detection for the demo, milestones M0–M6) and [`docs/worker_workflow.md`](docs/worker_workflow.md) (worker UI, IFC, tie/weld split, demo).
 
@@ -128,18 +127,17 @@ Background and plans: [`docs/challenge.md`](docs/challenge.md) (nesseler's probl
 - The paused Phase 6 worktrees still reference the 5/0.95; switch them to the 12/1.27 when resuming.
 
 ## Progress (2026-11-28)
-- First EGM test on the GoFa: EGM option 3124-1, UDP device `ROB_1` and `CtrlWeldEGM` were all present. **Incident:** the unpatched driver drove the robot to all-zero joints on activation. Root cause found and reproduced offline. Fixed with a driver patch, the hold-measured setting, an RWS activation gate and session/divergence guards (ADR-008). `make egm-safety-test` passes 4/4. Not yet re-run on the robot.
+- First EGM test on the GoFa: EGM option 3124-1, UDP device `ROB_1` and `CtrlWeldEGM` were all present. **Incident:** the unpatched driver drove the robot to all-zero joints on activation. Root cause found and reproduced offline. Fixed with a driver patch, the hold-measured setting, an RWS activation gate and session/divergence guards (ADR-008). `make egm-safety-test` passes 4/4. EGM has since run on the robot.
 - Hand-eye calibration s1 applied; s2 (board moved) agrees within 3.6 mm / 0.34 deg.
 
 ## Open items (verify)
-- EGM option on the hackathon controller: requested from the organizers (2026-11-27). If it is not available, RAPID export is the main path.
 - The `abb_crb15000_support` xacro is ROS 1 era. Check that it processes cleanly under Jazzy xacro and that its joint limits match ABB's datasheet.
 - MuJoCo URDF import of STL meshes: check mesh path handling and contype/conaffinity for self-collision.
 - ~~Rerun API~~ resolved: 0.22.1 has no URDF loader (we ship our own); web viewer at `http://localhost:9090/?url=ws://localhost:9877` (see `docs/twin.md`).
 
 ## Verification
 - `make doctor` shows versions and passes a DDS loopback test.
-- `make test` runs pytest (generator, perception, sampler, sequencing, RAPID exporter) and colcon tests.
+- `make test` runs pytest (generator, perception, sampler, sequencing) and colcon tests.
 - `make sim` + `make viz` show the twin in a host browser, mirroring the robot in the sim.
 - `make eval SEEDS=20` reports perception recall, precision and mm error.
 - `make demo` runs the full sim run with per-crossing timing, zero collisions, and a `.rrd` recording saved under `data/`.
