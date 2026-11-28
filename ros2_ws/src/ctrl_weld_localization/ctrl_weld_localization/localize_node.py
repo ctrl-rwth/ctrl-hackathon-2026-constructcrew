@@ -126,6 +126,7 @@ PARAMS: dict[str, Any] = {
     "ik_attempts": 4,  # extra random IK seeds per pose (pick_ik is randomised)
     "ik_timeout": 1.0,  # s per IK call
     "save_dir": "",  # if set: each run writes <save_dir>/run_<UTC time>/ (meta.json, view_NN.npz, report.json)
+    "job_file": "",  # JSON progress across runs (e.g. short edge, then long edge): done crossings are not visited again; "" = off
     "confirm_moves": False,  # plan each move, show it (RViz + log), wait for `make loc-go` / `make loc-abort`
     "capture": True,  # False = dry run: survey motions without the camera, then visits at the PRIOR crossing positions
     "min_survey_clearance": 0.08,  # m, refuse a survey / travel move whose TCP goes lower above the expected cage top
@@ -674,6 +675,26 @@ class LocalizeNode(Node):
             log.info(f"saved survey + report to {self._run_dir}")
         return report
 
+    def _load_job(self) -> dict[str, Any]:
+        path = str(self.p["job_file"])
+        if path and Path(path).exists():
+            job = json.loads(Path(path).read_text())
+            if job.get("cage") != self.p["cage"]:
+                raise LocalizeError(
+                    f"job file {path} is for cage {job.get('cage')!r}, not {self.p['cage']!r}"
+                )
+            return job
+        return {"cage": self.p["cage"], "done": [], "visits": []}
+
+    def _save_job(self, job: dict[str, Any]) -> None:
+        path = str(self.p["job_file"])
+        if not path:
+            return
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        tmp = Path(path + ".tmp")
+        tmp.write_text(json.dumps(job, indent=1))
+        tmp.replace(path)
+
     def _prior_localization(self, ids: list[int]) -> Any:
         """Dry run: the model crossings at the prior pose, all marked OK."""
         T = self.model.T_world_cage
@@ -711,6 +732,13 @@ class LocalizeNode(Node):
             float(p["approach"]),
             x_hint=T_tcp[:3, 0],
         )
+        job = self._load_job()
+        done = set(job["done"])
+        if done:
+            log.info(
+                f"job {p['job_file']}: {len(done)} crossings already done, skipped"
+            )
+        targets = [t for t in targets if t.model_id not in done]
         targets = visit_order(targets, T_tcp[:3, 3])
         if int(p["max_visits"]) > 0:
             targets = targets[: int(p["max_visits"])]
@@ -756,6 +784,9 @@ class LocalizeNode(Node):
                 rec["tcp"] = T_now[:3, 3].tolist()
                 rec["tcp_z"] = T_now[:3, 2].tolist()
                 rec["result"] = "hovered"
+                job["done"].append(int(t.model_id))
+                job["visits"].append({**rec, "cell": p["cell"], "time": time.time()})
+                self._save_job(job)
             else:
                 rec["result"] = "unreachable (straight descent)"
                 log.warning(
@@ -772,7 +803,9 @@ class LocalizeNode(Node):
                 self.moveit.move_joints(q_high, f"retreat high {t.model_id} (joint)")
             q = self._q()
             out.append(rec)
-            log.info(f"visit {k + 1}/{len(targets)}: crossing {t.model_id} hovered")
+            log.info(
+                f"visit {k + 1}/{len(targets)}: crossing {t.model_id} {rec['result']}"
+            )
         return out
 
     def _publish(self, loc: Any, cloud: Any, header: Header) -> None:
