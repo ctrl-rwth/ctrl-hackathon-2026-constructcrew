@@ -30,6 +30,7 @@ ARGS = {
     "ui_config": ("default", "configs/ui/<name>.yaml"),
     "twin": ("true", "start the Rerun twin and show its tab in the UI"),
     "rtf": ("1.0", "sim real-time factor"),
+    "viewer": ("false", "MuJoCo viewer window (X11 on the host)"),
 }
 
 

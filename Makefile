@@ -82,9 +82,9 @@ ui-fake: ## Worker workflow UI with a fake robot (no ROS): http://localhost:8080
 	@echo "UI (fake robot): http://localhost:8080"
 	$(RUN) python3 -m ctrl_weld.ui --fake
 
-ui-sim: build ## Worker workflow UI on the sim: ST1000 on the test stand (UI_CELL=test_stand_short|test_stand_long|default), twin, GT localization; http://localhost:8080.
+ui-sim: build ## Worker workflow UI on the sim: ST1000 on the test stand (UI_CELL=test_stand_short|test_stand_long|default, VIEWER=1 for the MuJoCo window), twin, GT localization; http://localhost:8080.
 	@echo "UI: http://localhost:8080   (3D twin: http://localhost:9090/?url=ws://localhost:9877)"
-	$(RUN) ros2 launch ctrl_weld_job ui_sim.launch.py $(if $(CAGE),cage:=$(CAGE)) cell:=$(or $(UI_CELL),test_stand_short) $(UI_ARGS)
+	$(RUN) ros2 launch ctrl_weld_job ui_sim.launch.py $(if $(CAGE),cage:=$(CAGE)) cell:=$(or $(UI_CELL),test_stand_short) $(if $(VIEWER),viewer:=true) $(UI_ARGS)
 
 job-view: ## Job plan in the Rerun web viewer: JOB=data/jobs/<name>.json, or CAGE= SCENARIO= FACES= (VIEW_MODE=web|save:<f.rrd>).
 	$(if $(filter web,$(or $(VIEW_MODE),web)),$(VIZ_URL))
