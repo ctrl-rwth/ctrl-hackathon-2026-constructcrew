@@ -132,6 +132,7 @@ PARAMS: dict[str, Any] = {
     "pose": "hover",  # hover: top-down, hover_clearance above the bar | weld: tilted weld pose (weld_tilt_deg, weld_standoff)
     "weld_tilt_deg": 35.0,  # deg, torch axis from -normal, leaning out over a quadrant
     "weld_prefer": "back",  # back: tool tip points back toward the robot base (torch over the far quadrants) | forward
+    "weld_quadrant": 1,  # fixed quadrant, top view with the robot on the left (world +x right = away from the robot, +y up): 1 = (+x,+y), 2 = (-x,+y), 3 = (-x,-y), 4 = (+x,-y); the torch stands over it, 1 and 4 = tool pointing back. 0 = choose (weld_prefer, weld_quadrants)
     "weld_quadrants": 2,  # use only the first N quadrants in weld_prefer order (2 = far side only; 4 = all)
     "weld_standoff": 0.025,  # m, wire tip -> inside corner of the crossing, along the torch axis (nozzle collision shape is inflated 10 mm)
     "closeup": True,  # before each visit: one camera frame right above the crossing, refine it again (OK and REVIEW crossings are tried)
@@ -156,6 +157,9 @@ PARAMS: dict[str, Any] = {
 
 class LocalizeError(RuntimeError):
     pass
+
+
+QUADRANT_XY = {1: (1.0, 1.0), 2: (-1.0, 1.0), 3: (-1.0, -1.0), 4: (1.0, -1.0)}
 
 
 def _rolled(t: Any, angle: float) -> Any:
@@ -869,6 +873,7 @@ class LocalizeNode(Node):
                     float(p["weld_standoff"]),
                     float(p["approach"]),
                     prefer=str(p["weld_prefer"]),
+                    quadrant_xy=QUADRANT_XY.get(int(p["weld_quadrant"])),
                 )[: max(1, int(p["weld_quadrants"]))]
 
             cands = candidates(r_use)
@@ -888,6 +893,7 @@ class LocalizeNode(Node):
                         [tr.T_world_pre, tr.T_world_tcp], qh
                     ):
                         t, T_high, q_high = tr, Th, qh
+                        rec["roll_deg"] = 90 * k_roll
                         break
                 if q_high is not None:
                     break
