@@ -2,21 +2,32 @@
 # The TCP below is AUTHORITATIVE: RobotStudio tooldata of the real gun,
 #   PERS tooldata tGun:=[TRUE,[[-24.8862,1.59206,361.144],
 #     [0.951225,-0.00356755,0.308475,0.00115692]],[2.2,[-59,-1.7,197.3],[1,0,0,0],0,0,0.03]];
-# (nozzle axis tilted ~35.9 deg about tool0 y). The primitive geometry is
-# derived from it: neck + nozzle + stick-out run back from the TCP along its z
-# axis, and the body drops straight from the adapter to the neck start. Lengths
-# and diameters are estimates (measure the real gun); the body x/y offset and
-# length follow from them. Built from primitives only (urdf/weld_head.xacro).
+# (nozzle axis tilted ~35.9 deg about tool0 y). Shape from photos of the real
+# head (2026-11, hackathon cell): flange adapter (steel ring + aluminium disc),
+# aluminium clamp bracket holding a straight MIG torch off the flange axis (in
+# -x), black hose connector box on the torch rear, swan neck bent by the TCP
+# angle, silver gas nozzle, wire stick-out; the D405 sits on a small aluminium
+# block on the flange axis below the bracket. Built from primitives only
+# (urdf/weld_head.xacro). Lengths and diameters marked "estimate" are read off
+# the photos (scale from the 42 mm D405 / 25 mm nozzle); measure them on site.
+# The torch body x/y offset and length are DERIVED from the TCP and the neck /
+# nozzle sizes: neck + nozzle + stick-out run back from the TCP, so the
+# geometry always ends exactly at the tooldata TCP.
 #
 # Units: m, deg (angles marked _deg), kg.
 # All positions are in the robot's tool mount frame `tool0` (origin on the
 # flange face, +z out of the flange) unless stated otherwise.
 #
 # Geometry chain:
-#   tool0 -> adapter disc (z 0 .. t_a) -> torch body (along tool0 z, offset in x/y)
-#         -> neck (along the TCP z axis) -> gas nozzle -> wire stick-out -> weld_tcp
-# Without a `tcp:` block the body is coaxial with tool0 and the neck is bent by
-# neck.angle_deg about tool0 y (legacy parametric mode).
+#   tool0 -> adapter (ring z 0 .. ring_t, disc ring_t .. thickness)
+#         -> torch body (along tool0 z at the derived x/y, from the adapter face)
+#         -> neck: straight lead along tool0 z, arc of bend_radius bending by the
+#            TCP angle, straight part along the TCP z axis
+#         -> gas nozzle -> wire stick-out -> weld_tcp
+# Fixed to tool0 as well: torch_cable_box (+ hose stub), torch_bracket (clamp
+# bracket: base plate, arm, clamp jaw), camera_bracket (block behind the D405).
+# Without a `tcp:` block the body is coaxial with tool0, `body.length` is used
+# and the neck bends by neck.angle_deg about tool0 y (legacy parametric mode).
 #
 # TCP (`weld_tcp`): origin at the wire tip (contact point with the workpiece),
 # +z along the nozzle axis pointing out of the nozzle toward the workpiece,
@@ -32,36 +43,64 @@ load:             # tooldata tload: whole head incl. camera (RAPID / payload)
   mass: 2.2                       # kg
   cog: [-0.059, -0.0017, 0.1973]  # m, in tool0
 
-adapter:          # insulating flange adapter disc
-  diameter: 0.080   # m
-  thickness: 0.020  # m
-  mass: 0.25        # kg
-body:             # torch holder / clamp + rear torch body, along tool0 z
-  diameter: 0.050   # m
-  length: 0.110     # m, only used without `tcp:` (otherwise derived)
-  mass: 0.60        # kg
-neck:             # swan neck, modelled as a straight tube at the bend angle
-  angle_deg: 22.0   # deg, only used without `tcp:` (bend about tool0 y)
-  length: 0.120     # m, along the bent axis
-  diameter: 0.026   # m
-  mass: 0.25        # kg
-nozzle:           # gas nozzle (contact tip inside), coaxial with the neck
-  length: 0.060     # m
-  diameter: 0.020   # m, outer diameter
-  mass: 0.08        # kg
+adapter:          # flange adapter, coaxial with tool0
+  ring_diameter: 0.085   # m, steel ring on the flange (estimate)
+  ring_thickness: 0.010  # m, along tool0 z (estimate)
+  diameter: 0.063        # m, aluminium disc (estimate)
+  thickness: 0.025       # m, ring + disc, tool0 z = 0 .. thickness (estimate)
+  mass: 0.25             # kg (estimate)
+body:             # straight torch body along tool0 z, from the adapter face to the neck
+  diameter: 0.050          # m, knurled connector nut; the collision cylinder uses it for the whole body (estimate)
+  rear_diameter: 0.040     # m, rear part (inside the hose connector box) (estimate)
+  connector_length: 0.040  # m, black knurled connector nut (estimate)
+  front_diameter: 0.032    # m, front taper into the neck (estimate)
+  front_length: 0.030      # m (estimate)
+  length: 0.110            # m, only used without `tcp:` (otherwise derived, ~0.133)
+  mass: 0.60               # kg (estimate)
+neck:             # black swan neck: lead -> arc -> straight, diameter constant
+  angle_deg: 22.0          # deg, only used without `tcp:` (bend about tool0 y)
+  lead_length: 0.030       # m, straight along tool0 z before the bend (estimate)
+  bend_radius: 0.060       # m, centre-line radius of the bend (estimate)
+  bend_segments: 4         # cylinder chords that approximate the arc
+  straight_length: 0.080   # m, straight after the bend, along the TCP z axis (estimate)
+  diameter: 0.022          # m (estimate)
+  mass: 0.25               # kg (estimate)
+nozzle:           # silver gas nozzle (contact tip inside), coaxial with the TCP z axis
+  length: 0.075     # m, incl. the knurled sleeve (estimate)
+  diameter: 0.025   # m, outer diameter (estimate)
+  mass: 0.08        # kg (estimate)
 wire_stickout: 0.015  # m, nozzle end -> wire tip along the nozzle axis (~CTWD 15 mm)
 
-cable_box:        # hose-package / cable connection box on the -x side of the body
-  size: [0.050, 0.060, 0.090]   # m, box edge lengths along tool0 x, y, z
-  xyz: [-0.055, 0.0, 0.080]     # m, box centre in tool0
-  mass: 0.35                    # kg
+cable_box:        # black hose-package connector box on the torch rear, on the torch axis
+  # The torch axis is at tool0 x ~ -0.136, y ~ 0 (derived from the TCP; a unit
+  # test checks that this box and the clamp jaw stay on it).
+  size: [0.050, 0.042, 0.075]   # m, box edge lengths along tool0 x, y, z (estimate)
+  xyz: [-0.140, 0.0, 0.0475]    # m, box centre in tool0 (z 0.010 .. 0.085) (estimate)
+  mass: 0.35                    # kg, incl. the hose stub (estimate)
+  hose:           # corrugated hose stub leaving the box rear toward the arm
+    diameter: 0.032   # m (estimate)
+    length: 0.060     # m, only the stiff first part; the rest is free over the arm
+    angle_deg: 35.0   # deg, tilt from -tool0 z toward -tool0 x (estimate)
 
-camera_bracket:   # holder from the adapter to the wrist camera. The calibrated D405
-  # (configs/camera/d405.yaml) sits on the flange axis, front glass at z = 81 mm,
-  # body back at ~58 mm; the bracket fills the gap above the adapter (estimate).
-  size: [0.040, 0.040, 0.036]   # m, box edge lengths along tool0 x, y, z
-  xyz: [0.0, 0.0, 0.039]        # m, box centre in tool0 (z 0.021 .. 0.057)
-  mass: 0.10                    # kg
+torch_bracket:    # aluminium clamp bracket: adapter -> torch (boxes, centres in tool0)
+  base:           # plate bolted on the adapter face, from beside the camera block toward the torch
+    size: [0.085, 0.040, 0.012]   # m, along tool0 x, y, z (estimate)
+    xyz: [-0.0675, 0.0, 0.031]    # m (x -0.110 .. -0.025, z 0.025 .. 0.037)
+  arm:            # arm along tool0 z between the flange axis and the torch
+    size: [0.014, 0.040, 0.070]   # m (estimate)
+    xyz: [-0.100, 0.0, 0.060]     # m (z 0.025 .. 0.095)
+  clamp:          # jaw around the torch behind the knurled connector
+    size: [0.070, 0.060, 0.035]   # m (estimate)
+    xyz: [-0.136, 0.0, 0.0775]    # m, on the torch axis (z 0.060 .. 0.095)
+  mass: 0.30      # kg, whole bracket (estimate)
+
+camera_bracket:   # aluminium block between the adapter face and the D405 back.
+  # The calibrated D405 (configs/camera/d405.yaml) body spans tool0
+  # x -0.025 .. 0.019, y -0.021 .. 0.022, z 0.058 .. 0.081 (front glass at 81 mm);
+  # this block fills z 0.025 .. 0.058 behind it (estimate).
+  size: [0.045, 0.042, 0.033]   # m, box edge lengths along tool0 x, y, z
+  xyz: [-0.0025, 0.0005, 0.0415]  # m, box centre in tool0
+  mass: 0.10                    # kg (estimate)
 
 collision:
   margin: 0.010             # m, added to every collision primitive (radius / half-size)

@@ -1,5 +1,6 @@
 """Cell URDF generation (needs xacro + the ABB description: Docker image)."""
 
+import itertools
 import re
 
 import numpy as np
@@ -77,6 +78,53 @@ def test_default_cell() -> None:
     z = float(col.find("origin").get("xyz").split()[2])
     length = float(col.find("geometry/cylinder").get("length"))
     assert z + length / 2 == pytest.approx(head.nozzle.length)
+
+
+def _cylinder_ends(elem) -> tuple[np.ndarray, np.ndarray, float]:
+    """End points (link frame) and radius of a <visual>/<collision> cylinder."""
+    origin = elem.find("origin")
+    xyz = np.array([float(v) for v in origin.get("xyz").split()])
+    rpy = np.array([float(v) for v in origin.get("rpy", "0 0 0").split()])
+    cyl = elem.find("geometry/cylinder")
+    half = float(cyl.get("length")) / 2
+    # Neck cylinders are only pitched (rpy = 0, phi, 0).
+    assert rpy[0] == pytest.approx(0) and rpy[2] == pytest.approx(0)
+    axis = np.array([np.sin(rpy[1]), 0.0, np.cos(rpy[1])])
+    return xyz - half * axis, xyz + half * axis, float(cyl.get("radius"))
+
+
+@needs_xacro
+def test_weld_head_shape() -> None:
+    """The bent neck is a closed chain of cylinders from the body to the nozzle,
+    and the clamp bracket / hose box / camera block hang off tool0."""
+    head = load_weld_head_config("dummy_torch")
+    model = UrdfModel(build_cell_urdf())
+    visuals = model.links["torch_neck"].element.findall("visual")
+    assert len(visuals) == 1 + head.neck.bend_segments + 1  # lead, arc, straight
+    ends = [_cylinder_ends(v) for v in visuals]
+    np.testing.assert_allclose(ends[0][0], [0, 0, 0], atol=1e-9)
+    for (_, end, r), (start, _, _) in itertools.pairwise(ends):
+        # chords are lengthened by r tan(half angle) at each end to close the joint
+        assert np.linalg.norm(end - start) < r
+    neck_T_nozzle = model.fk("torch_nozzle", base="torch_neck")
+    np.testing.assert_allclose(ends[-1][1], neck_T_nozzle[:3, 3], atol=1e-9)
+    # Collision: every neck visual has an inflated twin.
+    cols = model.links["torch_neck"].element.findall("collision")
+    assert len(cols) == len(visuals)
+    for vis, col in zip(visuals, cols, strict=True):
+        r_vis = float(vis.find("geometry/cylinder").get("radius"))
+        r_col = float(col.find("geometry/cylinder").get("radius"))
+        assert r_col - r_vis == pytest.approx(head.collision_margin)
+    # Clamp bracket: three inflated boxes, frame = tool0.
+    bracket = model.links["torch_bracket"]
+    assert len(bracket.element.findall("collision")) == 3
+    np.testing.assert_allclose(
+        model.fk("torch_bracket", base="tool0"), np.eye(4), atol=1e-12
+    )
+    for name in ("torch_cable_box", "camera_bracket", "weld_adapter"):
+        assert model.links[name].find("collision") is not None, name
+    box_cols = model.links["torch_cable_box"].element.findall("collision")
+    assert len(box_cols) == 2  # box + hose stub
 
 
 @needs_xacro
