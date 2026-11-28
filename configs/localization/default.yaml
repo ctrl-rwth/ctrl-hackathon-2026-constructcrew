@@ -11,7 +11,7 @@ model:
 survey:
   standoff: 0.35            # m, camera height above the top face of the cage
   tilt_deg: 10.0            # deg, raster views tilt alternately +- this about the image x axis
-  step: [0.30, 0.22]        # m, raster step on the top face: across / along the robot->cage direction
+  step: [0.40, 0.26]        # m, raster step on the top face: across / along the robot->cage direction (15 views on ST1000; 0.30/0.22 = 21 views, ~13% more crossings seen at the reach edge)
   margin: 0.20              # m, prior footprint grown by this (how far the cage may have moved)
   min_reach: 0.35           # m, min horizontal camera distance from the robot base
   max_reach: 1.00           # m, max horizontal camera distance from the robot base (rough; IK checks later)
@@ -42,3 +42,33 @@ global:
   min_margin: 0.10          # ... and best - runner-up >= this; else AMBIGUOUS (never guess)
   dedupe: [0.012, 1.5]      # m, deg: converged hypotheses closer than this are the same pose
   seed: 0                   # subsampling seed
+
+# Per-crossing refinement (section 3.2): window from the global pose, every
+# output from the two measured bars. Crossing frame: x along bar a (inner),
+# y along bar b (outer), z = crossing normal (torch side), origin = prior point.
+refine:
+  window: 0.060             # m, half size of the window along each bar
+  normal_window: 0.025      # m, half size along the normal
+  lateral: 0.030            # m, max lateral offset of a bar from its prior axis (hand placement + global error)
+  tube: 0.010               # m, bar points kept within this of the re-centred axis (lateral and height)
+  exclude: 0.015            # m, central +- part left out of the arm fits (ties, wire, the other bar)
+  direction_radius: 0.008   # m, neighbourhood of the per-point direction (PCA)
+  direction_cos: 0.85       # |e1 . bar| >= this: the point belongs to that bar
+  huber: 0.0015             # m, robust loss scale of the cylinder fit (residuals are clipped at 3x this for the RMS)
+  arm_min_points: 15        # points for an arm to count as seen
+  min_points_ok: 60         # OK needs >= this many points on each bar ...
+  min_points_review: 25     # ... below this: SKIP
+  min_arms_ok: 3            # OK needs >= 3 of the 4 arms seen; >= 2 REVIEW; fewer SKIP
+  min_arms_review: 2
+  rms_ok: 0.0025            # m, cylinder RMS for OK; up to rms_review REVIEW; above SKIP (D405 noise at 0.35 m is ~1-1.5 mm per point)
+  rms_review: 0.0035        # m
+  direction_ok_deg: 8.0     # deg, bar direction change vs the prior for OK; up to review REVIEW
+  direction_review_deg: 15.0
+  bar_angle_ok_deg: 75.0    # deg, min angle between the two bars for OK; >= review REVIEW
+  bar_angle_review_deg: 60.0
+  shift_ok: 0.020           # m, in-plane |measured - prior| for OK (hand-placed bars)
+  shift_review: 0.035       # m, above: SKIP (probably the wrong bar)
+  gap_limit: 0.003          # m, largest weldable gap between the bars (unknown, to be set with nesseler); above: SKIP "gap"
+  neighbour_lateral: 0.003  # m, max lateral deviation from the line through the neighbours' fitted axes
+  neighbour_max_dist: 0.15  # m, neighbours are crossings on the same bar within this distance
+  seed: 0

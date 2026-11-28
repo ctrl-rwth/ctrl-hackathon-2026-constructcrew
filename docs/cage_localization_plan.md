@@ -273,7 +273,7 @@ Each milestone is a commit-sized chunk for review. Robot time is scarce (other t
   - Done when the numbers in RUNS.md replace the "now" column of §5.
 - **M1 – Global pose on synthetic data.** *Done 2026-11-28* (`ctrl_weld.localization`, `cage/as_built.py`, `make eval-loc`): 20/20 correct on ST1000, registration error 0.3 mm with model-exact bars, 2–6 mm at the cage centre with ±8 mm hand-placed bars (absorbed by M2); see RUNS.md. `localization/{params,model_prior,global_pose}.py`, `cage/as_built.py`, unit tests, `make eval-loc` for the global part. Needs the ST1000 importer.
   - Done when: 20 seeds, correct hypothesis every time, ≤ 3 mm / 0.3°, AMBIGUOUS instead of wrong when there is no corner.
-- **M2 – Per-crossing refinement on synthetic data.** `refine.py`, `pipeline.py`, gates, neighbour check, metrics.
+- **M2 – Per-crossing refinement on synthetic data.** *Done 2026-11-28* (`localization/refine.py`, `pipeline.py`, `cage/grid.py`, as-built sag and gap plants): on the 68 top-layer weld crossings of ST1000, OK error median 0.35 / p95 0.7 / max 2.8 mm, false OK 0, planted gaps 18/18 and missing-bar crossings 148/148 skipped. Cylinder RMS gates follow the D405 noise (OK ≤ 2.5 mm), not the 1 mm first guess. A gap from a bowed bar reads about 20% low (the straight arm fits average the bow). See RUNS.md. `refine.py`, `pipeline.py`, gates, neighbour check, metrics.
   - Done when: p95 ≤ 1 mm, false OK = 0, the plants are skipped for the right reason.
 - **M3 – Offline on real scans (first real result, still no robot code).**
   - Capture 6–10 survey views on the pendant: save the frames plus pose, using the existing `calib-capture` pose prompt. A small `scan-capture` variant writes `data/scans/<session>/`.

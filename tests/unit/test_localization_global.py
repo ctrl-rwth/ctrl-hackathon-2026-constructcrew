@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 from ctrl_weld.cage.as_built import AsBuiltParams, perturb
-from ctrl_weld.cage.model import Bar, Cage, Crossing
+from ctrl_weld.cage.model import Cage
 from ctrl_weld.geometry import transform_from_xyz_rpy
 from ctrl_weld.localization.global_pose import (
     estimate_global_pose,
@@ -21,33 +21,7 @@ from ctrl_weld.localization.params import (
 from ctrl_weld.localization.survey import survey_views
 from ctrl_weld.perception.fusion import FusionParams, fuse_frames
 from ctrl_weld.perception.synthetic import CameraModel, NoiseModel, look_at, scan
-
-R = 0.006  # bar radius [m]
-PITCH = 0.1  # m
-
-
-def grid_cage(nx: int = 6, ny: int = 5, T=None) -> Cage:
-    """Flat two-layer grid: bars along x (bottom), bars along y on top."""
-    lx, ly = (nx - 1) * PITCH, (ny - 1) * PITCH
-    bars, crossings = [], []
-    for j in range(ny):
-        y = j * PITCH - ly / 2
-        bars.append(Bar(j, [[-lx / 2 - 0.05, y, R], [lx / 2 + 0.05, y, R]], R))
-    for i in range(nx):
-        x = i * PITCH - lx / 2
-        bars.append(
-            Bar(ny + i, [[x, -ly / 2 - 0.05, 3 * R], [x, ly / 2 + 0.05, 3 * R]], R)
-        )
-    k = 0
-    for j in range(ny):
-        for i in range(nx):
-            p = [i * PITCH - lx / 2, j * PITCH - ly / 2, 2 * R]
-            crossings.append(
-                Crossing(k, (j, ny + i), p, [1, 0, 0], [0, 1, 0], [0, 0, 1])
-            )
-            k += 1
-    return Cage(bars, crossings, T_world_cage=np.eye(4) if T is None else T)
-
+from loc_fixtures import PITCH, R, grid_cage
 
 T_NOM = transform_from_xyz_rpy([0.7, 0.0, -0.2], [0.0, 0.0, 0.0])
 CAM = CameraModel.d405(0.25)

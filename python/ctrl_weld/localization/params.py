@@ -33,7 +33,7 @@ class ModelParams:
 class SurveyParams:
     standoff: float = 0.35  # m
     tilt_deg: float = 10.0
-    step: tuple[float, float] = (0.30, 0.22)  # m
+    step: tuple[float, float] = (0.40, 0.26)  # m
     margin: float = 0.20  # m
     min_reach: float = 0.35  # m
     max_reach: float = 1.00  # m
@@ -68,21 +68,52 @@ class GlobalParams:
 
 
 @dataclass(frozen=True)
+class RefineParams:
+    window: float = 0.060  # m
+    normal_window: float = 0.025  # m
+    lateral: float = 0.030  # m
+    tube: float = 0.010  # m
+    exclude: float = 0.015  # m
+    direction_radius: float = 0.008  # m
+    direction_cos: float = 0.85
+    huber: float = 0.0015  # m
+    arm_min_points: int = 15
+    min_points_ok: int = 60
+    min_points_review: int = 25
+    min_arms_ok: int = 3
+    min_arms_review: int = 2
+    rms_ok: float = 0.0025  # m
+    rms_review: float = 0.0035  # m
+    direction_ok_deg: float = 8.0
+    direction_review_deg: float = 15.0
+    bar_angle_ok_deg: float = 75.0
+    bar_angle_review_deg: float = 60.0
+    shift_ok: float = 0.020  # m
+    shift_review: float = 0.035  # m
+    gap_limit: float = 0.003  # m
+    neighbour_lateral: float = 0.003  # m
+    neighbour_max_dist: float = 0.15  # m
+    seed: int = 0
+
+
+@dataclass(frozen=True)
 class LocalizationParams:
     model: ModelParams = field(default_factory=ModelParams)
     survey: SurveyParams = field(default_factory=SurveyParams)
     global_: GlobalParams = field(default_factory=GlobalParams)
+    refine: RefineParams = field(default_factory=RefineParams)
 
     @classmethod
     def from_dict(cls, d: dict[str, Any] | None) -> LocalizationParams:
         d = dict(d or {})
-        unknown = set(d) - {"model", "survey", "global"}
+        unknown = set(d) - {"model", "survey", "global", "refine"}
         if unknown:
             raise KeyError(f"unknown localization sections: {sorted(unknown)}")
         return cls(
             _build(ModelParams, d.get("model"), "model"),
             _build(SurveyParams, d.get("survey"), "survey"),
             _build(GlobalParams, d.get("global"), "global"),
+            _build(RefineParams, d.get("refine"), "refine"),
         )
 
     @classmethod
@@ -90,4 +121,10 @@ class LocalizationParams:
         return cls.from_dict(load_config("localization", name_or_path))
 
 
-__all__ = ["GlobalParams", "LocalizationParams", "ModelParams", "SurveyParams"]
+__all__ = [
+    "GlobalParams",
+    "LocalizationParams",
+    "ModelParams",
+    "RefineParams",
+    "SurveyParams",
+]
