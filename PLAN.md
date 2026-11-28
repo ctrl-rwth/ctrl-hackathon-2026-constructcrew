@@ -105,6 +105,8 @@ Hard rules taken over from `ctrl_insulation/AGENTS.md`:
 
 P1–P4 deliver the "visual" and the sim the team develops against. P5–P6 deliver the pipeline. P7 is insurance.
 
+Background and plans: [`docs/challenge.md`](docs/challenge.md) (nesseler's problem, ST1000 counts, metrics) and [`docs/cage_localization_plan.md`](docs/cage_localization_plan.md) (cage pose detection for the demo, milestones M0–M6).
+
 ## Progress (2026-11-26)
 - P1–P4 merged. Sim: RTF 1.0 with the D405 at 30 Hz full res, FJT tracking error ≤ 0.3 mrad (see `data/runs/RUNS.md`).
 - P5 perception v0 merged (synthetic raycast scans, 8 views, held-out seeds 0–19): open-crossing recall on seen crossings 0.97 (beam) / 0.98 (mat), open precision 0.83 / 0.86, median position error 0.25 mm, detect ≈ 4–5 s/scene. Gaps: ~20% of beam crossings are never seen (bottom/far face); weld beads are a weak geometric signal (≈55% called open); perception still runs on the Open3D synthetic camera, not yet on MuJoCo frames via ROS.
