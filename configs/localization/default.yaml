@@ -1,0 +1,44 @@
+# Cage localization (docs/cage_localization_plan.md), loaded by
+# ctrl_weld.localization.params.LocalizationParams.load("default").
+# Units: m, rad unless a key says _deg. Frames: world = robot base (z up);
+# cage = model frame of the cage config (x along the long side, z up, z = 0 at
+# the underside of the lowest bar).
+
+model:
+  sample_step: 0.005        # m, spacing of the model bar-axis samples (ICP targets)
+
+# Survey scan over the prior envelope (section 4 of the plan).
+survey:
+  standoff: 0.35            # m, camera height above the top face of the cage
+  tilt_deg: 10.0            # deg, raster views tilt alternately +- this about the image x axis
+  step: [0.30, 0.22]        # m, raster step on the top face: across / along the robot->cage direction
+  margin: 0.20              # m, prior footprint grown by this (how far the cage may have moved)
+  min_reach: 0.35           # m, min horizontal camera distance from the robot base
+  max_reach: 1.00           # m, max horizontal camera distance from the robot base (rough; IK checks later)
+  corner_views: 2           # oblique views toward the nearest reachable predicted cage corners
+  corner_elevation_deg: 50.0  # deg, elevation of the corner views (90 = straight down)
+
+# Global pose (section 3.1): grid-aware hypotheses + point-to-axis ICP.
+global:
+  voxel: 0.004              # m, cloud downsampling for registration
+  crop_margin: 0.30         # m, xy crop around the prior footprint (>= survey.margin)
+  crop_below: 0.03          # m, keep points down to (top layer - cage height - this)
+  top_percentile: 99.5      # %, z percentile of the cropped cloud taken as the top of the cage
+  yaw_search_deg: 30.0      # deg, accepted yaw error of the prior
+  shift_search: 0.25        # m, accepted in-plane translation error of the prior
+  shift_step: 0.05          # m, hypothesis grid step (<= half the bar pitch)
+  direction_radius: 0.015   # m, neighbourhood for per-point bar directions
+  coarse_points: 3000       # points used to converge every hypothesis
+  coarse_iters: 8
+  fine_iters: 20
+  keep: 6                   # distinct hypotheses refined on the full cloud and scored
+  huber: 0.002              # m, Huber loss threshold
+  trim: 0.8                 # keep this fraction of the correspondences with the smallest residual
+  max_corr: [0.035, 0.008]  # m, max residual at the first / last iteration (linear schedule)
+  inlier_dist: 0.003        # m, |residual| below this counts as an inlier for the score
+  empty_dist: 0.008         # m, a predicted visible model point with no measured point this close is "empty"
+  visibility_stride: 8      # px, ray subsampling of the survey views for the visibility prediction
+  min_score: 0.35           # accept: score = inlier ratio - empty ratio >= this ...
+  min_margin: 0.10          # ... and best - runner-up >= this; else AMBIGUOUS (never guess)
+  dedupe: [0.012, 1.5]      # m, deg: converged hypotheses closer than this are the same pose
+  seed: 0                   # subsampling seed

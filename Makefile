@@ -20,7 +20,7 @@ define DEFERRED
 endef
 
 .PHONY: help setup build doctor test test-py test-ros lint format shell up down clean \
-        urdf moveit-config sim sim-smoke viz viz-fake viz-demo eval demo \
+        urdf moveit-config sim sim-smoke viz viz-fake viz-demo eval eval-loc demo \
         real real-mock egm-fake jog egm-proto \
         camera-udev camera-list camera-snap camera-view camera camera-ros-snap camera-viewer \
         calib-capture calib-solve calib-detect robot-state egm-safety-test
@@ -114,6 +114,9 @@ viz-demo: ## Offline Rerun twin demo; MODE=save:<f.rrd> (default) | web | spawn 
 
 eval: ## Perception metrics on synthetic scans; CAGE=beam|mat SEEDS=0-9 [VIEWS=8] [JSON=out.json].
 	$(RUN) python3 -m ctrl_weld.eval.run --cage $(or $(CAGE),beam) --seeds $(or $(SEEDS),0-9) $(if $(VIEWS),--views $(VIEWS)) $(if $(JSON),--json $(JSON))
+
+eval-loc: ## Cage localization metrics on synthetic scans of perturbed cages; CAGE=st1000 CELL=test_stand_short SEEDS=0-19 [LOC_ARGS=...].
+	$(RUN) python3 -m ctrl_weld.eval.localization --cage $(or $(CAGE),st1000) --cell $(or $(CELL),test_stand_short) --seeds $(or $(SEEDS),0-19) $(LOC_ARGS)
 
 # Real robot over EGM (ADR-006, docs/real_robot.md). real.launch.py refuses
 # without robot:=real; these targets pass it explicitly.
