@@ -9,7 +9,27 @@ Visualization Manager:
       Enabled: true
       Cell Size: 0.1
       Plane Cell Count: 30
+      # The floor: the stand top (world z = 0) is 0.83 m above it (configs/cell).
+      Offset:
+        X: 0
+        Y: 0
+        Z: -0.83
       Reference Frame: <Fixed Frame>
+      Value: true
+    # Current robot from /robot_description + TF (robot_state_publisher).
+    - Class: rviz_default_plugins/RobotModel
+      Name: RobotModel
+      Enabled: true
+      Description Source: Topic
+      Description Topic:
+        Depth: 5
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /robot_description
+      Visual Enabled: true
+      Collision Enabled: false
+      Alpha: 1
       Value: true
     - Class: moveit_rviz_plugin/MotionPlanning
       Name: MotionPlanning
@@ -17,9 +37,10 @@ Visualization Manager:
       Move Group Namespace: ""
       Robot Description: robot_description
       Planning Scene Topic: /monitored_planning_scene
+      # Only the orange goal state is drawn (current robot: RobotModel above).
       Planned Path:
         Loop Animation: false
-        Show Robot Visual: true
+        Show Robot Visual: false
         Show Trail: false
         State Display Time: 0.05 s
         Trajectory Topic: /display_planned_path
@@ -30,9 +51,9 @@ Visualization Manager:
         Query Goal State: true
         Show Workspace: false
         Goal State Color: 250; 128; 0
-        Goal State Alpha: 0.6
+        Goal State Alpha: 0.5
       Scene Robot:
-        Show Robot Visual: true
+        Show Robot Visual: false
         Show Robot Collision: false
         Robot Alpha: 1
       Planning Metrics:

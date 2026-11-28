@@ -275,6 +275,9 @@ def _moveit_actions(robot, a: dict[str, str], remaps: list) -> list:
             "robot_description_semantic",
             "robot_description_kinematics",
             "robot_description_planning",
+            # The MotionPlanning panel's initial "Planning Library" (else Pilz,
+            # which refuses requests without a planner id).
+            "default_planning_pipeline",
         )
     }
     return [

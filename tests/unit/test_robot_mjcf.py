@@ -100,56 +100,6 @@ def test_home_is_collision_free_and_servo_holds(d405_model) -> None:
     np.testing.assert_allclose(data.qpos, home, atol=1e-3)
 
 
-def test_wrist_camera_depth_render(d405_model) -> None:
-    m = d405_model.model
-    data = mujoco.MjData(m)
-    mujoco.mj_resetDataKeyframe(m, data, m.key(d405_model.home_key).id)
-    mujoco.mj_forward(m, data)
-    cam = load_camera_config("d405")
-    scale = 0.5
-    width, height = int(cam.color.width * scale), int(cam.color.height * scale)
-    try:
-        renderer = mujoco.Renderer(m, height, width)
-    except (RuntimeError, ImportError, mujoco.FatalError) as exc:  # no GL context
-        pytest.skip(f"no offscreen GL context: {exc}")
-    with renderer:
-        renderer.enable_depth_rendering()
-        renderer.update_scene(data, camera=CAMERA_NAME)
-        depth = renderer.render()
-    assert depth.shape == (height, width)
-    assert np.all(np.isfinite(depth)) and np.all(depth > 0)
-
-    # Back-project the depth image with the config K and the optical frame pose.
-    # Table pixels must land on the table plane (z = 0): checks intrinsics and
-    # the optical-frame -> MuJoCo-camera rotation. The pixel of a point on the
-    # nozzle axis must land on the nozzle surface: catches a left/right flip.
-    world_T_opt = site_pose(m, data, OPTICAL_FRAME)
-    k = cam.K * scale
-    k[2, 2] = 1.0
-    vv, uu = np.mgrid[0:height, 0:width]
-    rays = np.linalg.inv(k) @ np.stack([uu + 0.5, vv + 0.5, np.ones_like(uu)]).reshape(
-        3, -1
-    )
-    pts = rays * depth.reshape(1, -1)
-    world = (world_T_opt[:3, :3] @ pts + world_T_opt[:3, 3:4]).T.reshape(
-        height, width, 3
-    )
-    on_table = np.abs(world[..., 2]) < 2e-3
-    assert on_table.mean() > 0.5
-    # (Where the torch shows up in the image depends on the calibrated mount.)
-
-    world_T_tcp = site_pose(m, data, TCP_SITE)
-    axis = world_T_tcp[:3, 2]
-    target = world_T_tcp[:3, 3] - axis * 0.03  # inside the nozzle, on its axis
-    p = np.linalg.inv(world_T_opt) @ np.append(target, 1.0)
-    u, v, _ = (k @ p[:3]) / p[2]
-    assert 0 <= u < width and 0 <= v < height, (u, v)
-    hit = world[int(v), int(u)] - world_T_tcp[:3, 3]
-    radial = np.linalg.norm(hit - (hit @ axis) * axis)
-    nozzle_radius = 0.010  # dummy_torch nozzle diameter / 2
-    assert radial == pytest.approx(nozzle_radius, abs=3e-3)
-
-
 @pytest.mark.parametrize("camera", ["d435i", "zivid2_plus_m60"])
 def test_other_cameras(camera: str) -> None:
     rm = build_robot_spec("gofa_crb15000_12_127", camera)

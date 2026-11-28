@@ -1,8 +1,10 @@
 # Work cell layout (static environment around the robot).
-# Units: m. Frame `world`: origin on the table top surface directly under the
+# Units: m. Frame `world`: origin on the stand's top surface directly under the
 # robot base centre, z up, x pointing from the robot into the work area (the
-# robot's x at joint_1 = 0). The cage / workpiece sits on the table top (z = 0).
+# robot's x at joint_1 = 0). The floor is at z = -0.83. Where the cage stands is
+# not modelled yet: MoveIt does not know about it.
+# The URDF link for the stand is called `table` (historic name).
 name: default
 table:
-  size: [1.20, 1.60, 0.75]   # m, box edge lengths along world x, y, z (z = table height to the floor)
-  xyz: [0.40, 0.0, -0.375]   # m, box centre in world: top surface at z = 0, spans x -0.20 .. 1.00
+  size: [0.24, 0.24, 0.83]   # m, square column edge lengths along world x, y, z (z = stand height to the floor)
+  xyz: [0.0, 0.0, -0.415]    # m, column centre in world: top surface at z = 0, centred under the base

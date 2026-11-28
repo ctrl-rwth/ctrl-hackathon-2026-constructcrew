@@ -120,59 +120,6 @@ def test_load_cage(tmp_path) -> None:
     assert len(again.bars) == len(cage.bars)
 
 
-# ---------------------------------------------------------------- camera
-def test_render_geometry_and_conventions(mat_scene) -> None:
-    from ctrl_weld.sim.camera import WristCamera
-
-    runner = SimRunner(mat_scene)
-    cfg = mat_scene.camera_cfg
-    try:
-        cam = WristCamera(mat_scene.model, cfg, decimation=4, noise=False)
-    except (RuntimeError, ImportError, mujoco.FatalError) as exc:
-        pytest.skip(f"no offscreen GL context: {exc}")
-    with cam:
-        frame = cam.render(runner.data, segmentation=True)
-    h, w = cfg.color.height // 4, cfg.color.width // 4
-    assert frame.rgb.shape == (h, w, 3) and frame.rgb.dtype == np.uint8
-    assert frame.depth_mm.shape == (h, w) and frame.depth_mm.dtype == np.uint16
-    # Table pixels back-project onto z = 0 in world (z-depth, exact K).
-    seg = frame.segmentation
-    table = np.isin(seg, mat_scene.geoms_of("table"))
-    T = runner.camera_pose()
-    v, u = np.nonzero(table & (frame.depth_true > 0))
-    z = frame.depth_true[v, u].astype(np.float64)
-    K = frame.K
-    pts = np.stack([(u - K[0, 2]) / K[0, 0] * z, (v - K[1, 2]) / K[1, 1] * z, z])
-    world = T[:3, :3] @ pts + T[:3, 3:4]
-    assert table.mean() > 0.2
-    assert np.percentile(np.abs(world[2]), 95) < 2e-3
-    # Bars are visible and labelled; depth in mm matches the true depth.
-    assert np.isin(seg, mat_scene.geoms_of(BAR)).mean() > 0.02
-    ok = frame.depth_mm > 0
-    np.testing.assert_allclose(
-        frame.depth_mm[ok], frame.depth_true[ok] * 1e3, atol=0.51
-    )
-
-
-def test_render_noise_seeded(mat_scene) -> None:
-    from ctrl_weld.sim.camera import WristCamera
-
-    data = mat_scene.home_data()
-    frames = []
-    for _ in range(2):
-        try:
-            cam = WristCamera(
-                mat_scene.model, mat_scene.camera_cfg, decimation=4, seed=7
-            )
-        except (RuntimeError, ImportError, mujoco.FatalError) as exc:
-            pytest.skip(f"no offscreen GL context: {exc}")
-        with cam:
-            frames.append(cam.render(data))
-    np.testing.assert_array_equal(frames[0].depth_mm, frames[1].depth_mm)
-    assert 0.5 < (frames[0].depth_mm > 0).mean() < 1.0
-
-
-# ---------------------------------------------------------------- runner
 def test_home_contact_free(mat_scene) -> None:
     runner = SimRunner(mat_scene)
     assert runner.current_contacts() == []

@@ -22,10 +22,10 @@
   <xacro:arg name="robot_xyz" default="0.0 0.0 0.0"/>
   <xacro:arg name="robot_rpy" default="0.0 0.0 0.0"/>
   <!-- Table (configs/cell) -->
-  <xacro:arg name="table_sx" default="1.2"/>
-  <xacro:arg name="table_sy" default="1.6"/>
-  <xacro:arg name="table_sz" default="0.75"/>
-  <xacro:arg name="table_xyz" default="0.4 0.0 -0.375"/>
+  <xacro:arg name="table_sx" default="0.24"/>
+  <xacro:arg name="table_sy" default="0.24"/>
+  <xacro:arg name="table_sz" default="0.83"/>
+  <xacro:arg name="table_xyz" default="0.0 0.0 -0.415"/>
   <!-- Weld head (configs/weld_head) -->
   <xacro:arg name="wh_adapter_diameter" default="0.08"/>
   <xacro:arg name="wh_adapter_thickness" default="0.02"/>
