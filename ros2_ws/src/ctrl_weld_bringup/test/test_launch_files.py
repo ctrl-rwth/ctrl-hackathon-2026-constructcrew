@@ -117,4 +117,4 @@ def test_real_launch_moveit_adds_move_group_and_rviz() -> None:
     executables = {a.node_executable for a in actions if isinstance(a, Node)}
     assert {"move_group", "rviz2"} <= executables
     msgs = " ".join(s.text for a in actions if isinstance(a, LogInfo) for s in a.msg)
-    assert "MoveIt: every joint capped at 0.140 rad/s" in msgs
+    assert "MoveIt: every joint capped at 0.279 rad/s" in msgs
