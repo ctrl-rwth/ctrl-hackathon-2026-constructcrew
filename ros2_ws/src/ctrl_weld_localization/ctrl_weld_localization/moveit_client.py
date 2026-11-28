@@ -178,9 +178,32 @@ class MoveItClient:
         planning_time: float = 5.0,
         timeout: float = 120.0,
     ) -> None:
-        """Collision-checked plan to ``q`` and execution (raises on failure)."""
+        """Collision-checked plan to ``q`` and execution (raises on failure).
+        Pilz PTP first (straight line in joint space: no IK branch or
+        roundabout paths), OMPL if PTP finds no collision-free motion."""
+        try:
+            traj = self._plan_joints(
+                q, label, planning_time, "pilz_industrial_motion_planner", "PTP"
+            )
+        except MoveItError as exc:
+            if not exc.planning_failed:
+                raise
+            self.node.get_logger().warning(f"{exc}; falling back to OMPL")
+            traj = self._plan_joints(q, label, planning_time, "ompl", "")
+        self.execute_planned(traj, label, timeout)
+
+    def _plan_joints(
+        self,
+        q: Sequence[float],
+        label: str,
+        planning_time: float,
+        pipeline: str,
+        planner: str,
+    ) -> Any:
         goal = MoveGroup.Goal()
         req = goal.request
+        req.pipeline_id = pipeline
+        req.planner_id = planner
         req.group_name = self.group
         req.num_planning_attempts = 3
         req.allowed_planning_time = float(planning_time)
@@ -209,8 +232,11 @@ class MoveItClient:
         result = _wait(handle.get_result_async(), 30.0, "move_action result")
         code = result.result.error_code.val
         if code != MoveItErrorCodes.SUCCESS:
-            raise MoveItError(f"plan {label!r} failed: MoveItErrorCodes {code}", code)
-        self.execute_planned(result.result.planned_trajectory, label, timeout)
+            raise MoveItError(
+                f"plan {label!r} ({pipeline} {planner}) failed: MoveItErrorCodes {code}",
+                code,
+            )
+        return result.result.planned_trajectory
 
     def execute_planned(self, traj: Any, label: str, timeout: float = 120.0) -> None:
         """Run ``before_execute(traj, label)`` (preview / confirmation; may raise

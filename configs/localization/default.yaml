@@ -20,13 +20,15 @@ survey:
   # Three fixed scan poses in the robot base frame (world), the same at every
   # robot position (short or long end): [eye x, y, z, target x, y, z] in m.
   # Camera 0.65 m above the cage top (top ~0.21 m above the base on the test
-  # stand; TCP ~0.37 m above it), tilted ~9 deg forward; each view sees about
-  # 1.2 m (world y) x 0.7 m (world x) of the top face. Replaces the raster
-  # over the prior footprint; [] = raster.
+  # stand), tilted ~4 deg back toward the robot so the near cage edge
+  # (x ~0.27-0.30 m at both robot positions) is in view: it fixes the grid
+  # offset along the cage (real scan 2026-11-28 without it: +-100 mm shifts
+  # scored the same). Each view sees about x 0.17-0.90 m, 1.2 m along y.
+  # Crossings beyond get their close-up before the visit. [] = raster.
   fixed_views:
-    - [0.70, -0.40, 0.86, 0.80, -0.45, 0.21]
-    - [0.70,  0.00, 0.86, 0.80,  0.00, 0.21]
-    - [0.70,  0.40, 0.86, 0.80,  0.45, 0.21]
+    - [0.60, -0.40, 0.86, 0.55, -0.44, 0.21]
+    - [0.60,  0.00, 0.86, 0.55,  0.00, 0.21]
+    - [0.60,  0.40, 0.86, 0.55,  0.44, 0.21]
 
 # Global pose (section 3.1): grid-aware hypotheses + point-to-axis ICP.
 global:
@@ -45,11 +47,11 @@ global:
   coarse_iters: 8
   fine_iters: 20
   keep: 6                   # distinct hypotheses refined on the full cloud and scored
-  huber: 0.002              # m, Huber loss threshold
+  huber: 0.006              # m, Huber loss threshold (D405 depth noise ~+-1 cm from 0.65 m, real scan 2026-11-28)
   trim: 0.8                 # keep this fraction of the correspondences with the smallest residual
-  max_corr: [0.035, 0.008]  # m, max residual at the first / last iteration (linear schedule)
-  inlier_dist: 0.003        # m, |residual| below this counts as an inlier for the score
-  empty_dist: 0.008         # m, a predicted visible model point with no measured point this close is "empty"
+  max_corr: [0.035, 0.015]  # m, max residual at the first / last iteration (linear schedule)
+  inlier_dist: 0.010        # m, |residual| below this counts as an inlier for the score
+  empty_dist: 0.020         # m, a predicted visible model point with no measured point this close is "empty"
   visibility_stride: 8      # px, ray subsampling of the survey views for the visibility prediction
   min_score: 0.35           # accept: score = inlier ratio - empty ratio >= this ...
   min_margin: 0.10          # ... and best - runner-up >= this; else AMBIGUOUS (never guess)

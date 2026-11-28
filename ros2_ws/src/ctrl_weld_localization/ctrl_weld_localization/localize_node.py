@@ -117,7 +117,7 @@ PARAMS: dict[str, Any] = {
     "max_visits": 0,  # 0 = all OK crossings
     "hover_clearance": 0.010,  # m, TCP above the top of the upper bar
     "approach": 0.05,  # m, pre / retreat pose above the hover pose
-    "line_speed": 0.02,  # m/s, TCP speed of the straight moves near the bars
+    "line_speed": 0.04,  # m/s, TCP speed of the straight moves near the bars
     "transit": 0.12,  # m, travel height above the hover poses between crossings (moves near the bars are vertical only)
     "dwell": 1.0,  # s (node time) at each hover pose
     "closeup": True,  # before each visit: one camera frame right above the crossing, refine it again (OK and REVIEW crossings are tried)
@@ -779,6 +779,23 @@ class LocalizeNode(Node):
             for r in loc.crossings
             if r.status in ok and r.point is not None
         }
+        if closeup:
+            # Not (well) seen by the scan: the close-up measures them from the
+            # global pose (model position); SKIP for a reason (gap, missing
+            # bar, wrong bar) stays SKIP.
+            T = loc.global_pose.T_world_cage
+            cmap = {c.id: c for c in self.model.crossings}
+            for r in loc.crossings:
+                if r.model_id in meas or not (
+                    r.reason.startswith("not seen") or r.reason.startswith("too few")
+                ):
+                    continue
+                c = cmap[r.model_id]
+                meas[r.model_id] = dataclasses.replace(
+                    r,
+                    point=transform_points(T, c.point),
+                    normal=transform_vectors(T, c.normal),
+                )
 
         def target(r: RefinedCrossing):
             return hover_target(
