@@ -39,15 +39,15 @@ real:
   max_joint_velocity: 0.1396     # rad/s (8 deg/s)
   max_joint_acceleration: 0.35   # rad/s^2 (20 deg/s^2)
 
-# Pose of base_link in world (table top under the base centre) [m, rad].
+# Pose of base_link in world (robot base mounting face = stand top, under the base centre) [m, rad].
 mount:
   xyz: [0.0, 0.0, 0.0]   # m
   rpy: [0.0, 0.0, 0.0]   # rad
 
 # Home / scan-start pose [rad]: tool0 z pointing straight down (-z world) 0.60 m
-# above the table top at x = 0.54 m (solved by IK). With the real gun (tGun,
-# configs/weld_head/dummy_torch.yaml) the weld TCP is ~0.24 m and the calibrated
-# camera ~0.52 m above the table. Away from the wrist singularity (joint_5 = 39 deg).
+# above the base mounting face (world z = 0) at x = 0.54 m (solved by IK). With
+# the real gun (tGun, configs/weld_head/dummy_torch.yaml) the weld TCP is ~0.24 m
+# and the calibrated camera ~0.52 m above it. Away from the wrist singularity (joint_5 = 39 deg).
 home:
   joint_1: 0.0          # rad (0 deg)
   joint_2: 0.0513127    # rad (2.94 deg)

@@ -1,7 +1,7 @@
 """Generate the MoveIt 2 config (``ctrl_weld_moveit_config/config``) from our YAML.
 
 Everything robot specific is derived from ``configs/robot/<name>.yaml`` and the
-cell URDF (robot + weld head + camera + table, ``ctrl_weld.description``):
+cell URDF (robot + weld head + camera + stand, ``ctrl_weld.description``):
 
 - ``ctrl_weld_cell.srdf``: planning group ``manipulator`` = chain
   ``base -> weld_tcp``, named state ``home``, disabled collision pairs

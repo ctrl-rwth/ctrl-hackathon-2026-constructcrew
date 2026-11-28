@@ -5,36 +5,30 @@
 # Units, frames and stand: see default.yaml.
 name: test_stand_long
 
-# Stand column (URDF link `table`, historic name). Black aluminium profile.
-table:
-  size: [0.24, 0.24, 0.83]   # m, column edge lengths along world x, y, z (z = stand height to the floor)
-  xyz: [0.0, 0.0, -0.415]    # m, column centre in world: top surface at z = 0, centred under the base
-
-# Floor slab for RViz / MoveIt / the twin (MuJoCo also draws a plane at the floor).
-floor:
-  size: [4.0, 4.0]           # m, along world x, y
-  xy: [0.8, 0.0]             # m, slab centre in world
-  thickness: 0.02            # m (top 1 mm below the floor plane)
-
-# Movable stand around the column (estimates). Added to the link `table`.
+# Robot stand (URDF link `stand`). Stand frame: origin on the floor directly
+# under base_link, axes = world; `world` is at z = height in it (joint
+# world-stand at (0, 0, -height)). Sizes other than height and column are
+# estimates from a photo of the movable test stand (2026-11): measure on site.
 stand:
+  height: 0.83                 # m, floor -> robot base mounting face (stand top = world z 0)
+  column:
+    size: [0.24, 0.24]         # m, black square profile along x, y; from the top of the H base up to the top plate
   top_plate:
-    size: [0.30, 0.30, 0.025]  # m, plywood plate x, y, z; top flush with the column top (z = 0)
-  base:
-    profile: [0.08, 0.08]      # m, feet profile width, height (blue/black aluminium)
-    height: 0.13               # m, underside of the feet above the floor (casters + fork)
-    feet:                      # m, foot length from the column axis
-      px: 0.60                 # +x (towards the work area, under the cage end)
-      nx: 0.35                 # -x
-      py: 0.55                 # +y
-      ny: 0.55                 # -y
-    brace:                     # diagonal brace from each foot up to the column face
-      run: 0.22                # m, horizontal run from the column face
-      rise: 0.30               # m, height above the feet top
-      profile: 0.045           # m, square section
-    caster:
-      diameter: 0.10           # m, wheel diameter
-      width: 0.035             # m, wheel width
+    size: [0.30, 0.30, 0.025]  # m, plywood plate along x, y, z; top flush with the stand top (estimate)
+  base:                        # H frame on casters: rails along x at +-y, crossbar along y under the column
+    profile: [0.08, 0.08]      # m, rail / crossbar section width, height (black aluminium profile, estimate)
+    height: 0.11               # m, underside of the rails above the floor (caster height, estimate)
+    rails:
+      front: 0.40              # m, rail end in +x (towards the work area) from the column axis (estimate)
+      back: 0.40               # m, rail end in -x from the column axis (estimate)
+      spacing: 0.70            # m, y distance between the rail centre lines (estimate)
+    brace:                     # optional: diagonal braces from the column faces (+-y) down onto the crossbar
+      run: 0.15                # m, along the crossbar from the column face (estimate)
+      rise: 0.25               # m, above the crossbar top (estimate)
+      profile: 0.04            # m, square section (estimate)
+    caster:                    # one under each rail end
+      diameter: 0.075          # m, wheel diameter (estimate)
+      width: 0.03              # m, wheel width (estimate)
 
 # ST1000 cage on two wooden sawhorses (estimates from the photo). The pose moves
 # cage and sawhorses together; any cage loaded in the sim is put here.

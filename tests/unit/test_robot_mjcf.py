@@ -6,7 +6,11 @@ import pytest
 mujoco = pytest.importorskip("mujoco")
 
 from ctrl_weld.description import package_share_dir, xacro_available
-from ctrl_weld.hardware import load_camera_config, load_robot_config
+from ctrl_weld.hardware import (
+    load_camera_config,
+    load_robot_config,
+    load_weld_head_config,
+)
 from ctrl_weld.urdf import UrdfModel
 
 
@@ -69,7 +73,7 @@ def test_model_structure(d405_model) -> None:
         act = m.actuator(d405_model.actuator_names[joint])
         assert m.actuator_trnid[act.id][0] == m.joint(joint).id
         assert m.actuator_gainprm[act.id][0] == pytest.approx(cfg.sim.kp[joint])
-    for body in ("flange", "tool0", "weld_tcp", OPTICAL_FRAME, "table"):
+    for body in ("flange", "tool0", "weld_tcp", OPTICAL_FRAME, "stand"):
         assert m.body(body).id >= 0  # fusestatic=false keeps tool frames
     assert m.camera(CAMERA_NAME).id >= 0
     cam = load_camera_config("d405")
@@ -81,6 +85,23 @@ def test_model_structure(d405_model) -> None:
     # All moving bodies have mass (inertials from the robot YAML / primitives).
     for joint in cfg.joint_names:
         assert m.body_mass[m.jnt_bodyid[m.joint(joint).id]] > 0
+
+
+def test_tool_mass_is_the_tooldata_load(d405_model) -> None:
+    """Everything on tool0 (weld head + camera) weighs exactly the tooldata load,
+    with its CoG at the load cog (no density-based mass from the tool geoms)."""
+    m = d405_model.model
+    load = load_weld_head_config("dummy_torch").load
+    tool0 = m.body("tool0").id
+    assert m.body_subtreemass[tool0] == pytest.approx(load.mass)
+    assert m.body_mass[tool0] == 0.0
+    data = mujoco.MjData(m)
+    mujoco.mj_resetDataKeyframe(m, data, m.key(d405_model.home_key).id)
+    mujoco.mj_forward(m, data)
+    R, p = data.xmat[tool0].reshape(3, 3), data.xpos[tool0]
+    np.testing.assert_allclose(
+        data.subtree_com[tool0], p + R @ np.array(load.com), atol=1e-9
+    )
 
 
 def test_fk_matches_urdf(d405_model) -> None:

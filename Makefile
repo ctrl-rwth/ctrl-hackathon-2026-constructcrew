@@ -71,7 +71,7 @@ SEED ?= 0
 cage: ## Generate a cage: CONFIG=beam|mat|st1000|<yaml> SEED=<n> -> data/cages/ (st1000: imported model).
 	$(RUN) python3 -m ctrl_weld.cage.generate --config $(CONFIG) --seed $(SEED)
 
-# Cell description: robot + weld head + camera + table from configs/.
+# Cell description: robot + weld head + camera + stand from configs/.
 ROBOT ?= gofa_crb15000_12_127
 CAMERA ?= d405
 WELD_HEAD ?= dummy_torch

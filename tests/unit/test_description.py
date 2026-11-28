@@ -6,6 +6,7 @@ import re
 import numpy as np
 import pytest
 from ctrl_weld.description import (
+    PAYLOAD_LINK,
     add_inertials,
     build_cell_urdf,
     cell_xacro_args,
@@ -124,28 +125,58 @@ def test_weld_head_shape() -> None:
     for name in ("torch_cable_box", "camera_bracket", "weld_adapter"):
         assert model.links[name].find("collision") is not None, name
     box_cols = model.links["torch_cable_box"].element.findall("collision")
-    assert len(box_cols) == 2  # box + hose stub
+    assert len(box_cols) == 1  # just the box (no hose stub)
 
 
 @needs_xacro
 def test_test_stand_cell_urdf() -> None:
-    """Stand details, floor and sawhorses are geometry of the static link `table`."""
+    """Stand and sawhorses are geometry of the static link `stand`, whose
+    origin is on the floor under the robot base (world stays at the base)."""
     urdf = build_cell_urdf(cell="test_stand_short")
     model = UrdfModel(urdf)
-    table = model.links["table"]
-    visuals = {v.name: v for v in table.visuals}
+    stand = model.links["stand"]
+    visuals = {v.name: v for v in stand.visuals}
     assert {
-        "floor_slab",
+        "stand_column",
         "stand_top_plate",
+        "stand_rail_py",
+        "stand_crossbar",
+        "stand_caster_ny_back",
         "sawhorse_0_beam",
         "sawhorse_1_leg_pp",
     } <= set(visuals)
+    assert not any("floor" in name for name in visuals)
     # Named materials resolve to colours (RViz, Rerun twin).
     assert visuals["sawhorse_0_beam"].color[0] > 0.8
     # Every part also has a collision element (MoveIt, MuJoCo).
-    assert len(table.element.findall("collision")) == len(table.visuals)
-    default = UrdfModel(build_cell_urdf()).links["table"]
+    assert len(stand.element.findall("collision")) == len(stand.visuals)
+    T = model.fk("stand")
+    np.testing.assert_allclose(T[:3, 3], [0, 0, -0.83], atol=1e-12)
+    np.testing.assert_allclose(model.fk("base_link")[:3, 3], [0, 0, 0], atol=1e-12)
+    default = UrdfModel(build_cell_urdf()).links["stand"]
     assert not any("sawhorse" in (v.name or "") for v in default.visuals)
+
+
+@needs_xacro
+def test_payload_is_the_tooldata_load() -> None:
+    """The only tool mass is the tooldata load on weld_adapter (frame = tool0):
+    every other weld-head and camera link is massless."""
+    head = load_weld_head_config("dummy_torch")
+    model = UrdfModel(build_cell_urdf())
+    np.testing.assert_allclose(
+        model.fk(PAYLOAD_LINK, base="tool0"), np.eye(4), atol=1e-12
+    )
+    tool_links = [
+        n for n in model.links if n != "tool0" and model.is_descendant(n, "tool0")
+    ]
+    assert PAYLOAD_LINK in tool_links and "camera_link" in tool_links
+    with_mass = [n for n in tool_links if model.links[n].find("inertial") is not None]
+    assert with_mass == [PAYLOAD_LINK]
+    inertial = model.links[PAYLOAD_LINK].find("inertial")
+    assert float(inertial.find("mass").get("value")) == pytest.approx(2.2)
+    xyz = [float(v) for v in inertial.find("origin").get("xyz").split()]
+    np.testing.assert_allclose(xyz, [-0.059, -0.0017, 0.1973])
+    np.testing.assert_allclose(xyz, head.load.com)
 
 
 @needs_xacro
@@ -169,8 +200,17 @@ def test_add_inertials() -> None:
 
 def test_missing_inertials_ignores_static_links() -> None:
     urdf = """<robot name="r">
-      <link name="world"/><link name="table"><collision/></link><link name="arm"><visual/></link>
-      <joint name="t" type="fixed"><parent link="world"/><child link="table"/></joint>
+      <link name="world"/><link name="stand"><collision/></link><link name="arm"><visual/></link>
+      <joint name="t" type="fixed"><parent link="world"/><child link="stand"/></joint>
       <joint name="j" type="revolute"><parent link="world"/><child link="arm"/></joint>
     </robot>"""
     assert missing_inertials(urdf) == ["arm"]
+    # Massless parts fixed to a link with mass are fine (tool on weld_adapter).
+    tool = """<robot name="r">
+      <link name="world"/><link name="arm"><inertial/></link><link name="tool"><visual/></link>
+      <link name="tip"><visual/></link>
+      <joint name="j" type="revolute"><parent link="world"/><child link="arm"/></joint>
+      <joint name="f" type="fixed"><parent link="arm"/><child link="tool"/></joint>
+      <joint name="g" type="revolute"><parent link="tool"/><child link="tip"/></joint>
+    </robot>"""
+    assert missing_inertials(tool) == ["tip"]

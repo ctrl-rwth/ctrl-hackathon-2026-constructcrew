@@ -17,7 +17,7 @@ Structure, Docker pattern and conventions are copied from the sibling repo `../c
 | Robot | `configs/robot/gofa_crb15000_12_127.yaml` selects the description package, xacro args, joint names, controller names and TCP for the **GoFa CRB 15000-12/1.27**, from `ros-industrial/abb` (`ros2` branch, `abb_crb15000_support`). | A description already exists; the YAML keeps robot details out of code. |
 | Camera | `configs/camera/d405.yaml` holds resolution, intrinsics, depth range, noise model and mount offset of the **RealSense D405** (best at 7–50 cm). | The sim renders with these values. Topic names follow `realsense2_camera` conventions (`/camera/color/image_raw`, `/camera/depth/image_rect_raw`, `/camera/camera_info`) and can be remapped. |
 | Weld head | `ctrl_weld_description/urdf/weld_head.xacro`, built from cylinders and boxes with all sizes as parameters, attached to `tool0`, with a `weld_tcp` link and a `camera_link`. | Plan section 7b. Real measurements go in on day 1. |
-| Sim | **MuJoCo 4.0.1** (same pin as the sibling). The scene is built with `MjSpec`: robot (URDF → MJCF), weld head, wrist camera, table, generated cage. | Light and headless (EGL), with fast depth rendering. Isaac Sim is too heavy for the payoff. |
+| Sim | **MuJoCo 4.0.1** (same pin as the sibling). The scene is built with `MjSpec`: robot (URDF → MJCF), weld head, wrist camera, stand, generated cage. | Light and headless (EGL), with fast depth rendering. Isaac Sim is too heavy for the payoff. |
 | Robot control boundary | Sim and real expose the **same interface**: `/joint_states` plus the `FollowJointTrajectory` action on `/joint_trajectory_controller/follow_joint_trajectory`. | `abb_ros2` uses `joint_trajectory_controller` through ros2_control, so MoveIt and the executor don't care which side they talk to. |
 | Motion planning | **MoveIt 2** (apt `ros-jazzy-moveit`), with `pick_ik` for IK and Pilz for straight approach/retreat moves. The MoveIt config is generated per robot YAML. | Standard tooling, and the base repo will likely use it too. |
 | Twin / visualization | **Rerun 0.22.1** (ADR-002) in a `ctrl_weld_viz` node, with our own URDF logger (`ctrl_weld.viz`). It shows the URDF with live joints, the camera frustum, depth clouds, the fused cloud, fitted bars, crossings colored by state, the planned path and clearance. It serves the **web viewer**, so you open a browser on the host and need no GUI in the container. RViz2 in the container (X11) is the fallback. | Looks good on a projector, records `.rrd` files for replay and the demo video. |
@@ -41,7 +41,7 @@ python/ctrl_weld/  pure Python, no ROS imports, unit-tested
   viz/             Rerun logging helpers (shared by the node and offline scripts)
 ros2_ws/src/
   ctrl_weld_interfaces   msg: Crossing, CrossingArray (pose, bar dirs, state, confidence)
-  ctrl_weld_description  weld_head.xacro, cell.xacro (robot + head + table), robot YAML → xacro args
+  ctrl_weld_description  weld_head.xacro, cell.xacro (robot + head + stand), robot YAML → xacro args
   ctrl_weld_moveit_config generated for the robot config; regeneration documented
   ctrl_weld_sim          MuJoCo node: joint_states, FJT action, RGB-D + camera_info, /sim/gt/*
   ctrl_weld_perception   scan → crossings node (wraps python/ctrl_weld/perception)
@@ -73,8 +73,8 @@ Hard rules taken over from `ctrl_insulation/AGENTS.md`:
 - Done when: unit tests pass for crossing count and uniqueness, and an offline Rerun script shows a generated cage.
 
 **P3 – MuJoCo cell and sim node**
-- `MjSpec` scene: the CRB 15000 converted from xacro → URDF → MJCF, plus the weld head, wrist camera, table and cage. Bars are capsules; tie wires are small twisted capsule loops.
-- Lab test stand (`configs/cell/test_stand_{short,long}.yaml`, `docs/test_stand.md`): movable stand, floor and two sawhorses in the cell URDF (RViz, MoveIt, MuJoCo, twin); the real ST1000 cage is imported from the organizers' GLB (`make cage CONFIG=st1000`: 28 bars Ø12, 374 crossings) and placed on the sawhorses at a configurable xyz + yaw.
+- `MjSpec` scene: the CRB 15000 converted from xacro → URDF → MJCF, plus the weld head, wrist camera, stand and cage. Bars are capsules; tie wires are small twisted capsule loops.
+- Lab test stand (`configs/cell/test_stand_{short,long}.yaml`, `docs/test_stand.md`): movable stand (H base on casters) and two sawhorses in the cell URDF (link `stand`, origin on the floor) (RViz, MoveIt, MuJoCo, twin); the real ST1000 cage is imported from the organizers' GLB (`make cage CONFIG=st1000`: 28 bars Ø12, 374 crossings) and placed on the sawhorses at a configurable xyz + yaw.
 - Depth noise model from the camera YAML: axial σ(z), edge dropout, flying pixels, dropout on thin structures.
 - The sim node publishes `/joint_states`, RGB-D and `camera_info`, provides the FJT action server and `/sim/gt/crossings`, and publishes tf for the camera.
 - Done when: `make sim` runs headless at real-time factor ≥ 1, and a smoke test sends a trajectory and receives a depth frame.

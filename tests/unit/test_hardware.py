@@ -118,8 +118,10 @@ def test_weld_head_tcp_is_the_tooldata() -> None:
         tcp[:3, 3],
         atol=1e-12,
     )
-    assert head.load_mass == pytest.approx(2.2)
-    assert head.load_mass + 0.0 < 12.0  # CRB 15000-12/1.27 payload
+    # tooldata tload [2.2, [-59, -1.7, 197.3], ...] (mm -> m) is the payload.
+    assert head.load.mass == pytest.approx(2.2)
+    np.testing.assert_allclose(head.load.com, [-0.059, -0.0017, 0.1973])
+    assert head.load.mass < 12.0  # CRB 15000-12/1.27 payload
 
 
 def _legacy(tmp_path: Path, angle_deg: float):
@@ -179,17 +181,11 @@ def test_weld_head_parts_follow_the_torch_axis() -> None:
     assert block.xyz[2] + block.size[2] / 2 == pytest.approx(back_z, abs=1e-3)
     base = head.torch_bracket.base
     assert base.xyz[2] - base.size[2] / 2 == pytest.approx(head.adapter.thickness)
-    com, size = head.torch_bracket.inertial_box()
-    assert all(s > 0 for s in size)
-    assert com[0] < 0  # bracket hangs toward the torch (-x)
-    assert size[0] >= max(b.size[0] for b in head.torch_bracket.boxes)
-    assert head.hose is not None and head.hose.angle == pytest.approx(math.radians(35))
-    # Parts are lighter than the tooldata load (hose and cables make up the rest).
-    assert head.total_mass + cam.body_mass <= head.load_mass
+    assert all(b.xyz[0] < 0 for b in head.torch_bracket.boxes)  # toward the torch
 
 
 def test_weld_head_optional_keys_default(tmp_path: Path) -> None:
-    """Without ring / body detail / bend / hose keys the head is a plain chain."""
+    """Without ring / body detail / bend keys the head is a plain chain."""
     data = load_config("weld_head", "dummy_torch")
     for key in ("ring_diameter", "ring_thickness"):
         data["adapter"].pop(key)
@@ -197,9 +193,7 @@ def test_weld_head_optional_keys_default(tmp_path: Path) -> None:
         data["body"].pop(key)
     for key in ("lead_length", "bend_radius", "bend_segments"):
         data["neck"].pop(key)
-    data["cable_box"].pop("hose")
     head = load_weld_head_config(_write(tmp_path, data))
-    assert head.hose is None
     assert head.adapter.ring_diameter == head.adapter.diameter
     assert head.neck.bend_radius == 0.0
     np.testing.assert_allclose(head.tcp_in_mount(), head.tcp, atol=1e-12)
@@ -207,7 +201,8 @@ def test_weld_head_optional_keys_default(tmp_path: Path) -> None:
 
 def test_cell_config() -> None:
     cell = load_cell_config("default")
-    assert cell.table_top_z == pytest.approx(0.0)
+    assert cell.stand.height == pytest.approx(0.83)
+    assert cell.stand_xyz == pytest.approx((0.0, 0.0, -0.83))
 
 
 @pytest.mark.parametrize(
@@ -235,6 +230,8 @@ def test_cell_config() -> None:
             "ring_thickness",
         ),
         ("weld_head", lambda d: d["torch_bracket"].pop("clamp"), "clamp"),
+        ("weld_head", lambda d: d.pop("load"), "'load' is missing"),
+        ("weld_head", lambda d: d["load"].update(inertia=[0, 0, 0.03]), "inertia"),
         (
             "weld_head",
             lambda d: (d.pop("tcp"), d["neck"].update(angle_deg=120)),

@@ -1,18 +1,21 @@
-"""Static cell fixtures from ``configs/cell``: floor, robot stand, cage sawhorses.
+"""Static cell fixtures from ``configs/cell``: robot stand, cage sawhorses.
 
 :func:`cell_parts` turns a :class:`~ctrl_weld.hardware.CellConfig` into simple
 primitives (boxes, cylinders) in the ``world`` frame; :func:`add_cell_parts`
-adds them as visual + collision elements to the URDF link ``table`` (the
-stand column from ``cell.urdf.xacro``), so every consumer of the cell URDF gets
-them: robot_state_publisher / RViz, MoveIt (collision objects of the robot
-model: the existing SRDF entries for ``table`` stay valid), the MuJoCo scene
-(URDF import) and the Rerun twin (URDF logger).
+adds them as visual + collision elements to the static URDF link ``stand``
+(origin on the floor under the robot base, see ``cell.urdf.xacro``), so every
+consumer of the cell URDF gets them: robot_state_publisher / RViz, MoveIt
+(collision objects of the robot model; the SRDF disables ``stand`` only
+against ``base_link`` / ``link_1``), the MuJoCo scene (URDF import) and the
+Rerun twin (URDF logger). There is no floor geometry; the floor is the stand
+origin (world z = -stand height), which the sawhorse legs reach down to.
 
 :func:`place_cage` puts a cage on the cell's sawhorses: with a ``cage_support``
 section the cage frame is the support frame (centre of the footprint on top of
 the sawhorse beams), whatever the cage's own placement says.
 
-Units: m, rad. Frames: ``world`` (stand top under the robot base, z up).
+Units: m, rad. Frames: ``world`` (robot base mounting face = stand top under
+the robot base, z up), ``stand`` (floor, directly below ``world``).
 """
 
 from __future__ import annotations
@@ -28,16 +31,12 @@ from ctrl_weld.cage.model import Cage
 from ctrl_weld.hardware import CellConfig
 from ctrl_weld.urdf import matrix_to_rpy, transform
 
-TABLE_LINK = "table"
-FLOOR_GAP = (
-    0.001  # [m] floor slab top below floor_z (MuJoCo draws its plane at floor_z)
-)
+STAND_LINK = "stand"
 
 # Colours (rgba) estimated from the photo of the test stand.
 MATERIALS: dict[str, tuple[float, float, float, float]] = {
-    "cell_floor": (0.58, 0.32, 0.23, 1.0),  # terracotta tiles
     "cell_profile_black": (0.10, 0.10, 0.11, 1.0),  # aluminium profile, black
-    "cell_profile_blue": (0.13, 0.22, 0.42, 1.0),  # base frame, blue
+    "cell_profile_blue": (0.13, 0.22, 0.42, 1.0),  # braces / plates, blue
     "cell_plate_wood": (0.80, 0.68, 0.50, 1.0),  # top plate (plywood)
     "cell_caster": (0.20, 0.20, 0.21, 1.0),
     "cell_sawhorse_wood": (0.87, 0.77, 0.58, 1.0),  # spruce
@@ -54,7 +53,7 @@ class Part:
     xyz: tuple[float, float, float]  # centre [m]
     rpy: tuple[float, float, float]  # URDF roll, pitch, yaw [rad]
     material: str  # key of MATERIALS
-    group: str  # "floor" | "stand" | "cage_support"
+    group: str  # "stand" | "cage_support"
 
     def matrix(self) -> np.ndarray:
         return transform(self.xyz, self.rpy)
@@ -72,103 +71,108 @@ def _box(name, size, xyz, rpy=(0.0, 0.0, 0.0), material="", group="") -> Part:
     )
 
 
-def floor_parts(cell: CellConfig) -> list[Part]:
-    f = cell.floor
-    z = cell.floor_z - FLOOR_GAP - f.thickness / 2.0
-    return [
-        _box(
-            "floor_slab",
-            (*f.size, f.thickness),
-            (*f.xy, z),
-            material="cell_floor",
-            group="floor",
-        )
-    ]
-
-
 def stand_parts(cell: CellConfig) -> list[Part]:
-    """Top plate, base feet, diagonal braces and casters around the column."""
+    """Column, top plate, H base (rails, crossbar, braces) and casters in ``world``.
+
+    Built in the stand frame (origin on the floor under the robot base) and
+    shifted by :attr:`CellConfig.stand_xyz`.
+    """
     s = cell.stand
-    if s is None:
-        return []
-    cx, cy, _ = cell.table_xyz
-    top, floor = cell.table_top_z, cell.floor_z
-    half = (cell.table_size[0] / 2.0, cell.table_size[1] / 2.0)
-    parts = [
-        _box(
-            "stand_top_plate",
-            s.plate_size,
-            (cx, cy, top - s.plate_size[2] / 2.0),
-            material="cell_plate_wood",
-            group="stand",
-        )
-    ]
-    w, h = s.profile
-    zf = floor + s.base_height + h / 2.0  # feet centre height
-    foot_top = floor + s.base_height + h
-    r = s.caster_diameter / 2.0
-    # (name, unit direction (dx, dy), length, column half-width along it)
-    dirs = [
-        ("px", (1.0, 0.0), s.feet[0], half[0]),
-        ("nx", (-1.0, 0.0), s.feet[1], half[0]),
-        ("py", (0.0, 1.0), s.feet[2], half[1]),
-        ("ny", (0.0, -1.0), s.feet[3], half[1]),
-    ]
-    for name, (dx, dy), length, col_half in dirs:
-        if length <= 0:
-            continue
-        size = (length, w, h) if dx else (w, length, h)
-        parts.append(
-            _box(
-                f"stand_foot_{name}",
-                size,
-                (cx + dx * length / 2.0, cy + dy * length / 2.0, zf),
-                material="cell_profile_blue",
-                group="stand",
-            )
-        )
-        # Caster at the foot end: wheel axis horizontal, across the foot.
-        end = (cx + dx * (length - w / 2.0), cy + dy * (length - w / 2.0))
-        wheel_rpy = (math.pi / 2.0, 0.0, 0.0) if dx else (0.0, math.pi / 2.0, 0.0)
+    ox, oy, oz = cell.stand_xyz
+    parts: list[Part] = []
+
+    def add(name, kind, size, xyz, rpy=(0.0, 0.0, 0.0), material=""):
+        x, y, z = xyz
         parts.append(
             Part(
-                f"stand_caster_{name}",
-                "cylinder",
-                (r, s.caster_width),
-                (end[0], end[1], floor + r),
-                wheel_rpy,
-                "cell_caster",
+                name,
+                kind,
+                tuple(float(v) for v in size),
+                (float(ox + x), float(oy + y), float(oz + z)),
+                tuple(float(v) for v in rpy),  # type: ignore[arg-type]
+                material,
                 "stand",
             )
         )
-        fork = s.base_height - r
-        if fork > 1e-3:
-            parts.append(
-                _box(
-                    f"stand_caster_fork_{name}",
-                    (w * 0.6, w * 0.6, fork),
-                    (end[0], end[1], floor + r + fork / 2.0),
-                    material="cell_caster",
-                    group="stand",
-                )
+
+    plate_t = s.top_plate[2] if s.top_plate is not None else 0.0
+    if s.top_plate is not None:
+        add(
+            "stand_top_plate",
+            "box",
+            s.top_plate,
+            (0.0, 0.0, s.height - plate_t / 2.0),
+            material="cell_plate_wood",
+        )
+    z0, z1 = s.column_bottom, s.height - plate_t
+    add(
+        "stand_column",
+        "box",
+        (*s.column, z1 - z0),
+        (0.0, 0.0, (z0 + z1) / 2.0),
+        material="cell_profile_black",
+    )
+    b = s.base
+    if b is None:
+        return parts
+    w, h = b.profile
+    zc = b.height + h / 2.0  # rail / crossbar centre height
+    half_y = b.rail_spacing / 2.0
+    length = b.rail_front + b.rail_back
+    r = b.caster_diameter / 2.0
+    fork = b.height - r
+    for side, sy in (("py", 1.0), ("ny", -1.0)):
+        y = sy * half_y
+        add(
+            f"stand_rail_{side}",
+            "box",
+            (length, w, h),
+            ((b.rail_front - b.rail_back) / 2.0, y, zc),
+            material="cell_profile_black",
+        )
+        for end, x in (
+            ("front", b.rail_front - w / 2.0),
+            ("back", -(b.rail_back - w / 2.0)),
+        ):
+            # Wheel rolling along x: axis along y.
+            add(
+                f"stand_caster_{side}_{end}",
+                "cylinder",
+                (r, b.caster_width),
+                (x, y, r),
+                (math.pi / 2.0, 0.0, 0.0),
+                material="cell_caster",
             )
-        # Diagonal brace from the column face down to the foot.
-        run, rise = s.brace_run, s.brace_rise
-        if run > 0 and length > col_half + run:
-            bl = math.hypot(run, rise)
-            mid = col_half + run / 2.0
-            centre = (cx + dx * mid, cy + dy * mid, foot_top + rise / 2.0)
-            # Box z along (-dx run, -dy run, rise) / bl (pointing up to the column).
-            rpy = (math.atan2(dy * run, rise), math.atan2(-dx * run, rise), 0.0)
-            parts.append(
-                _box(
-                    f"stand_brace_{name}",
-                    (s.brace_profile, s.brace_profile, bl),
-                    centre,
-                    rpy,
-                    material="cell_profile_blue",
-                    group="stand",
+            if fork > 1e-3:
+                add(
+                    f"stand_caster_fork_{side}_{end}",
+                    "box",
+                    (w * 0.6, w * 0.6, fork),
+                    (x, y, r + fork / 2.0),
+                    material="cell_caster",
                 )
+    # Crossbar along y between the rails' inner faces; the column stands on it.
+    add(
+        "stand_crossbar",
+        "box",
+        (w, b.rail_spacing - w, h),
+        (0.0, 0.0, zc),
+        material="cell_profile_black",
+    )
+    if b.brace is not None:
+        # Diagonal braces from the column faces (+-y) down onto the crossbar.
+        run, rise, prof = b.brace.run, b.brace.rise, b.brace.profile
+        bl = math.hypot(run, rise)
+        for side, sy in (("py", 1.0), ("ny", -1.0)):
+            mid = s.column[1] / 2.0 + run / 2.0
+            add(
+                f"stand_brace_{side}",
+                "box",
+                (prof, prof, bl),
+                (0.0, sy * mid, b.top_z + rise / 2.0),
+                # box z along (0, -sy run, rise) / bl: up toward the column
+                (math.atan2(sy * run, rise), 0.0, 0.0),
+                material="cell_profile_blue",
             )
     return parts
 
@@ -233,19 +237,19 @@ def cage_support_parts(cell: CellConfig) -> list[Part]:
 
 
 def cell_parts(cell: CellConfig) -> list[Part]:
-    """All fixtures of a cell (floor, stand details, sawhorses) in ``world``."""
-    return floor_parts(cell) + stand_parts(cell) + cage_support_parts(cell)
+    """All fixtures of a cell (stand, sawhorses) in ``world``."""
+    return stand_parts(cell) + cage_support_parts(cell)
 
 
 def _fmt(values) -> str:
     return " ".join(f"{float(v):.6g}" for v in values)
 
 
-def add_cell_parts(urdf_xml: str, cell: CellConfig, link: str = TABLE_LINK) -> str:
+def add_cell_parts(urdf_xml: str, cell: CellConfig, link: str = STAND_LINK) -> str:
     """Add :func:`cell_parts` as visuals + collisions of the URDF link ``link``.
 
-    The link frame is the column centre ``cell.table_xyz`` (no rotation; see
-    ``world-table`` in ``cell.urdf.xacro``).
+    The link frame is the stand origin ``cell.stand_xyz`` in ``world`` (no
+    rotation; see ``world-stand`` in ``cell.urdf.xacro``).
     """
     parts = cell_parts(cell)
     root = ET.fromstring(urdf_xml)
@@ -259,7 +263,7 @@ def add_cell_parts(urdf_xml: str, cell: CellConfig, link: str = TABLE_LINK) -> s
         mat = ET.Element("material", name=name)
         ET.SubElement(mat, "color", rgba=_fmt(MATERIALS[name]))
         root.insert(0, mat)
-    T_link_world = np.linalg.inv(transform(cell.table_xyz, (0.0, 0.0, 0.0)))
+    T_link_world = np.linalg.inv(transform(cell.stand_xyz, (0.0, 0.0, 0.0)))
     for p in parts:
         T = T_link_world @ p.matrix()
         xyz, rpy = T[:3, 3], matrix_to_rpy(T[:3, :3])
@@ -291,12 +295,11 @@ def place_cage(cage: Cage | None, cell: CellConfig) -> Cage | None:
 
 __all__ = [
     "MATERIALS",
-    "TABLE_LINK",
+    "STAND_LINK",
     "Part",
     "add_cell_parts",
     "cage_support_parts",
     "cell_parts",
-    "floor_parts",
     "place_cage",
     "stand_parts",
 ]

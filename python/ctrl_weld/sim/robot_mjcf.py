@@ -1,4 +1,4 @@
-"""Cell URDF -> MuJoCo: robot, weld head, wrist camera and table as an ``MjSpec``.
+"""Cell URDF -> MuJoCo: robot, weld head, wrist camera and stand as an ``MjSpec``.
 
 Steps (see ADR-005):
 
@@ -56,6 +56,9 @@ COMPILER_ATTRS = {
     "fusestatic": "false",  # keep flange/tool0/weld_tcp/camera frames as bodies
     "strippath": "false",  # keep the absolute mesh paths we resolved
     "balanceinertia": "true",  # tolerate rounded inertia estimates
+    # Mass only from URDF <inertial>: the massless tool / camera / stand links
+    # must not get a density-based mass from their geoms (tooldata load only).
+    "inertiafromgeom": "false",
     "angle": "radian",
 }
 

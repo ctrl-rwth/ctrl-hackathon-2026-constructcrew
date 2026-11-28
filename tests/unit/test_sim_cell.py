@@ -290,8 +290,17 @@ def test_test_stand_cell_places_cage_on_sawhorses() -> None:
     np.testing.assert_allclose(
         data.xpos[m.body(CAGE_BODY).id], cell.cage_support.xyz, atol=1e-9
     )
-    # Stand + sawhorses: colliding TABLE geoms with their URDF colours.
-    names = {m.geom(g).name for g in scene.geoms_of("table", colliding=True)}
-    assert {"sawhorse_0_beam_collision", "stand_top_plate_collision"} <= names
+    # Stand + sawhorses: colliding STAND geoms with their URDF colours.
+    names = {m.geom(g).name for g in scene.geoms_of("stand", colliding=True)}
+    assert {
+        "sawhorse_0_beam_collision",
+        "stand_top_plate_collision",
+        "stand_rail_py_collision",
+    } <= names
     beam = m.geom("sawhorse_0_beam").id
-    assert m.geom_rgba[beam][0] > 0.8  # light wood, not the grey table material
+    assert m.geom_rgba[beam][0] > 0.8  # light wood
+    # The only floor is the visual MuJoCo plane at the stand origin.
+    floor = m.geom("floor").id
+    assert m.geom_contype[floor] == 0 and m.geom_pos[floor][2] == pytest.approx(
+        cell.floor_z
+    )

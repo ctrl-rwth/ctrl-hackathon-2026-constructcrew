@@ -38,9 +38,7 @@ Cage frame: x runs along the 1.80 m side, and the origin is the footprint centre
 ## Cell layout (`configs/cell/*.yaml`, `ctrl_weld.cell`)
 | Section | What | Notes |
 |---|---|---|
-| `table` | stand column 0.24 × 0.24 × 0.83 m; top at world z = 0, floor at z = −0.83 | unchanged; URDF link `table` |
-| `floor` | 4 × 4 m slab | URDF only; MuJoCo also draws its own plane |
-| `stand` | plywood top plate 0.30 × 0.30 × 0.025; blue base feet with an 80 × 80 profile (+x 0.60, −x 0.35, ±y 0.55 m from the axis) 0.13 m above the floor; diagonal braces; casters Ø0.10 | estimated from the photo |
+| `stand` | `height` 0.83 m (floor → robot base mounting face); square `column` 0.24 × 0.24 m from the top of the H base up to the plywood `top_plate` (0.30 × 0.30 × 0.025, top at world z = 0); H-shaped `base`: two rails along x at y = ±0.35 (`rails.spacing` 0.70), from x = −0.40 to +0.40 (`rails.back` / `front`), one crossbar along y joining them under the column, profile 0.08 × 0.08, rail underside 0.11 m above the floor; optional diagonal `brace`s from the column faces (±y) onto the crossbar (run 0.15, rise 0.25, 0.04 section); a caster Ø0.075 under each rail end | height and column measured; the rest estimated from the photo |
 | `cage_support` | `xyz` [m] + `yaw` [rad] of the support frame, which is also the cage frame; `sawhorse`: positions along the cage x, beam 1.00 × 0.09 × 0.07, legs 0.07 × 0.045, splay 0.17 / 0.06 m | estimated; the legs reach down to the floor automatically |
 
 Presets:
@@ -53,8 +51,10 @@ Presets:
 To move the cage, edit `cage_support.xyz` / `yaw`, or copy a preset under a new name. Cage and sawhorses move together. With a `cage_support` section, **any** cage loaded by the sim (`beam`, `mat`, `st1000`, a JSON file) is put on the sawhorses (`ctrl_weld.cell.place_cage`), and `/sim/gt/cage` and the `world -> cage` TF carry that pose.
 
 ## Where the geometry appears
-- **URDF / RViz / Rerun twin:** `build_cell_urdf()` adds the floor, stand details and sawhorses as visual and collision primitives on the static link `table` (`add_cell_parts`). The twin draws them from `robot_description` and draws the cage from `/sim/gt/cage`.
-- **MoveIt:** the sawhorses, stand and floor are collision geometry of the robot model, so the planning scene sees them with no extra node. They are on the existing link `table`, so the generated SRDF stays valid: `table` is only disabled against `base_link` and `link_1`. **The cage bars are not in the URDF.** They must be added to the planning scene as collision objects at run time, from `/sim/gt/cage` in the sim or from perception on the real cage. That is planner work (P6). A static cage in the URDF would block every weld approach, and it would duplicate the MuJoCo cage geoms.
-- **MuJoCo:** the URDF import brings the same primitives in as `table` geoms, keeping their URDF colours. The robot collides with them; they are static, like the cage.
+Frames: `world` stays on the robot base mounting face (top of the stand) under the robot base, so robot, calibration, MoveIt and real-robot poses do not depend on the stand. The static URDF link `stand` has its origin on the floor directly below (`world-stand` joint at (0, 0, −`stand.height`)); the stand and sawhorse primitives are expressed in it. There is no floor geometry in the URDF: the floor is the `stand` origin, and the sawhorse legs reach down to it.
+
+- **URDF / RViz / Rerun twin:** `build_cell_urdf()` adds the stand (column, top plate, H base, braces, casters) and the sawhorses as visual and collision primitives on the static link `stand` (`add_cell_parts`). The twin draws them from `robot_description` and draws the cage from `/sim/gt/cage`.
+- **MoveIt:** the sawhorses and the stand are collision geometry of the robot model, so the planning scene sees them with no extra node. `stand` is only disabled against `base_link` and `link_1` in the SRDF (`make moveit-config`). **The cage bars are not in the URDF.** They must be added to the planning scene as collision objects at run time, from `/sim/gt/cage` in the sim or from perception on the real cage. That is planner work (P6). A static cage in the URDF would block every weld approach, and it would duplicate the MuJoCo cage geoms.
+- **MuJoCo:** the URDF import brings the same primitives in as `stand` geoms, keeping their URDF colours. The robot collides with them; they are static, like the cage. The sim also draws a visual-only floor plane (no collision) at the stand origin for rendering.
 
 The dimensions are estimates from one photo. Measure the stand, the sawhorses and the cage position on site, then update the YAML.

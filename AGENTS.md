@@ -8,7 +8,7 @@ Hackathon prep for the nesseler challenge. An ABB 6-axis cobot with a wrist-moun
 ## Repo map
 | Path | Contents |
 |---|---|
-| `python/ctrl_weld/` | Pure Python, **no ROS imports**, unit-tested: `config`, `cage` (model + generator + GLB importer), `cell` (stand, floor, sawhorses), `sim`, `perception`, `planning`, `robot` (ros2_control generation, fake EGM controller), `camera` (RealSense tools, image helpers), `calib` (checkerboard hand-eye calibration), `eval`, `viz` |
+| `python/ctrl_weld/` | Pure Python, **no ROS imports**, unit-tested: `config`, `cage` (model + generator + GLB importer), `cell` (stand, sawhorses), `sim`, `perception`, `planning`, `robot` (ros2_control generation, fake EGM controller), `camera` (RealSense tools, image helpers), `calib` (checkerboard hand-eye calibration), `eval`, `viz` |
 | `ros2_ws/src/ctrl_weld_*` | Thin ROS 2 nodes and packages: `interfaces`, `description`, `moveit_config`, `sim`, `perception`, `planner`, `viz`, `bringup` |
 | `configs/` | `topics.yaml` (all ROS names), `robot/`, `camera/`, `cage/`, ... YAML with units and frames commented |
 | `docker/` | `ros2.Dockerfile` (deps only), `docker-compose.yml`, `doctor.sh`, `entrypoint.sh` |

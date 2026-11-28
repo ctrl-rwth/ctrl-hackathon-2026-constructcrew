@@ -125,7 +125,7 @@ class SimNode(Node):
             start, lift = find_clear_start(self.runner)
             if lift > 0:
                 self.get_logger().warn(
-                    f"home pose touches the cage/table; start pose lifted "
+                    f"home pose touches the cage/stand; start pose lifted "
                     f"{lift:.2f} m (TCP straight up): "
                     + ", ".join(f"{k}={v:.3f}" for k, v in start.items())
                 )

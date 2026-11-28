@@ -2,8 +2,11 @@
 
 ``build_cell_urdf()`` runs ``ctrl_weld_description/urdf/cell.urdf.xacro`` with
 args derived from the robot, camera, weld-head and cell configs, then adds the
-robot link inertial estimates from the robot YAML (the ABB description has
-none; MuJoCo needs them). Weld-head and camera inertials come from the xacro.
+stand and sawhorse geometry (:mod:`ctrl_weld.cell`), the robot link inertial
+estimates from the robot YAML (the ABB description has none; MuJoCo needs them)
+and the weld-head payload: the tooldata ``load`` (whole head incl. camera) as
+the one inertial of ``weld_adapter`` (frame = tool0); the other tool links are
+massless.
 
 CLI::
 
@@ -38,6 +41,8 @@ from ctrl_weld.hardware import (
     load_weld_head_config,
 )
 from ctrl_weld.urdf import UrdfModel
+
+PAYLOAD_LINK = "weld_adapter"  # carries the tooldata load; its frame is tool0
 
 PACKAGE = "ctrl_weld_description"
 SOURCE_URDF_DIR = REPO_ROOT / "ros2_ws" / "src" / PACKAGE / "urdf"
@@ -120,7 +125,6 @@ def cell_xacro_args(
 ) -> dict[str, str]:
     """Xacro args for ``cell.urdf.xacro`` (all strings; m, rad, kg)."""
     r, c, w, e = _robot(robot), _camera(camera), _weld_head(weld_head), _cell(cell)
-    tb_com, tb_size = w.torch_bracket.inertial_box()
     return {
         # Robot
         "robot_package": r.description_package,
@@ -131,20 +135,15 @@ def cell_xacro_args(
         "tool_mount": r.tool_mount_frame,
         "robot_xyz": _vec(r.mount.xyz),
         "robot_rpy": _vec(r.mount.rpy),
-        # Table
-        "table_sx": _num(e.table_size[0]),
-        "table_sy": _num(e.table_size[1]),
-        "table_sz": _num(e.table_size[2]),
-        "table_xyz": _vec(e.table_xyz),
+        # Stand
+        "stand_height": _num(e.stand.height),
         # Weld head
         "wh_adapter_diameter": _num(w.adapter.diameter),
         "wh_adapter_thickness": _num(w.adapter.thickness),
         "wh_adapter_ring_diameter": _num(w.adapter.ring_diameter),
         "wh_adapter_ring_thickness": _num(w.adapter.ring_thickness),
-        "wh_adapter_mass": _num(w.adapter.mass),
         "wh_body_diameter": _num(w.body.diameter),
         "wh_body_length": _num(w.body.length),
-        "wh_body_mass": _num(w.body.mass),
         "wh_body_xy": _vec(w.body_xy),
         "wh_body_rear_diameter": _num(w.body.rear_diameter),
         "wh_body_connector_length": _num(w.body.connector_length),
@@ -157,30 +156,20 @@ def cell_xacro_args(
         "wh_neck_bend_segments": str(w.neck.bend_segments),
         "wh_neck_length": _num(w.neck.straight_length),
         "wh_neck_diameter": _num(w.neck.diameter),
-        "wh_neck_mass": _num(w.neck.mass),
         "wh_nozzle_length": _num(w.nozzle.length),
         "wh_nozzle_diameter": _num(w.nozzle.diameter),
-        "wh_nozzle_mass": _num(w.nozzle.mass),
         "wh_wire_stickout": _num(w.wire_stickout),
         "wh_tcp_rpy": _vec(w.tcp_rpy),
         "wh_cable_box_size": _vec(w.cable_box.size),
         "wh_cable_box_xyz": _vec(w.cable_box.xyz),
-        "wh_cable_box_mass": _num(w.cable_box.mass),
-        "wh_hose_diameter": _num(w.hose.diameter if w.hose else 0.01),
-        "wh_hose_length": _num(w.hose.length if w.hose else 0.0),
-        "wh_hose_angle": _num(w.hose.angle if w.hose else 0.0),
         "wh_tb_base_size": _vec(w.torch_bracket.base.size),
         "wh_tb_base_xyz": _vec(w.torch_bracket.base.xyz),
         "wh_tb_arm_size": _vec(w.torch_bracket.arm.size),
         "wh_tb_arm_xyz": _vec(w.torch_bracket.arm.xyz),
         "wh_tb_clamp_size": _vec(w.torch_bracket.clamp.size),
         "wh_tb_clamp_xyz": _vec(w.torch_bracket.clamp.xyz),
-        "wh_tb_mass": _num(w.torch_bracket.mass),
-        "wh_tb_inertial_xyz": _vec(tb_com),
-        "wh_tb_inertial_size": _vec(tb_size),
         "wh_bracket_size": _vec(w.camera_bracket.size),
         "wh_bracket_xyz": _vec(w.camera_bracket.xyz),
-        "wh_bracket_mass": _num(w.camera_bracket.mass),
         "wh_margin": _num(w.collision_margin),
         "wh_nozzle_tip_margin": _num(w.nozzle_tip_margin),
         # Camera
@@ -191,7 +180,6 @@ def cell_xacro_args(
         "cam_body_sy": _num(c.body_size[1]),
         "cam_body_sz": _num(c.body_size[2]),
         "cam_body_center": _vec(c.body_center),
-        "cam_body_mass": _num(c.body_mass),
         "cam_color_xyz": _vec(c.color_offset),
         "cam_margin": _num(w.collision_margin),
     }
@@ -267,8 +255,22 @@ def add_inertials(urdf_xml: str, inertials: Mapping[str, Inertial]) -> str:
     return '<?xml version="1.0"?>\n' + ET.tostring(root, encoding="unicode") + "\n"
 
 
+def _fixed_to_mass(model: UrdfModel, name: str) -> bool:
+    """``name`` or an ancestor reached through fixed joints only has an inertial."""
+    link = name
+    while True:
+        if model.links[link].find("inertial") is not None:
+            return True
+        joint = model.parent_joint.get(link)
+        if joint is None or joint.movable:
+            return False
+        link = joint.parent
+
+
 def missing_inertials(urdf_xml: str) -> list[str]:
-    """Links that move with a joint and have geometry but no ``<inertial>``."""
+    """Links that move with a joint and have geometry but no mass: no
+    ``<inertial>`` on the link nor on an ancestor it is fixed to (massless tool
+    parts hang rigidly off ``weld_adapter`` / the last arm link)."""
     model = UrdfModel(urdf_xml)
     out = []
     for name, link in model.links.items():
@@ -278,7 +280,7 @@ def missing_inertials(urdf_xml: str) -> list[str]:
         if (
             has_geometry
             and model.has_movable_ancestor(name)
-            and link.find("inertial") is None
+            and not _fixed_to_mass(model, name)
         ):
             out.append(name)
     return sorted(out)
@@ -290,23 +292,25 @@ def build_cell_urdf(
     weld_head: WeldHeadArg = "dummy_torch",
     cell: CellArg = "default",
 ) -> str:
-    """Full cell URDF (world, stand, floor, sawhorses, robot, weld head, camera).
+    """Full cell URDF (world, stand, sawhorses, robot, weld head, camera).
 
-    The stand column comes from ``cell.urdf.xacro``; floor, stand details and
-    the cage sawhorses (:mod:`ctrl_weld.cell`) are added to the link ``table``.
-    Robot link inertials are added from the robot config.
+    ``cell.urdf.xacro`` gives the frames (``stand`` on the floor under the
+    robot base); the stand geometry and the cage sawhorses
+    (:mod:`ctrl_weld.cell`) are added to the link ``stand``. Robot link
+    inertials come from the robot config; the weld head's tooldata ``load`` is
+    the one inertial of ``weld_adapter`` (frame = ``tool0``).
 
     Mesh URIs stay ``package://`` (RViz, robot_state_publisher); see
     :mod:`ctrl_weld.sim.robot_mjcf` for the MuJoCo conversion.
     """
     from ctrl_weld.cell import add_cell_parts
 
-    robot_cfg, cell_cfg = _robot(robot), _cell(cell)
+    robot_cfg, head_cfg, cell_cfg = _robot(robot), _weld_head(weld_head), _cell(cell)
     urdf = run_xacro(
-        cell_xacro_path(), cell_xacro_args(robot_cfg, camera, weld_head, cell_cfg)
+        cell_xacro_path(), cell_xacro_args(robot_cfg, camera, head_cfg, cell_cfg)
     )
-    urdf = add_cell_parts(urdf, cell_cfg)  # floor, stand details, sawhorses
-    urdf = add_inertials(urdf, robot_cfg.sim.inertials)
+    urdf = add_cell_parts(urdf, cell_cfg)  # stand, sawhorses
+    urdf = add_inertials(urdf, {**robot_cfg.sim.inertials, PAYLOAD_LINK: head_cfg.load})
     model = UrdfModel(urdf)
     missing_joints = [j for j in robot_cfg.joint_names if j not in model.joints]
     if missing_joints:
@@ -357,6 +361,7 @@ if __name__ == "__main__":  # pragma: no cover
 
 
 __all__ = [
+    "PAYLOAD_LINK",
     "add_inertials",
     "build_cell_urdf",
     "cell_xacro_args",
