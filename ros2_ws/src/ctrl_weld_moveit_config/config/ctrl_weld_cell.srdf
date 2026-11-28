@@ -31,6 +31,7 @@
     <disable_collisions link1="camera_bracket" link2="link_5" reason="Adjacent"/>
     <disable_collisions link1="camera_bracket" link2="link_6" reason="Adjacent"/>
     <disable_collisions link1="camera_bracket" link2="torch_body" reason="Adjacent"/>
+    <disable_collisions link1="camera_bracket" link2="torch_bracket" reason="Adjacent"/>
     <disable_collisions link1="camera_bracket" link2="torch_cable_box" reason="Adjacent"/>
     <disable_collisions link1="camera_bracket" link2="torch_neck" reason="Adjacent"/>
     <disable_collisions link1="camera_bracket" link2="torch_nozzle" reason="Adjacent"/>
@@ -39,6 +40,7 @@
     <disable_collisions link1="camera_link" link2="link_5" reason="Adjacent"/>
     <disable_collisions link1="camera_link" link2="link_6" reason="Adjacent"/>
     <disable_collisions link1="camera_link" link2="torch_body" reason="Adjacent"/>
+    <disable_collisions link1="camera_link" link2="torch_bracket" reason="Adjacent"/>
     <disable_collisions link1="camera_link" link2="torch_cable_box" reason="Adjacent"/>
     <disable_collisions link1="camera_link" link2="torch_neck" reason="Adjacent"/>
     <disable_collisions link1="camera_link" link2="torch_nozzle" reason="Adjacent"/>
@@ -51,24 +53,32 @@
     <disable_collisions link1="link_3" link2="link_5" reason="Never"/>
     <disable_collisions link1="link_3" link2="link_6" reason="Never"/>
     <disable_collisions link1="link_3" link2="torch_body" reason="Never"/>
+    <disable_collisions link1="link_3" link2="torch_bracket" reason="Never"/>
     <disable_collisions link1="link_3" link2="torch_cable_box" reason="Never"/>
     <disable_collisions link1="link_3" link2="weld_adapter" reason="Never"/>
     <disable_collisions link1="link_4" link2="link_5" reason="Adjacent"/>
     <disable_collisions link1="link_5" link2="link_6" reason="Adjacent"/>
     <disable_collisions link1="link_5" link2="torch_body" reason="Adjacent"/>
+    <disable_collisions link1="link_5" link2="torch_bracket" reason="Adjacent"/>
     <disable_collisions link1="link_5" link2="torch_cable_box" reason="Adjacent"/>
     <disable_collisions link1="link_5" link2="torch_neck" reason="Adjacent"/>
     <disable_collisions link1="link_5" link2="torch_nozzle" reason="Adjacent"/>
     <disable_collisions link1="link_5" link2="weld_adapter" reason="Adjacent"/>
     <disable_collisions link1="link_6" link2="torch_body" reason="Adjacent"/>
+    <disable_collisions link1="link_6" link2="torch_bracket" reason="Adjacent"/>
     <disable_collisions link1="link_6" link2="torch_cable_box" reason="Adjacent"/>
     <disable_collisions link1="link_6" link2="torch_neck" reason="Adjacent"/>
     <disable_collisions link1="link_6" link2="torch_nozzle" reason="Adjacent"/>
     <disable_collisions link1="link_6" link2="weld_adapter" reason="Adjacent"/>
+    <disable_collisions link1="torch_body" link2="torch_bracket" reason="Adjacent"/>
     <disable_collisions link1="torch_body" link2="torch_cable_box" reason="Adjacent"/>
     <disable_collisions link1="torch_body" link2="torch_neck" reason="Adjacent"/>
     <disable_collisions link1="torch_body" link2="torch_nozzle" reason="Adjacent"/>
     <disable_collisions link1="torch_body" link2="weld_adapter" reason="Adjacent"/>
+    <disable_collisions link1="torch_bracket" link2="torch_cable_box" reason="Adjacent"/>
+    <disable_collisions link1="torch_bracket" link2="torch_neck" reason="Adjacent"/>
+    <disable_collisions link1="torch_bracket" link2="torch_nozzle" reason="Adjacent"/>
+    <disable_collisions link1="torch_bracket" link2="weld_adapter" reason="Adjacent"/>
     <disable_collisions link1="torch_cable_box" link2="torch_neck" reason="Adjacent"/>
     <disable_collisions link1="torch_cable_box" link2="torch_nozzle" reason="Adjacent"/>
     <disable_collisions link1="torch_cable_box" link2="weld_adapter" reason="Adjacent"/>

@@ -70,6 +70,7 @@ def test_cell_urdf(robot: str, camera: str) -> None:
         "weld_tcp",
         "camera_color_optical_frame",
         "torch_cable_box",
+        "torch_bracket",
         "camera_bracket",
     ]:
         assert model.is_descendant(tip, robot_cfg.tool_mount_frame), tip

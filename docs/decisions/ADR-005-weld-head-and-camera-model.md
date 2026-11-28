@@ -36,10 +36,13 @@ values must be replaceable with measured ones by editing YAML only.
 | `camera_color_optical_frame` | REP-103 optical: z forward, x right, y down (rpy −π/2, 0, −π/2 from `camera_color_frame`). Colour and aligned depth images are in this frame; `CameraConfig.K` is its intrinsics. |
 | MuJoCo `wrist_camera` | Attached to `camera_color_optical_frame` rotated 180° about x (MuJoCo cameras look along −z with +y up), `fovy` = colour vertical FOV. |
 
-The weld head chain is `tool0 → weld_adapter → torch_body → torch_neck (bent by
-neck.angle_deg about y) → torch_nozzle → weld_tcp`, plus `torch_cable_box` and
-`camera_bracket` fixed to `tool0`. `WeldHeadConfig.tcp_in_mount()` gives
-`tool0 → weld_tcp` analytically; a test checks it against the URDF.
+The weld head chain is `tool0 → weld_adapter → torch_body → torch_neck (lead, arc
+of neck.bend_radius bending by the nozzle angle about y, straight part) →
+torch_nozzle → weld_tcp`, plus `torch_cable_box` (+ hose stub), `torch_bracket`
+(clamp bracket) and `camera_bracket` fixed to `tool0`. With a `tcp:` block (the
+robot's tooldata) the TCP is authoritative and the torch body offset / length are
+derived from it. `WeldHeadConfig.tcp_in_mount()` gives `tool0 → weld_tcp`
+analytically; a test checks it against the URDF.
 
 ### Geometry: primitives with an inflation margin
 - Visual = nominal cylinders and boxes (no meshes). Collision = the same primitives

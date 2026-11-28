@@ -106,10 +106,18 @@ def test_weld_head_tcp_is_the_tooldata() -> None:
     assert math.degrees(head.neck_angle) == pytest.approx(35.94, abs=0.05)
     assert tcp[0, 2] > 0.5  # nozzle axis tilted toward +x
     np.testing.assert_allclose(tcp, head.tcp, atol=1e-12)
-    # The derived body is vertical, above the adapter, and the chain is consistent.
+    # The derived body is vertical, above the adapter, and the chain is consistent:
+    # neck base along tool0 z, nozzle along the TCP z axis.
     assert head.body.length > 0.05
     base = head.neck_base_in_mount()
-    np.testing.assert_allclose(base[:3, :3], tcp[:3, :3], atol=1e-12)
+    np.testing.assert_allclose(base[:3, 2], [0, 0, 1], atol=1e-12)
+    nozzle = head.nozzle_base_in_mount()
+    np.testing.assert_allclose(nozzle[:3, 2], tcp[:3, 2], atol=1e-12)
+    np.testing.assert_allclose(
+        nozzle[:3, 3] + (head.nozzle.length + head.wire_stickout) * tcp[:3, 2],
+        tcp[:3, 3],
+        atol=1e-12,
+    )
     assert head.load_mass == pytest.approx(2.2)
     assert head.load_mass + 0.0 < 12.0  # CRB 15000-12/1.27 payload
 
@@ -124,11 +132,18 @@ def _legacy(tmp_path: Path, angle_deg: float):
 def test_legacy_bent_torch_tcp(tmp_path: Path) -> None:
     head = _legacy(tmp_path, 22.0)
     tcp = head.tcp_in_mount()
-    along = head.neck.length + head.nozzle.length + head.wire_stickout
-    base_z = head.adapter.length + head.body.length
-    a = head.neck_angle
+    neck = head.neck
+    along = neck.straight_length + head.nozzle.length + head.wire_stickout
+    base_z = head.adapter.thickness + head.body.length + neck.lead_length
+    a, r = head.neck_angle, neck.bend_radius
     np.testing.assert_allclose(
-        tcp[:3, 3], [along * math.sin(a), 0, base_z + along * math.cos(a)]
+        tcp[:3, 3],
+        [
+            r * (1 - math.cos(a)) + along * math.sin(a),
+            0,
+            base_z + r * math.sin(a) + along * math.cos(a),
+        ],
+        atol=1e-12,
     )
     np.testing.assert_allclose(tcp[:3, 2], [math.sin(a), 0, math.cos(a)], atol=1e-12)
     assert head.body_xy == (0.0, 0.0)
@@ -142,9 +157,52 @@ def test_straight_torch_tcp_on_axis(tmp_path: Path) -> None:
 
 def test_tcp_behind_adapter_is_rejected(tmp_path: Path) -> None:
     data = load_config("weld_head", "dummy_torch")
-    data["neck"]["length"] = 0.5
+    data["neck"]["straight_length"] = 0.5
     with pytest.raises(ConfigError, match="behind the adapter"):
         load_weld_head_config(_write(tmp_path, data))
+
+
+def test_weld_head_parts_follow_the_torch_axis() -> None:
+    """Hose box and clamp jaw sit on the derived torch axis; the camera block is
+    behind the calibrated D405 body and the bracket base on the adapter face."""
+    head = load_weld_head_config("dummy_torch")
+    axis = np.array(head.body_xy)
+    for box in (head.cable_box, head.torch_bracket.clamp):
+        half = np.array(box.size[:2]) / 2
+        centre = np.array(box.xyz[:2])
+        assert np.all(np.abs(axis - centre) < half - head.body.diameter / 4), box
+    cam = load_camera_config("d405")
+    front_z = cam.mount.xyz[2]  # camera_link origin = front glass, axis = tool0 z
+    back_z = front_z - cam.body_size[0]
+    block = head.camera_bracket
+    assert block.xyz[2] - block.size[2] / 2 == pytest.approx(head.adapter.thickness)
+    assert block.xyz[2] + block.size[2] / 2 == pytest.approx(back_z, abs=1e-3)
+    base = head.torch_bracket.base
+    assert base.xyz[2] - base.size[2] / 2 == pytest.approx(head.adapter.thickness)
+    com, size = head.torch_bracket.inertial_box()
+    assert all(s > 0 for s in size)
+    assert com[0] < 0  # bracket hangs toward the torch (-x)
+    assert size[0] >= max(b.size[0] for b in head.torch_bracket.boxes)
+    assert head.hose is not None and head.hose.angle == pytest.approx(math.radians(35))
+    # Parts are lighter than the tooldata load (hose and cables make up the rest).
+    assert head.total_mass + cam.body_mass <= head.load_mass
+
+
+def test_weld_head_optional_keys_default(tmp_path: Path) -> None:
+    """Without ring / body detail / bend / hose keys the head is a plain chain."""
+    data = load_config("weld_head", "dummy_torch")
+    for key in ("ring_diameter", "ring_thickness"):
+        data["adapter"].pop(key)
+    for key in ("rear_diameter", "connector_length", "front_diameter", "front_length"):
+        data["body"].pop(key)
+    for key in ("lead_length", "bend_radius", "bend_segments"):
+        data["neck"].pop(key)
+    data["cable_box"].pop("hose")
+    head = load_weld_head_config(_write(tmp_path, data))
+    assert head.hose is None
+    assert head.adapter.ring_diameter == head.adapter.diameter
+    assert head.neck.bend_radius == 0.0
+    np.testing.assert_allclose(head.tcp_in_mount(), head.tcp, atol=1e-12)
 
 
 def test_cell_config() -> None:
@@ -171,6 +229,12 @@ def test_cell_config() -> None:
         ),
         ("camera", lambda d: d["range"].update(max=0.01), "max"),
         ("weld_head", lambda d: d["nozzle"].update(diameter=0), "diameter"),
+        (
+            "weld_head",
+            lambda d: d["adapter"].update(ring_thickness=0.05),
+            "ring_thickness",
+        ),
+        ("weld_head", lambda d: d["torch_bracket"].pop("clamp"), "clamp"),
         (
             "weld_head",
             lambda d: (d.pop("tcp"), d["neck"].update(angle_deg=120)),

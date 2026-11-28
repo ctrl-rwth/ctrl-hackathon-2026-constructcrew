@@ -565,13 +565,157 @@ class CylinderPart:
 class BoxPart:
     size: Vec3  # m, edge lengths along the parent axes
     xyz: Vec3  # m, centre in the parent (tool0)
-    mass: float  # kg
+    mass: float  # kg (0 for a part whose mass is counted elsewhere)
 
     @classmethod
-    def read(cls, r: _Reader) -> BoxPart:
+    def read(cls, r: _Reader, *, with_mass: bool = True) -> BoxPart:
         return cls(
             size=r.vec3("size", positive=True),
             xyz=r.vec3("xyz"),
+            mass=r.number("mass", positive=True) if with_mass else 0.0,
+        )
+
+
+@dataclass(frozen=True)
+class AdapterPart:
+    """Flange adapter: steel ring on the flange + aluminium disc, coaxial with tool0."""
+
+    diameter: float  # m, aluminium disc
+    thickness: float  # m, ring + disc along tool0 z
+    ring_diameter: float  # m
+    ring_thickness: float  # m
+    mass: float  # kg
+
+    @property
+    def length(self) -> float:
+        return self.thickness
+
+    @classmethod
+    def read(cls, r: _Reader) -> AdapterPart:
+        diameter = r.number("diameter", positive=True)
+        thickness = r.number("thickness", positive=True)
+        ring_t = r.number("ring_thickness", thickness / 2.0, positive=True)
+        if ring_t >= thickness:
+            raise ConfigError(f"{r.where}: 'ring_thickness' must be < 'thickness'")
+        return cls(
+            diameter=diameter,
+            thickness=thickness,
+            ring_diameter=r.number("ring_diameter", diameter, positive=True),
+            ring_thickness=ring_t,
+            mass=r.number("mass", positive=True),
+        )
+
+
+@dataclass(frozen=True)
+class TorchBodyPart:
+    """Straight torch body along tool0 z: rear part, knurled connector, front taper.
+
+    The collision cylinder uses ``diameter`` over the whole ``length``."""
+
+    diameter: float  # m, knurled connector (largest)
+    length: float  # m, adapter face -> neck start
+    mass: float  # kg
+    rear_diameter: float  # m
+    connector_length: float  # m
+    front_diameter: float  # m
+    front_length: float  # m
+
+    @property
+    def rear_length(self) -> float:
+        return max(self.length - self.connector_length - self.front_length, 0.0)
+
+    @classmethod
+    def read(cls, r: _Reader, length: float | None = None) -> TorchBodyPart:
+        diameter = r.number("diameter", positive=True)
+        return cls(
+            diameter=diameter,
+            length=r.number("length", positive=True) if length is None else length,
+            mass=r.number("mass", positive=True),
+            rear_diameter=r.number("rear_diameter", diameter, positive=True),
+            connector_length=r.number("connector_length", 0.0, nonnegative=True),
+            front_diameter=r.number("front_diameter", diameter, positive=True),
+            front_length=r.number("front_length", 0.0, nonnegative=True),
+        )
+
+
+@dataclass(frozen=True)
+class NeckPart:
+    """Swan neck: straight lead along tool0 z, an arc of ``bend_radius`` (bend angle
+    = ``WeldHeadConfig.neck_angle``), then a straight part along the nozzle axis."""
+
+    diameter: float  # m
+    straight_length: float  # m, after the bend
+    mass: float  # kg
+    lead_length: float = 0.0  # m, before the bend
+    bend_radius: float = 0.0  # m, centre line; 0 = sharp kink
+    bend_segments: int = 4  # cylinder chords for the arc
+
+    @classmethod
+    def read(cls, r: _Reader) -> NeckPart:
+        return cls(
+            diameter=r.number("diameter", positive=True),
+            straight_length=r.number("straight_length", positive=True),
+            mass=r.number("mass", positive=True),
+            lead_length=r.number("lead_length", 0.0, nonnegative=True),
+            bend_radius=r.number("bend_radius", 0.0, nonnegative=True),
+            bend_segments=r.integer("bend_segments", 4, positive=True),
+        )
+
+    def nozzle_offset(self, angle: float) -> np.ndarray:
+        """Neck base frame -> start of the nozzle (4x4); the bend is about +y."""
+        s, c = math.sin(angle), math.cos(angle)
+        r, ls = self.bend_radius, self.straight_length
+        xyz = (r * (1 - c) + ls * s, 0.0, self.lead_length + r * s + ls * c)
+        return transform(xyz, (0.0, angle, 0.0))
+
+
+@dataclass(frozen=True)
+class HosePart:
+    diameter: float  # m
+    length: float  # m
+    angle: float  # rad, tilt from -tool0 z toward -tool0 x
+
+    @classmethod
+    def read(cls, r: _Reader) -> HosePart:
+        return cls(
+            diameter=r.number("diameter", positive=True),
+            length=r.number("length", positive=True),
+            angle=math.radians(r.number("angle_deg", lo=0.0, hi=90.0)),
+        )
+
+
+@dataclass(frozen=True)
+class TorchBracketPart:
+    """Aluminium clamp bracket (adapter -> torch): three boxes in tool0."""
+
+    base: BoxPart
+    arm: BoxPart
+    clamp: BoxPart
+    mass: float  # kg, whole bracket
+
+    @property
+    def boxes(self) -> tuple[BoxPart, BoxPart, BoxPart]:
+        return (self.base, self.arm, self.clamp)
+
+    def inertial_box(self) -> tuple[Vec3, Vec3]:
+        """(centre, size) of the solid box used for the bracket inertia: the
+        volume centroid of the three boxes and their combined extent [m]."""
+        sizes = np.array([b.size for b in self.boxes])
+        centres = np.array([b.xyz for b in self.boxes])
+        vol = sizes.prod(axis=1)
+        com = (vol[:, None] * centres).sum(axis=0) / vol.sum()
+        extent = (centres + sizes / 2).max(axis=0) - (centres - sizes / 2).min(axis=0)
+        return (
+            tuple(float(v) for v in com),  # type: ignore[return-value]
+            tuple(float(v) for v in extent),  # type: ignore[return-value]
+        )
+
+    @classmethod
+    def read(cls, r: _Reader) -> TorchBracketPart:
+        return cls(
+            base=BoxPart.read(r.sub("base"), with_mass=False),
+            arm=BoxPart.read(r.sub("arm"), with_mass=False),
+            clamp=BoxPart.read(r.sub("clamp"), with_mass=False),
             mass=r.number("mass", positive=True),
         )
 
@@ -579,40 +723,46 @@ class BoxPart:
 @dataclass(frozen=True)
 class WeldHeadConfig:
     name: str
-    adapter: CylinderPart  # length = thickness
-    body: CylinderPart
-    neck: CylinderPart
-    neck_angle: float  # rad, angle of the nozzle axis from tool0 z
+    adapter: AdapterPart
+    body: TorchBodyPart
+    neck: NeckPart
+    neck_angle: float  # rad, bend angle = angle of the nozzle axis from tool0 z
     nozzle: CylinderPart
     wire_stickout: float  # m
     cable_box: BoxPart
     camera_bracket: BoxPart
+    torch_bracket: TorchBracketPart
     collision_margin: float  # m
     nozzle_tip_margin: float  # m
+    hose: HosePart | None = None  # stub on the cable box rear
     body_xy: tuple[float, float] = (0.0, 0.0)  # m, torch body axis in tool0
-    neck_rpy: Vec3 | None = None  # rad, neck frame in tool0; None = (0, neck_angle, 0)
+    neck_rpy: Vec3 = (0.0, 0.0, 0.0)  # rad, neck base frame in tool0 (z = tool0 z)
+    tcp_rpy: Vec3 = (0.0, 0.0, 0.0)  # rad, weld_tcp in the torch_nozzle frame
     tcp: np.ndarray | None = field(default=None, compare=False)  # tooldata, 4x4
     load_mass: float | None = None  # kg, tooldata tload (whole head incl. camera)
     load_cog: Vec3 | None = None  # m, in tool0
     source: Path | None = field(default=None, compare=False)
 
-    @property
-    def neck_rotation_rpy(self) -> Vec3:
-        return (
-            self.neck_rpy if self.neck_rpy is not None else (0.0, self.neck_angle, 0.0)
+    def neck_base_in_mount(self) -> np.ndarray:
+        """tool0 -> start of the neck (end of the body; z along tool0 z, bend
+        toward +x about y)."""
+        return transform(
+            (
+                self.body_xy[0],
+                self.body_xy[1],
+                self.adapter.thickness + self.body.length,
+            ),
+            self.neck_rpy,
         )
 
-    def neck_base_in_mount(self) -> np.ndarray:
-        """tool0 -> start of the neck (z along the neck / nozzle axis)."""
-        return transform(
-            (self.body_xy[0], self.body_xy[1], self.adapter.length + self.body.length),
-            self.neck_rotation_rpy,
-        )
+    def nozzle_base_in_mount(self) -> np.ndarray:
+        """tool0 -> start of the gas nozzle (z along the nozzle axis)."""
+        return self.neck_base_in_mount() @ self.neck.nozzle_offset(self.neck_angle)
 
     def tcp_in_mount(self) -> np.ndarray:
         """tool0 -> weld_tcp (4x4). See the YAML / ADR-005 for the convention."""
-        along = self.neck.length + self.nozzle.length + self.wire_stickout
-        return self.neck_base_in_mount() @ transform((0.0, 0.0, along))
+        along = self.nozzle.length + self.wire_stickout
+        return self.nozzle_base_in_mount() @ transform((0.0, 0.0, along), self.tcp_rpy)
 
     @property
     def total_mass(self) -> float:
@@ -623,78 +773,95 @@ class WeldHeadConfig:
             self.nozzle,
             self.cable_box,
             self.camera_bracket,
+            self.torch_bracket,
         )
         return sum(p.mass for p in parts)
 
 
+def _quat_matrix(q: Sequence[float]) -> np.ndarray:
+    w, x, y, z = np.asarray(q, dtype=float) / np.linalg.norm(q)
+    return np.array(
+        [
+            [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+            [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+            [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
+        ]
+    )
+
+
 def load_weld_head_config(name_or_path: str | Path = "dummy_torch") -> WeldHeadConfig:
     r, path = _reader("weld_head", name_or_path)
-    neck = r.sub("neck")
+    neck_r = r.sub("neck")
     collision = r.sub("collision")
-    adapter = CylinderPart.read(r.sub("adapter"), "thickness")
-    neck_part = CylinderPart.read(neck)
+    adapter = AdapterPart.read(r.sub("adapter"))
+    neck = NeckPart.read(neck_r)
     nozzle = CylinderPart.read(r.sub("nozzle"))
     stickout = r.number("wire_stickout", nonnegative=True)
     body_r = r.sub("body")
+    cable_r = r.sub("cable_box")
+    hose = HosePart.read(cable_r.sub("hose")) if cable_r.has("hose") else None
     load_mass = load_cog = None
     if r.has("load"):
         load = r.sub("load")
         load_mass = load.number("mass", positive=True)
         load_cog = load.vec3("cog")
     tcp = None
+    neck_rpy: Vec3 = (0.0, 0.0, 0.0)
+    tcp_rpy: Vec3 = (0.0, 0.0, 0.0)
     if r.has("tcp"):
-        # The TCP is authoritative (robot controller tooldata). The neck, nozzle
-        # and stick-out run back from it along its z axis; the body drops
-        # straight (along tool0 z) from the adapter to the start of the neck.
+        # The TCP is authoritative (robot controller tooldata). Stick-out, nozzle,
+        # straight neck, bend and lead run back from it; the body drops straight
+        # (along tool0 z) from the adapter to the start of the neck.
         t = r.sub("tcp")
         q = np.asarray(t.vec("quat_wxyz", 4), dtype=float)
         if not np.isfinite(q).all() or np.linalg.norm(q) < 1e-9:
             raise ConfigError(f"{t.where}: 'quat_wxyz' must be a non-zero quaternion")
-        w, x, y, z = q / np.linalg.norm(q)
-        rot = np.array(
-            [
-                [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
-                [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
-                [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
-            ]
-        )
+        rot = _quat_matrix(q)
         tcp = np.eye(4)
         tcp[:3, :3], tcp[:3, 3] = rot, t.vec3("xyz")
-        along = neck_part.length + nozzle.length + stickout
-        base = tcp[:3, 3] - along * rot[:, 2]
-        body_len = float(base[2] - adapter.length)
+        zt = rot[:, 2]
+        angle = math.acos(float(np.clip(zt[2], -1.0, 1.0)))
+        # Neck base frame: z = tool0 z, y = bend axis (tool0 z x nozzle axis).
+        axis = np.cross([0.0, 0.0, 1.0], zt)
+        if np.linalg.norm(axis) < 1e-9:
+            axis = np.array([0.0, 1.0, 0.0])
+        axis /= np.linalg.norm(axis)
+        neck_rot = np.column_stack([np.cross(axis, [0.0, 0.0, 1.0]), axis, [0, 0, 1]])
+        neck_rpy = matrix_to_rpy(neck_rot)
+        offset = neck.nozzle_offset(angle)
+        nozzle_rot = neck_rot @ offset[:3, :3]
+        tcp_rpy = matrix_to_rpy(nozzle_rot.T @ rot)
+        nozzle_base = tcp[:3, 3] - (nozzle.length + stickout) * zt
+        base = nozzle_base - neck_rot @ offset[:3, 3]
+        body_len = float(base[2] - adapter.thickness)
         if body_len <= 0:
             raise ConfigError(
-                f"{t.where}: neck + nozzle + stick-out ({along:.3f} m) reach behind the "
-                "adapter; shorten the neck"
+                f"{t.where}: neck + nozzle + stick-out reach behind the adapter "
+                f"(body length {body_len:.3f} m); shorten the neck"
             )
-        body = CylinderPart(
-            body_r.number("diameter", positive=True),
-            body_len,
-            body_r.number("mass", positive=True),
-        )
+        body = TorchBodyPart.read(body_r, length=body_len)
         body_xy = (float(base[0]), float(base[1]))
-        neck_rpy: Vec3 | None = matrix_to_rpy(rot)
-        angle = math.acos(float(np.clip(rot[2, 2], -1.0, 1.0)))
     else:
-        body = CylinderPart.read(body_r)
+        body = TorchBodyPart.read(body_r)
         body_xy = (0.0, 0.0)
-        neck_rpy = None
-        angle = math.radians(neck.number("angle_deg", lo=0.0, hi=90.0))
+        angle = math.radians(neck_r.number("angle_deg", lo=0.0, hi=90.0))
     return WeldHeadConfig(
         name=r.text("name"),
         adapter=adapter,
         body=body,
-        neck=neck_part,
+        neck=neck,
         neck_angle=angle,
         nozzle=nozzle,
         wire_stickout=stickout,
-        cable_box=BoxPart.read(r.sub("cable_box")),
+        cable_box=BoxPart.read(cable_r),
         camera_bracket=BoxPart.read(r.sub("camera_bracket")),
+        torch_bracket=TorchBracketPart.read(r.sub("torch_bracket")),
         collision_margin=collision.number("margin", nonnegative=True),
         nozzle_tip_margin=collision.number("nozzle_tip_margin", 0.0, nonnegative=True),
+        hose=hose,
         body_xy=body_xy,
-        neck_rpy=neck_rpy,
+        neck_rpy=tuple(float(v) for v in neck_rpy),  # type: ignore[arg-type]
+        tcp_rpy=tuple(float(v) for v in tcp_rpy),  # type: ignore[arg-type]
         tcp=tcp,
         load_mass=load_mass,
         load_cog=load_cog,
@@ -730,17 +897,22 @@ def load_cell_config(name_or_path: str | Path = "default") -> CellConfig:
 
 __all__ = [
     "OPTICAL_RPY",
+    "AdapterPart",
     "BoxPart",
     "CameraConfig",
     "CellConfig",
     "ConfigError",
     "CylinderPart",
     "DepthNoiseModel",
+    "HosePart",
     "Inertial",
+    "NeckPart",
     "Pose",
     "RobotConfig",
     "RobotSimConfig",
     "StreamIntrinsics",
+    "TorchBodyPart",
+    "TorchBracketPart",
     "WeldHeadConfig",
     "camera_link_pose_from_optical",
     "load_camera_config",
