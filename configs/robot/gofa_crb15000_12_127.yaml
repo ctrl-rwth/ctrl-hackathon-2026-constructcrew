@@ -35,9 +35,9 @@ real:
   rws_port: 443                  # OmniCore RWS 2.0 is HTTPS
   controller_rate: 250           # Hz, ros2_control update rate (EGM cycle 4 ms)
   # MoveIt caps on the real robot (real.launch.py moveit:=true), every joint.
-  # Keep below RAPID egm_max_speed_dev (20 deg/s).
-  max_joint_velocity: 0.3142     # rad/s (18 deg/s, operator 2026-11-28)
-  max_joint_acceleration: 0.35   # rad/s^2 (20 deg/s^2)
+  # Keep below RAPID egm_max_speed_dev (40 deg/s). Raised by the operator 2026-11-28 for faster demo motion.
+  max_joint_velocity: 0.6109     # rad/s (35 deg/s)
+  max_joint_acceleration: 1.0472 # rad/s^2 (60 deg/s^2)
 
 # Pose of base_link in world (robot base mounting face = stand top, under the base centre) [m, rad].
 mount:

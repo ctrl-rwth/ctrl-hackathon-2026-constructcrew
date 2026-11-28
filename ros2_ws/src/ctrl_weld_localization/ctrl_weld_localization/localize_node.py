@@ -123,9 +123,8 @@ PARAMS: dict[str, Any] = {
     "max_visits": 0,  # 0 = all OK crossings
     "hover_clearance": 0.010,  # m, TCP above the top of the upper bar
     "approach": 0.05,  # m, pre / retreat pose above the hover pose
-    "line_speed": 0.15,  # m/s, straight moves away from the bars (lift, travel -> pre-pose, retreats); capped by the joint limits
-    "approach_speed": 0.04,  # m/s, the last straight move: pre-pose -> hover / weld pose
-    "lin_acc_scaling": 0.07,  # Pilz LIN acceleration scaling (of max_trans_acc 1 m/s^2; real joint accel cap 0.35 rad/s^2)
+    "line_speed": 0.35,  # m/s, all straight moves (lift, approach into the hover / weld pose, retreats); capped by the joint limits
+    "lin_acc_scaling": 0.3,  # Pilz LIN acceleration scaling (of max_trans_acc 1 m/s^2; plans under the real joint caps 35 deg/s, 60 deg/s^2)
     "lin_max_trans_vel": 0.5,  # m/s, pilz_cartesian_limits max_trans_vel (LIN speed = line_speed / this as scaling), TCP speed of the straight moves near the bars
     "transit": 0.12,  # m, travel height above the hover poses between crossings (moves near the bars are vertical only)
     "dwell": 1.0,  # s (node time) at each hover pose
@@ -727,17 +726,20 @@ class LocalizeNode(Node):
         if cloud is not None:
             self._publish(loc, cloud, header)
 
-        # Back to the start pose with the padded envelope still in the scene,
-        # then the as-built bars replace it for the visits.
-        self.moveit.move_joints(q_start, "back to start")
+        # Visits: straight on from the last survey pose (high above the
+        # cage); the as-built bars replace the padded envelope. Otherwise
+        # back to the start pose with the envelope still in the scene.
+        visiting = g.ok and bool(p["visit"])
+        if not visiting:
+            self.moveit.move_joints(q_start, "back to start")
         self.moveit.remove("cage_envelope")
         visits: list[dict[str, Any]] = []
         t_visit = 0.0
         if g.ok:
             self.moveit.set_objects("cage", self._bars(loc))
-            if bool(p["visit"]):
+            if visiting:
                 t0 = time.monotonic()
-                visits = self._visit(loc, q_start)
+                visits = self._visit(loc, self._q())
                 t_visit = time.monotonic() - t0
                 if bool(p["return_start"]):
                     self.moveit.move_joints(q_start, "back to start")
@@ -935,9 +937,7 @@ class LocalizeNode(Node):
                 rec["target"] = t.T_world_tcp[:3, 3].tolist()
             down = self._straight(
                 t.T_world_pre, f"pre {t.model_id}"
-            ) and self._straight(
-                t.T_world_tcp, f"hover {t.model_id}", float(p["approach_speed"])
-            )
+            ) and self._straight(t.T_world_tcp, f"hover {t.model_id}")
             if down:
                 self._wait_node_time(float(p["dwell"]))
                 T_now = self._tf(p["world_frame"], p["tcp_frame"])
