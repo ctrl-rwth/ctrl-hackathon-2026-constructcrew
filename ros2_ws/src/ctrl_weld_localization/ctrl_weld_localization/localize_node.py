@@ -123,8 +123,9 @@ PARAMS: dict[str, Any] = {
     "max_visits": 0,  # 0 = all OK crossings
     "hover_clearance": 0.010,  # m, TCP above the top of the upper bar
     "approach": 0.05,  # m, pre / retreat pose above the hover pose
-    "line_speed": 0.04,  # m/s
-    "lin_acc_scaling": 0.05,  # Pilz LIN acceleration scaling (of max_trans_acc 1 m/s^2; real joint accel cap 0.35 rad/s^2)
+    "line_speed": 0.15,  # m/s, straight moves away from the bars (lift, travel -> pre-pose, retreats); capped by the joint limits
+    "approach_speed": 0.04,  # m/s, the last straight move: pre-pose -> hover / weld pose
+    "lin_acc_scaling": 0.07,  # Pilz LIN acceleration scaling (of max_trans_acc 1 m/s^2; real joint accel cap 0.35 rad/s^2)
     "lin_max_trans_vel": 0.5,  # m/s, pilz_cartesian_limits max_trans_vel (LIN speed = line_speed / this as scaling), TCP speed of the straight moves near the bars
     "transit": 0.12,  # m, travel height above the hover poses between crossings (moves near the bars are vertical only)
     "dwell": 1.0,  # s (node time) at each hover pose
@@ -519,13 +520,16 @@ class LocalizeNode(Node):
                 break
         return None if best is None else best[1]
 
-    def _straight(self, T_world_tcp: np.ndarray, label: str) -> bool:
+    def _straight(
+        self, T_world_tcp: np.ndarray, label: str, speed: float | None = None
+    ) -> bool:
         """Straight TCP line to ``T_world_tcp`` at ``line_speed``: Pilz LIN,
         else the MoveIt Cartesian path (collision-checked every 2.5 mm). False
         if neither can be planned (the robot has not moved). Execution
         failures (e.g. a contact abort) propagate."""
         p = self.p
-        scale = min(1.0, float(p["line_speed"]) / float(p["lin_max_trans_vel"]))
+        v = float(p["line_speed"]) if speed is None else float(speed)
+        scale = min(1.0, v / float(p["lin_max_trans_vel"]))
         try:
             self.moveit.move_lin(
                 T_world_tcp,
@@ -539,9 +543,7 @@ class LocalizeNode(Node):
                 raise
             self.get_logger().warning(f"{exc}; trying the Cartesian path")
         try:
-            self.moveit.move_cartesian(
-                [T_world_tcp], label, speed=float(p["line_speed"])
-            )
+            self.moveit.move_cartesian([T_world_tcp], label, speed=v)
         except MoveItError as exc:
             if not exc.planning_failed:
                 raise
@@ -927,7 +929,9 @@ class LocalizeNode(Node):
                 rec["target"] = t.T_world_tcp[:3, 3].tolist()
             down = self._straight(
                 t.T_world_pre, f"pre {t.model_id}"
-            ) and self._straight(t.T_world_tcp, f"hover {t.model_id}")
+            ) and self._straight(
+                t.T_world_tcp, f"hover {t.model_id}", float(p["approach_speed"])
+            )
             if down:
                 self._wait_node_time(float(p["dwell"]))
                 T_now = self._tf(p["world_frame"], p["tcp_frame"])
