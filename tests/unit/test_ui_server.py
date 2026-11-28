@@ -99,6 +99,10 @@ def test_full_flow_over_http(ui) -> None:
     assert _req(f"{base}/api/hand_over", b"")[0] == 200
     v = _wait(base, "done")
     assert v["job"]["report"]["status"]["tied"] == 1
+    assert _req(f"{base}/api/crossings/tied", b"")[0] == 200  # all the rest
+    _, v = _req(f"{base}/api/view")
+    st = v["job"]["report"]["status"]
+    assert st["tie_hand"] == 0 and st["tied"] > 1
 
 
 def test_bad_uploads(ui) -> None:

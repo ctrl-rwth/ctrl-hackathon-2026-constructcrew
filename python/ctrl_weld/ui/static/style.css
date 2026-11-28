@@ -55,6 +55,7 @@ main { display: grid; grid-template-columns: 1fr 380px; gap: 12px; padding: 12px
 #list { margin: 0 16px 12px; }
 .filters { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .filters h2 { margin-right: 8px; }
+#btn-all-tied { margin-left: auto; }
 .filter.active { background: var(--accent); color: #fff; border-color: var(--accent); }
 table { width: 100%; border-collapse: collapse; font-size: 15px; }
 th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); }

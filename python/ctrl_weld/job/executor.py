@@ -56,15 +56,16 @@ class State(str, Enum):
 
 
 # Commands allowed per state (anything else is rejected -> HTTP 409).
+# mark_all_tied: every tie_hand crossing at once (the workers tied them all).
 ALLOWED: dict[State, set[str]] = {
     State.NO_JOB: {"load"},
-    State.PLANNED: {"load", "localize", "mark_tied"},
+    State.PLANNED: {"load", "localize", "mark_tied", "mark_all_tied"},
     State.LOCALIZING: {"stop"},
-    State.READY: {"load", "localize", "start", "mark_tied"},
-    State.WELDING: {"pause", "stop", "mark_tied"},
-    State.PAUSED: {"start", "stop", "localize", "mark_tied", "load"},
-    State.MOVE_ROBOT: {"localize", "mark_tied", "load", "hand_over"},
-    State.DONE: {"load", "mark_tied", "localize"},
+    State.READY: {"load", "localize", "start", "mark_tied", "mark_all_tied"},
+    State.WELDING: {"pause", "stop", "mark_tied", "mark_all_tied"},
+    State.PAUSED: {"start", "stop", "localize", "mark_tied", "mark_all_tied", "load"},
+    State.MOVE_ROBOT: {"localize", "mark_tied", "mark_all_tied", "load", "hand_over"},
+    State.DONE: {"load", "mark_tied", "mark_all_tied", "localize"},
     State.ERROR: {"load", "localize", "stop"},
 }
 
@@ -182,7 +183,11 @@ class Executor:
                     self.cell.cancel()
                 return
             if cmd == "mark_tied":
-                self._mark_tied(int(kw["crossing_id"]))
+                self._mark_tied([int(kw["crossing_id"])])
+                return
+            if cmd == "mark_all_tied":
+                assert self.job is not None
+                self._mark_tied(self.job.in_status(Status.TIE_HAND))
                 return
             if cmd == "start":
                 self._pause.clear()
@@ -368,14 +373,17 @@ class Executor:
         self._set(action="idle")
         return True
 
-    def _mark_tied(self, cid: int) -> None:
+    def _mark_tied(self, cids: list[int]) -> None:
+        """Mark crossings tied: one save and one view update for the whole list."""
         assert self.job is not None
         try:
-            self.job.mark_tied(cid, t=self.clock())
+            for cid in cids:
+                self.job.mark_tied(cid, t=self.clock())
+                self.out_of_reach.discard(cid)
         except (JobStateError, KeyError) as exc:
             raise CommandRejected(str(exc)) from exc
-        self.out_of_reach.discard(cid)
-        self._save()
+        finally:
+            self._save()
         if self.state is State.MOVE_ROBOT and not self.out_of_reach:
             self.state = State.READY if self._planned() else State.DONE
         self.on_change(self.snapshot())

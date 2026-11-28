@@ -107,6 +107,22 @@ def test_mark_tied_while_planned_is_not_welded(cage: Cage, tmp_path) -> None:
     assert ex.job.report()["status"]["welded"] == 67
 
 
+def test_mark_all_tied_ties_every_tie_hand_crossing_only(cage: Cage, tmp_path) -> None:
+    ex = _ex(cage, tmp_path)
+    tie = ex.job.in_status(Status.TIE_HAND)
+    planned = ex.job.in_status(Status.PLANNED)
+    assert tie and planned
+    views = []
+    ex.on_change = views.append
+    ex.submit("mark_all_tied")
+    assert ex.job.in_status(Status.TIED) == tie  # the robot's crossings stay planned
+    assert ex.job.in_status(Status.PLANNED) == planned
+    assert len(views) == 1  # one view update for the whole batch
+    assert Job.load(tmp_path / "t.json").in_status(Status.TIED) == tie
+    ex.submit("mark_all_tied")  # nothing left: a no-op, not an error
+    assert ex.job.in_status(Status.TIED) == tie
+
+
 def test_errors_land_in_error_state(cage: Cage, tmp_path) -> None:
     ex = _ex(cage, tmp_path)
 

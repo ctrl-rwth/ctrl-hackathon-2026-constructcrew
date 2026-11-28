@@ -13,6 +13,7 @@ Routes (``docs/web_ui.md`` §7). JSON in and out; errors are
     POST /api/job               same + ?scenario=A
     POST /api/localize | /api/start | /api/pause | /api/stop | /api/hand_over
     POST /api/crossings/<id>/tied
+    POST /api/crossings/tied    all "tie by hand" crossings at once
     GET  /camera.mjpg           MJPEG stream of the wrist camera
     GET  /config.json           UI settings
 
@@ -193,6 +194,9 @@ class Handler(BaseHTTPRequestHandler):
                 data = json.loads(body or b"{}")
                 region = data.get("region") if isinstance(data, dict) else None
                 b.command("start", region=region)
+                self._json({"ok": True})
+            elif p == "/api/crossings/tied":
+                b.command("mark_all_tied")
                 self._json({"ok": True})
             elif m := re.fullmatch(r"/api/crossings/(\d+)/tied", p):
                 b.command("mark_tied", crossing_id=int(m[1]))

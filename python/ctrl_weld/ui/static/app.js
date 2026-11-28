@@ -174,8 +174,13 @@ function keep(c) {
 function renderList(job) {
   const tb = $("#rows");
   tb.innerHTML = "";
-  if (!job) { $("#list-count").textContent = ""; return; }
+  if (!job) { $("#list-count").textContent = ""; $("#btn-all-tied").hidden = true; return; }
   const canTie = (cfg.allowed[view.state] || []).includes("mark_tied");
+  const toTie = job.crossings.filter((c) => c.status === "tie_hand").length;
+  const all = $("#btn-all-tied");
+  all.hidden = !(toTie && (cfg.allowed[view.state] || []).includes("mark_all_tied"));
+  all.textContent = t("button.mark_all_tied", { n: toTie });
+  all.onclick = () => { if (confirm(t("confirm.mark_all_tied", { n: toTie }))) command("/api/crossings/tied"); };
   const rows = job.crossings.filter(keep).sort((a, b) => a.label.localeCompare(b.label) || a.j - b.j || a.i - b.i);
   $("#list-count").textContent = `${rows.length}`;
   const frag = document.createDocumentFragment();
