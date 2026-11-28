@@ -359,6 +359,20 @@ class TwinNode(Node):
             xml = build_cell_urdf(p["robot"], p["camera"], p["weld_head"], p["cell"])
         self._init_robot(xml, "config")
 
+    def _with_sawhorses(self, xml: str) -> str:
+        """Add the cell's sawhorse visuals (not in robot_description)."""
+        from ctrl_weld.cell import STAND_LINK, add_cell_parts
+        from ctrl_weld.hardware import load_cell_config
+
+        if "sawhorse_" in xml or f'name="{STAND_LINK}"' not in xml:
+            return xml
+        try:
+            cell = load_cell_config(self.p["cell"])
+        except Exception as e:  # noqa: BLE001 - visuals only
+            self.get_logger().warning(f"no sawhorse visuals: {e}")
+            return xml
+        return add_cell_parts(xml, cell, groups=("cage_support",))
+
     def _on_robot_description(self, msg: String) -> None:
         self._init_robot(msg.data, "topic")
 
@@ -371,6 +385,7 @@ class TwinNode(Node):
                         "keeping the config model (restart to use the topic)"
                     )
                 return
+            xml = self._with_sawhorses(xml)
             model = UrdfModel.from_string(xml)
             tcp = [self.p["tcp_frame"]] if self.p["tcp_frame"] in model.links else []
             robot = RobotLogger(
