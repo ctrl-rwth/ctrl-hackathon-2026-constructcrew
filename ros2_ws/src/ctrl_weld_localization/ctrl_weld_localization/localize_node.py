@@ -137,6 +137,8 @@ PARAMS: dict[str, Any] = {
     "weld_standoff": 0.0,  # m, wire tip -> inside corner of the crossing, along the torch axis (0 = touching)
     "touch_links": "torch_nozzle",  # comma list: links allowed to touch the two bars of the crossing being welded (MoveIt ACM); all other bars and links stay checked with their margins
     "closeup": True,  # before each visit: one camera frame right above the crossing, refine it again (OK and REVIEW crossings are tried)
+    "closeup_transit": 0.08,  # m, close-up taken this far back from the hover / weld pose along the tool axis (LIN forward from the travel pose; camera ~0.37 m from the crossing); 0 = from the travel pose
+    "closeup_fallback": True,  # close-up without enough data (not seen, few points): use the scan estimate instead of skipping
     "closeup_standoff": 0.45,  # m, camera above the crossing point for the close-up (TCP ~0.17 m above it)
     "bar_margin": 0.005,  # m, collision inflation of the measured bars
     "unmeasured_bar_margin": 0.015,  # m, ... of bars with no measured crossing (model position, up to ~13 mm off)
@@ -333,7 +335,7 @@ class LocalizeNode(Node):
         low = float(P[:, 2].min() - self.top_z) if len(P) else float("nan")
         pts = traj.joint_trajectory.points
         dur = convert.stamp_to_sec(pts[-1].time_from_start) if pts else 0.0
-        near_bars = label.split(" ")[0] in ("pre", "hover", "retreat", "lift")
+        near_bars = label.split(" ")[0] in ("pre", "hover", "retreat", "lift", "look")
         bad = not near_bars and low < float(self.p["min_survey_clearance"])
         self._show_path(P, label, low, bad)
         disp = DisplayTrajectory(trajectory=[traj])
@@ -679,8 +681,17 @@ class LocalizeNode(Node):
         frames, used, skipped = [], [], []
         q = q_start
         t0 = time.monotonic()
-        for k, T_view in enumerate(views):
-            q_new = self._move_to(T_view @ T_cam_tcp, q, f"survey {k}")
+        for k, T_view0 in enumerate(views):
+            # Same view, camera rolled about its optical axis if IK fails
+            # (the image orientation does not matter for the scan).
+            q_new, T_view = None, T_view0
+            for ang in (0.0, np.pi, np.pi / 2, -np.pi / 2):
+                R = np.eye(4)
+                R[:2, :2] = [[np.cos(ang), -np.sin(ang)], [np.sin(ang), np.cos(ang)]]
+                T_view = T_view0 @ R
+                q_new = self._move_to(T_view @ T_cam_tcp, q, f"survey {k}")
+                if q_new is not None:
+                    break
             if q_new is None:
                 skipped.append(k)
                 log.warning(f"survey view {k}: no collision-free IK, skipped")
@@ -936,8 +947,21 @@ class LocalizeNode(Node):
                 # Close-up from the travel pose itself (already in the weld /
                 # hover orientation, camera ~0.45 m from the crossing), then
                 # the same quadrant and roll at the refined crossing.
+                ct = float(p["closeup_transit"])
+                if 0.0 < ct < float(p["transit"]):
+                    T_look = t.T_world_tcp.copy()
+                    T_look[:3, 3] -= t.T_world_tcp[:3, 2] * ct
+                    self._straight(T_look, f"look {t.model_id}")
                 r2, why, _ = self._closeup(loc, r_use, q, move=False)
                 rec["closeup"] = why
+                if (
+                    r2 is None
+                    and bool(p["closeup_fallback"])
+                    and ("not seen" in why or "few points" in why)
+                ):
+                    r2 = r_use
+                    rec["closeup"] = why + " -> scan estimate"
+                    log.warning(f"crossing {t.model_id}: {rec['closeup']}")
                 if r2 is None:
                     rec["result"] = f"not welded ({why})"
                     log.warning(
@@ -1015,8 +1039,21 @@ class LocalizeNode(Node):
         T_wc = self._tf(
             p["world_frame"], depth.header.frame_id or self._optical, depth.header.stamp
         )
+        frame = convert.frame_from_msgs(depth, info, T_wc)
+        if str(p["save_dir"]):
+            self._run_dir.mkdir(parents=True, exist_ok=True)
+            np.savez_compressed(
+                self._run_dir / f"closeup_{r.model_id}.npz",
+                depth=frame.depth,
+                K=frame.K,
+                T_world_cam=frame.T_world_cam,
+                point=point,
+                normal=n,
+                T_world_cage=loc.global_pose.T_world_cage,
+                joints=self._q(),
+            )
         cloud = fuse_frames(
-            [convert.frame_from_msgs(depth, info, T_wc)],
+            [frame],
             FusionParams(voxel=float(p["fusion_voxel"]), outlier_std=0.0),
         )
         res = refine_crossings(
