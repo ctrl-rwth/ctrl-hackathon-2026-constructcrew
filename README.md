@@ -25,6 +25,7 @@ make cage CONFIG=beam SEED=0           # ground-truth cage -> data/cages/beam_s0
 make cage CONFIG=st1000                # real ST1000 cage imported from the organizers' GLB (docs/test_stand.md)
 make cage CONFIG=st1000_ifc            # ST1000 from our IFC (assets/cages/ST1000.ifc, crossings inferred, ADR-009)
 make job CAGE=st1000_ifc FACES=top     # tie/weld plan: 52 tie by hand, 68 robot welds -> data/jobs/st1000_ifc_A.json
+make job-view JOB=data/jobs/st1000_ifc_A.json  # the plan in the web viewer: red robot welds, orange tie by hand, grey untouched
 make urdf                              # cell URDF (robot + weld head + camera + stand) -> data/urdf/cell.urdf
 make viz-demo MODE=web CAGE=beam       # offline twin, open http://localhost:9090/?url=ws://localhost:9877
 make viz-fake                          # live twin node fed by fake ROS sources (same URL)

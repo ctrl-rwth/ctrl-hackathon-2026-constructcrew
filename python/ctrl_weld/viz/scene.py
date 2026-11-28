@@ -54,6 +54,7 @@ CLOUD = f"{WORLD}/cloud"
 SCAN_CLOUD = f"{WORLD}/scan_cloud"
 PLAN = f"{WORLD}/plan"
 CLEARANCE = f"{WORLD}/clearance"
+JOB = f"{CAGE}/job"  # worker workflow plan: one entity per job status
 GT = f"{WORLD}/gt"  # sim ground truth layer (toggle in the viewer or via the node)
 GT_CAGE = f"{GT}/cage"
 GT_CONTACTS = f"{GT}/contacts"
@@ -80,6 +81,15 @@ COLOR_CLEARANCE_OK: Color = (40, 200, 70)
 COLOR_CLEARANCE_LOW: Color = (255, 120, 0)
 COLOR_UNKNOWN: Color = (170, 80, 220)  # crossing state undecided (purple)
 COLOR_CONTACT: Color = (255, 0, 200)  # sim contact (magenta)
+# Worker workflow job status (ctrl_weld.job.Status values), same convention:
+# red = robot still has to weld, green = welded, yellow = tied by a worker.
+JOB_STATUS_COLORS: dict[str, Color] = {
+    "planned": (230, 40, 40),  # robot welds (to do)
+    "welded": (40, 200, 70),  # robot welded
+    "tie_hand": (255, 140, 0),  # workers tie (plan or robot skip; orange)
+    "tied": (245, 200, 20),  # a worker tied it
+    "untouched": (150, 150, 155),  # left open by the plan (grey)
+}
 
 CROSSING_RADIUS = 0.012  # point radius [m] for crossing markers
 NORMAL_LENGTH = 0.05  # crossing normal arrow length [m]

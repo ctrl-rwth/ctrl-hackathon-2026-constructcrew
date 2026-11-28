@@ -65,7 +65,7 @@ clean: ## Remove this checkout's colcon build tree.
 	rm -rf ros2_ws/build ros2_ws/install ros2_ws/log
 
 # Phase 2: seeded cage ground truth -> data/cages/<config>_s<seed>.json
-.PHONY: cage ifc job
+.PHONY: cage ifc job job-view
 CONFIG ?= beam
 SEED ?= 0
 cage: ## Generate a cage: CONFIG=beam|mat|st1000|<yaml> SEED=<n> -> data/cages/ (st1000: imported model).
@@ -77,6 +77,10 @@ ifc: ## Export a cage config's bars to IFC4: CONFIG=st1000_stl OUT=assets/cages/
 # Phase 8 worker workflow (docs/worker_workflow.md): plan a tie/weld job.
 job: ## Plan a job: CAGE=st1000_ifc [SCENARIO=A|B|C|D] [FACES=top] [NAME=] -> data/jobs/<name>.json.
 	$(RUN) python3 -m ctrl_weld.job plan --cage $(or $(CAGE),st1000_ifc) $(if $(SCENARIO),--scenario $(SCENARIO)) $(if $(FACES),--faces $(FACES)) $(if $(NAME),--name $(NAME))
+
+job-view: ## Job plan in the Rerun web viewer: JOB=data/jobs/<name>.json, or CAGE= SCENARIO= FACES= (VIEW_MODE=web|save:<f.rrd>).
+	$(if $(filter web,$(or $(VIEW_MODE),web)),$(VIZ_URL))
+	$(RUN) python3 -m ctrl_weld.viz.job_view --mode '$(or $(VIEW_MODE),web)' $(if $(JOB),--job $(JOB),--cage $(or $(CAGE),st1000_ifc) $(if $(SCENARIO),--scenario $(SCENARIO)) $(if $(FACES),--faces $(FACES)))
 
 # Cell description: robot + weld head + camera + stand from configs/.
 ROBOT ?= gofa_crb15000_12_127
