@@ -246,6 +246,11 @@ class RobotRealConfig:
     rws_ip: str  # OmniCore RWS address (optional, not needed for EGM streaming)
     rws_port: int
     controller_rate: float  # Hz, ros2_control update rate
+    # MoveIt joint velocity / acceleration cap on the real robot [rad/s, rad/s^2].
+    # Below RAPID's egm_max_speed_dev, so the driver's 5 deg divergence guard
+    # never trips, whatever the RViz scaling slider says.
+    max_joint_velocity: float
+    max_joint_acceleration: float
 
 
 @dataclass(frozen=True)
@@ -339,6 +344,10 @@ def load_robot_config(name_or_path: str | Path = "gofa_crb15000_12_127") -> Robo
             rws_ip=real.text("rws_ip"),
             rws_port=int(real.number("rws_port", lo=1, hi=65535)),
             controller_rate=real.number("controller_rate", lo=1.0, hi=1000.0),
+            max_joint_velocity=real.number("max_joint_velocity", lo=0.01, hi=1.0),
+            max_joint_acceleration=real.number(
+                "max_joint_acceleration", lo=0.01, hi=2.0
+            ),
         ),
         source=path,
     )

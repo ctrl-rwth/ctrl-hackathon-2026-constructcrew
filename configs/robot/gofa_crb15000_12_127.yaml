@@ -34,6 +34,10 @@ real:
   rws_ip: 192.168.125.1          # OmniCore MGMT port default (RWS, optional)
   rws_port: 443                  # OmniCore RWS 2.0 is HTTPS
   controller_rate: 250           # Hz, ros2_control update rate (EGM cycle 4 ms)
+  # MoveIt caps on the real robot (real.launch.py moveit:=true), every joint.
+  # Keep below RAPID egm_max_speed_dev (10 deg/s for testing).
+  max_joint_velocity: 0.1396     # rad/s (8 deg/s)
+  max_joint_acceleration: 0.35   # rad/s^2 (20 deg/s^2)
 
 # Pose of base_link in world (table top under the base centre) [m, rad].
 mount:
@@ -64,6 +68,13 @@ motion:
     joint_4: 6.0
     joint_5: 6.0
     joint_6: 6.0
+  # TCP limits for Pilz LIN / CIRC (MoveIt pilz_cartesian_limits.yaml). Conservative
+  # cobot values; the planner scales them down further (configs/weld motion).
+  cartesian_limits:
+    max_trans_vel: 0.50   # m/s
+    max_trans_acc: 1.00   # m/s^2
+    max_trans_dec: -1.00  # m/s^2 (negative by Pilz convention)
+    max_rot_vel: 1.00     # rad/s
 
 sim:
   timestep: 0.002                # s

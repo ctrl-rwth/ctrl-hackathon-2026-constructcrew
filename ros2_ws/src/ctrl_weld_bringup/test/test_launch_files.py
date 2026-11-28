@@ -102,3 +102,19 @@ def test_camera_launch_matches_topics_and_config() -> None:
     ctx = LaunchContext()
     (node,) = mod._setup(ctx)
     assert isinstance(node, Node) and node.node_executable == "realsense2_camera_node"
+
+
+def test_real_launch_moveit_adds_move_group_and_rviz() -> None:
+    from launch.actions import LogInfo
+    from launch_ros.actions import Node
+
+    mod = load("real.launch.py")
+    ctx = LaunchContext()
+    ctx.launch_configurations.update(
+        {"robot": "real", "hardware": "mock", "moveit": "true"}
+    )
+    actions = mod._setup(ctx)
+    executables = {a.node_executable for a in actions if isinstance(a, Node)}
+    assert {"move_group", "rviz2"} <= executables
+    msgs = " ".join(s.text for a in actions if isinstance(a, LogInfo) for s in a.msg)
+    assert "MoveIt: every joint capped at 0.140 rad/s" in msgs

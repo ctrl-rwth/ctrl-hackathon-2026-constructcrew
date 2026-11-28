@@ -20,13 +20,13 @@ define DEFERRED
 endef
 
 .PHONY: help setup build doctor test test-py test-ros lint format shell up down clean \
-        urdf sim sim-smoke viz viz-fake viz-demo eval demo rapid \
+        urdf moveit-config sim sim-smoke viz viz-fake viz-demo eval demo rapid \
         real real-mock egm-fake jog egm-proto \
         camera-udev camera-list camera-snap camera-view camera camera-ros-snap camera-viewer \
         calib-capture calib-solve calib-detect robot-state egm-safety-test
 
 help: ## List available targets.
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
 
 setup: ## Build the Docker image (deps only; code is mounted).
 	$(COMPOSE) build
@@ -78,6 +78,11 @@ WELD_HEAD ?= dummy_torch
 urdf: ## Cell URDF from configs -> data/urdf/cell.urdf (ROBOT= CAMERA= WELD_HEAD=).
 	$(RUN) python3 -m ctrl_weld.description --robot $(ROBOT) --camera $(CAMERA) \
 	  --weld-head $(WELD_HEAD) --out data/urdf/cell.urdf
+
+# MoveIt config (ros2_ws/src/ctrl_weld_moveit_config/config) from the robot YAML + cell URDF.
+moveit-config: ## Regenerate the MoveIt config: ROBOT= CAMERA= WELD_HEAD= (SRDF, pick_ik, limits, Pilz).
+	$(RUN) python3 -m ctrl_weld.planning.moveit_config --robot $(ROBOT) --camera $(CAMERA) \
+	  --weld-head $(WELD_HEAD)
 
 # Phase 3: MuJoCo cell sim (ctrl_weld_bringup/launch/sim.launch.py).
 SIM_ARGS ?=

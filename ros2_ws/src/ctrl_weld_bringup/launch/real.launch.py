@@ -20,6 +20,10 @@ as the sim (ADR-004), so MoveIt, the planner and the twin are unchanged.
 - The RealSense D405 driver (``camera.launch.py``, ``camera_driver:=false`` to
   skip); camera TF comes from the cell URDF.
 - Optional: ``rviz:=true``, ``twin:=true`` (Rerun).
+- ``moveit:=true``: ``move_group`` (ctrl_weld_moveit_config, wall time) and RViz
+  with the MotionPlanning panel (drag the goal, Plan, Execute). Every joint is
+  capped at ``real.max_joint_velocity`` / ``max_joint_acceleration`` (below the
+  RAPID speed cap), whatever the RViz scaling sliders say.
 
 Speed: nothing here limits speed. Limits come from the clients (MoveIt scaling
 ``motion.velocity_scaling``, ``jog_joint`` caps), the RAPID module
@@ -57,7 +61,11 @@ ARGS = {
     "weld_head": ("dummy_torch", "configs/weld_head/<name>.yaml or a path"),
     "cell": ("default", "configs/cell/<name>.yaml or a path"),
     "egm_port": ("", "UDP port for EGM on this PC (default: robot config)"),
-    "rviz": ("false", "start RViz"),
+    "rviz": ("false", "start RViz (robot model only; moveit:=true has its own)"),
+    "moveit": (
+        "false",
+        "start move_group + RViz MotionPlanning (joints capped at real.max_joint_*)",
+    ),
     "twin": ("false", "start the Rerun twin"),
     "web_port": ("9090", "twin web viewer HTTP port"),
     "ws_port": ("9877", "twin Rerun WebSocket port"),
@@ -208,6 +216,8 @@ def _setup(context: LaunchContext) -> list:
                 output="screen",
             )
         )
+    if _truthy(a["moveit"]):
+        actions += _moveit_actions(robot, a, remaps)
     if _truthy(a["twin"]):
         try:
             share = Path(get_package_share_directory("ctrl_weld_viz"))
@@ -244,6 +254,50 @@ def _setup(context: LaunchContext) -> list:
             )
         )
     return actions
+
+
+def _moveit_actions(robot, a: dict[str, str], remaps: list) -> list:
+    """move_group (wall time, capped joint limits) + RViz MotionPlanning."""
+    from ctrl_weld.description import build_cell_urdf
+    from ctrl_weld.planning.moveit_config import check_generated, move_group_params
+
+    share = Path(get_package_share_directory("ctrl_weld_moveit_config"))
+    config_dir = share / "config"
+    check_generated(config_dir, robot.name)
+    # Plain cell URDF (no <ros2_control>), same geometry as robot_state_publisher.
+    urdf = build_cell_urdf(robot, a["camera"], a["weld_head"], a["cell"])
+    caps = (robot.real.max_joint_velocity, robot.real.max_joint_acceleration)
+    params = move_group_params(config_dir, urdf, use_sim_time=False, joint_caps=caps)
+    rviz_params = {
+        k: params[k]
+        for k in (
+            "robot_description",
+            "robot_description_semantic",
+            "robot_description_kinematics",
+            "robot_description_planning",
+        )
+    }
+    return [
+        LogInfo(
+            msg=f"[real.launch] MoveIt: every joint capped at {caps[0]:.3f} rad/s, "
+            f"{caps[1]:.3f} rad/s^2"
+        ),
+        Node(
+            package="moveit_ros_move_group",
+            executable="move_group",
+            parameters=[params],
+            remappings=[("joint_states", remaps[1][1])],
+            output="screen",
+        ),
+        Node(
+            package="rviz2",
+            executable="rviz2",
+            name="rviz_moveit",
+            arguments=["-d", str(config_dir / "moveit.rviz")],
+            parameters=[rviz_params],
+            output="screen",
+        ),
+    ]
 
 
 def generate_launch_description() -> LaunchDescription:
