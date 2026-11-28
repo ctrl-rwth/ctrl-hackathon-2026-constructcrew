@@ -107,7 +107,7 @@ def test_all_helpers_into_saved_recording(cage: Cage, tmp_path: Path) -> None:
         f"{scene.CAGE}/crossing_normals",
         scene.CAMERA,
         scene.CAMERA_IMAGE,
-        f"{scene.CAMERA_IMAGE}/rgb",
+        f"{scene.CAMERA_VIEW}/rgb",
         f"{scene.CAMERA_IMAGE}/depth",
         scene.CLOUD,
         scene.SCAN_CLOUD,

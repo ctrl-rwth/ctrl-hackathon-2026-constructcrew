@@ -17,7 +17,7 @@ Entity layout (frames in brackets)::
     world/cage/crossing_normals Arrows3D (approach normals)
     world/camera                Transform3D T_world_cam          [camera optical, RDF]
     world/camera/image          Pinhole (K, resolution)
-    world/camera/image/rgb      Image
+    camera_view/rgb             Image (colour, rotated 90 deg CCW, 2D panel only)
     world/camera/image/depth    DepthImage
     world/cloud                 Points3D, live camera cloud      [world]
     world/scan_cloud            Points3D, fused scan cloud       [world]
@@ -50,6 +50,7 @@ PLAN_GHOST = f"{WORLD}/plan_ghost"
 CAGE = f"{WORLD}/cage"
 CAMERA = f"{WORLD}/camera"
 CAMERA_IMAGE = f"{CAMERA}/image"
+CAMERA_VIEW = "camera_view"  # 2D-only copy of the colour image, rotated 90 deg CCW (wrist camera panel)
 CLOUD = f"{WORLD}/cloud"
 SCAN_CLOUD = f"{WORLD}/scan_cloud"
 PLAN = f"{WORLD}/plan"
@@ -219,7 +220,7 @@ def log_crossing_states(
     path: str = CAGE,
     *,
     show_states: bool = True,
-    show_labels: bool = True,
+    show_labels: bool = False,
     time: float | None = None,
     recording: rr.RecordingStream | None = None,
 ) -> dict[CrossingState, int]:
@@ -325,10 +326,14 @@ def log_camera(
             recording=recording,
         )
     if rgb is not None:
-        img: rr.Image | rr.EncodedImage = rr.Image(rgb)
+        # Colour only in the 2D panel, rotated 90 deg CCW (reads like the
+        # robot's view); the 3D frustum keeps the pinhole and depth.
+        img: rr.Image | rr.EncodedImage = rr.Image(
+            np.ascontiguousarray(np.rot90(np.asarray(rgb), 1))
+        )
         if jpeg_quality:
             img = img.compress(jpeg_quality=int(jpeg_quality))
-        rr.log(f"{image}/rgb", img, recording=recording)
+        rr.log(f"{CAMERA_VIEW}/rgb", img, recording=recording)
     if depth is not None:
         rr.log(
             f"{image}/depth",
@@ -491,6 +496,7 @@ def log_unknown_crossings(
             radii=CROSSING_RADIUS * 1.6,
             colors=COLOR_UNKNOWN,
             labels=[f"c{c.id} unknown" for c in cage.crossings if c.id in ids],
+            show_labels=False,
         ),
         recording=recording,
     )
