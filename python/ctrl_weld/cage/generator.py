@@ -433,11 +433,11 @@ def load_cage_params(name_or_path: str | Path) -> CageParams:
 def generate_from_config(name_or_path: str | Path, seed: int) -> Cage:
     """Cage from ``configs/cage/<name>.yaml`` (or a YAML path).
 
-    ``type: beam | mat`` -> :func:`generate_cage`; ``type: model`` -> the
-    model importer (:func:`ctrl_weld.cage.importer.import_from_config`).
+    ``type: beam | mat`` -> :func:`generate_cage`; ``type: model | ifc`` ->
+    the model importer (:func:`ctrl_weld.cage.importer.import_from_config`).
     """
     data = load_config("cage", name_or_path)
-    if data.get("type") == "model":
+    if data.get("type") in ("model", "ifc"):
         from ctrl_weld.cage.importer import import_from_config
 
         cage = import_from_config(data, seed)

@@ -120,6 +120,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && /opt/venv/bin/pip install --no-cache-dir pyrealsense2==2.59.1.11053
 
+# IFC rebar reader/writer (ctrl_weld.cage.ifc, ADR-009). Its own layer so adding
+# it does not rebuild the main venv; numpy stays pinned at 1.26.4 (ADR-002).
+RUN /opt/venv/bin/pip install --no-cache-dir ifcopenshell==0.9.0.post1 numpy==1.26.4
+
 COPY docker/entrypoint.sh /entrypoint.sh
 RUN chmod 0755 /entrypoint.sh /opt/ament_wrap.sh \
     && mkdir -p /tmp/home && chmod 1777 /tmp/home

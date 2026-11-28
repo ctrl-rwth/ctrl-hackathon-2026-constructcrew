@@ -57,7 +57,7 @@ def main(argv: list[str] | None = None) -> int:
     report = cage.meta.get("import")
     if report:  # imported model: validation numbers
         print(
-            f"  import: {report['n_segments']} mesh tubes -> {report['n_bars']} bars "
+            f"  import: {report['n_segments']} model segments -> {report['n_bars']} bars "
             f"(diameters mm: {report['diameters_mm']}), {report['n_crossings']} "
             f"crossings; bars extent {report['bars_extent_m']} m, outline "
             f"{report['outline_extent_m']} m; max crossing gap "

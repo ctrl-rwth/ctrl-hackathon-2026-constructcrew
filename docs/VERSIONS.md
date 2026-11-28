@@ -18,6 +18,7 @@ Single reference for environment pins. Change a pin only with an ADR and a green
 | scipy / scikit-image | 1.16.3 / 0.25.2 | venv | |
 | OpenCV (headless) | 4.10.0.84 | venv | 4.12 requires numpy>=2 |
 | trimesh | 4.8.3 | venv | Mesh loading (STL → Rerun / MuJoCo) |
+| ifcopenshell | 0.9.0.post1 | venv | IFC rebar reader/writer (`ctrl_weld.cage.ifc`); cp312 wheel, imports with numpy 1.26 (ADR-009) |
 | pytest / ruff | 8.4.2 / 0.17.6 | venv | ruff default config |
 | librealsense / realsense2_camera | `ros-jazzy-librealsense2` 2.59.1, `ros-jazzy-realsense2-camera` 4.59.1 (apt, pinned) | image | D405 driver + tools (`rs-enumerate-devices`, `realsense-viewer`); V4L2 + USB backends, container mounts /dev with cgroup rules, host needs `docker/udev/99-realsense-libusb.rules` (ADR-007) |
 | pyrealsense2 | 2.59.1.11053 | venv | Same librealsense release as the apt package; `ctrl_weld.camera.realsense` |

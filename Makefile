@@ -65,11 +65,14 @@ clean: ## Remove this checkout's colcon build tree.
 	rm -rf ros2_ws/build ros2_ws/install ros2_ws/log
 
 # Phase 2: seeded cage ground truth -> data/cages/<config>_s<seed>.json
-.PHONY: cage
+.PHONY: cage ifc
 CONFIG ?= beam
 SEED ?= 0
 cage: ## Generate a cage: CONFIG=beam|mat|st1000|<yaml> SEED=<n> -> data/cages/ (st1000: imported model).
 	$(RUN) python3 -m ctrl_weld.cage.generate --config $(CONFIG) --seed $(SEED)
+
+ifc: ## Export a cage config's bars to IFC4: CONFIG=st1000_stl OUT=assets/cages/ST1000.ifc (ADR-009).
+	$(RUN) python3 -m ctrl_weld.cage.ifc --config $(CONFIG) --out $(or $(OUT),data/cages/$(CONFIG).ifc)
 
 # Cell description: robot + weld head + camera + stand from configs/.
 ROBOT ?= gofa_crb15000_12_127

@@ -14,7 +14,7 @@ python3 - <<'PY'
 import importlib
 
 for module in ("numpy", "mujoco", "open3d", "rerun", "scipy", "skimage", "cv2",
-               "trimesh", "yaml", "pytest", "pyrealsense2", "google.protobuf"):
+               "trimesh", "ifcopenshell", "yaml", "pytest", "pyrealsense2", "google.protobuf"):
     try:
         mod = importlib.import_module(module)
     except Exception as exc:  # diagnostic script

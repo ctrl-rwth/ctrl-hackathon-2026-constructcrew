@@ -1,0 +1,35 @@
+# ST1000 from the bar-only STL (assets/cages/ST1000_bars_mm.stl, the "rebar"
+# geometry of the organizers' model, in millimetres, without crossing markers).
+# Crossings are inferred from the bar centrelines. This is the source of
+# assets/cages/ST1000.ifc (make ifc CONFIG=st1000_stl OUT=assets/cages/ST1000.ifc).
+# Units: metres, radians. Cage frame as in st1000.yaml.
+type: model
+
+model:
+  path: assets/cages/ST1000_bars_mm.stl  # repo-relative or absolute
+  scale: 0.001                   # file units (mm) -> m
+  chain_tol: 0.0015              # [m] max gap between chained tube end points
+  crossing_tol: 0.005            # [m] max |centreline gap - (r_a + r_b)| at a crossing
+  min_crossing_angle_deg: 30.0   # [deg] smaller bar angles are laps, not crossings
+
+# Facts from the challenge README and docs/challenge.md; the import fails if
+# they do not hold (same numbers as st1000.yaml, crossings inferred here).
+expect:
+  crossings: 374                 # 2 layers x 17 x 11
+  bars: 28
+  diameters_mm: {"12": 28}
+  bar_lengths_m: {4.312: 11, 3.069: 17}
+  length_tol_m: 0.005            # [m]
+
+# Same placement and seeded states as st1000.yaml (see the comments there).
+placement:
+  xyz: [1.17, 0.0, -0.385]       # [m] world (robot base) frame
+  rpy: [0.0, 0.0, 0.0]           # [rad]
+states:
+  pattern: corners               # corners | random | checker
+  tied_fraction: 0.10
+  welded_fraction: 0.0
+ties:
+  styles: {snap: 0.5, saddle: 0.5}
+  wire_radius: 0.0007            # [m]
+  pigtail_length: [0.012, 0.025] # [m]

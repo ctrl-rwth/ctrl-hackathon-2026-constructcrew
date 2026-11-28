@@ -1,0 +1,33 @@
+# ST1000 from IFC (assets/cages/ST1000.ifc: one IfcReinforcingBar per bar with
+# an IfcSweptDiskSolid centre line, written by ctrl_weld.cage.ifc from
+# st1000_stl.yaml). This is the job input of the worker workflow
+# (docs/worker_workflow.md). Crossings are inferred from the bar centrelines.
+# Units: metres, radians. Cage frame as in st1000.yaml.
+type: ifc
+
+model:
+  path: assets/cages/ST1000.ifc  # repo-relative or absolute; units from the file
+  crossing_tol: 0.005            # [m] max |centreline gap - (r_a + r_b)| at a crossing
+  min_crossing_angle_deg: 30.0   # [deg] smaller bar angles are laps, not crossings
+
+# Facts from the challenge README and docs/challenge.md; the import fails if
+# they do not hold (same numbers as st1000.yaml, crossings inferred here).
+expect:
+  crossings: 374                 # 2 layers x 17 x 11
+  bars: 28
+  diameters_mm: {"12": 28}
+  bar_lengths_m: {4.312: 11, 3.069: 17}
+  length_tol_m: 0.005            # [m]
+
+# Same placement and seeded states as st1000.yaml (see the comments there).
+placement:
+  xyz: [1.17, 0.0, -0.385]       # [m] world (robot base) frame
+  rpy: [0.0, 0.0, 0.0]           # [rad]
+states:
+  pattern: corners               # corners | random | checker
+  tied_fraction: 0.10
+  welded_fraction: 0.0
+ties:
+  styles: {snap: 0.5, saddle: 0.5}
+  wire_radius: 0.0007            # [m]
+  pigtail_length: [0.012, 0.025] # [m]

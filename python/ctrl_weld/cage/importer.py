@@ -28,6 +28,10 @@ the generator, so tie wires and weld beads can be simulated on a real cage.
 
 Units: the GLB node transforms scale to metres (the README says so); the mesh
 is converted with them.
+
+Models without crossing markers (a bar-only STL, ``crossings_node: ""``, or an
+IFC file via :mod:`ctrl_weld.cage.ifc`) get their crossings inferred from the
+bar centrelines (:mod:`ctrl_weld.cage.contacts_from_bars`).
 """
 
 from __future__ import annotations
@@ -50,8 +54,11 @@ from ctrl_weld.geometry import (
     unit,
 )
 
-IMPORTER_VERSION = "1"
-MODEL_TYPE = "model"  # `type:` of a cage YAML that imports a model
+IMPORTER_VERSION = "2"
+MODEL_TYPE = "model"  # `type:` of a cage YAML that imports a mesh model (GLB, STL)
+IFC_TYPE = "ifc"  # `type:` of a cage YAML that imports an IFC file
+IMPORT_TYPES = (MODEL_TYPE, IFC_TYPE)
+MESH_SUFFIXES = (".stl", ".obj", ".ply")  # bar-only meshes, no crossing markers
 
 
 # --------------------------------------------------------------------------- #
@@ -61,27 +68,31 @@ MODEL_TYPE = "model"  # `type:` of a cage YAML that imports a model
 class ModelSource:
     """Where the model is and which GLB nodes hold what (cage YAML ``model:``)."""
 
-    path: str = ""  # GLB path; relative paths are relative to the repo root
-    rebar_node: str = "rebar"  # node with the bar tubes
-    crossings_node: str = "crossings"  # node with one sphere per crossing
+    path: str = ""  # GLB / STL / IFC path; relative paths are relative to the repo root
+    rebar_node: str = "rebar"  # GLB node with the bar tubes
+    crossings_node: str = "crossings"  # GLB node, one sphere per crossing; "" = infer
     outline_node: str = "concrete_outline"  # optional; "" = none
     chain_tol: float = 0.0015  # [m] max gap between chained segment end points
     crossing_tol: float = 0.005  # [m] max centreline gap - (r_a + r_b) at a crossing
+    scale: float = 1.0  # model units -> m (STL in mm: 0.001); GLB and IFC carry units
+    min_crossing_angle_deg: float = 30.0  # [deg] inferred crossings: min bar angle
 
 
 @dataclass
 class ModelCageConfig:
-    """Cage YAML with ``type: model`` (e.g. ``configs/cage/st1000.yaml``)."""
+    """Cage YAML with ``type: model`` or ``type: ifc`` (``configs/cage/st1000*.yaml``)."""
 
     model: ModelSource
     params: CageParams  # states, ties, placement (beam/mat/jitter unused)
     expect: dict[str, Any] = field(default_factory=dict)  # validation targets
+    type: str = MODEL_TYPE
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> ModelCageConfig:
         d = dict(d)
-        if d.pop("type", MODEL_TYPE) != MODEL_TYPE:
-            raise ValueError(f"model cage config needs type: {MODEL_TYPE}")
+        kind = d.pop("type", MODEL_TYPE)
+        if kind not in IMPORT_TYPES:
+            raise ValueError(f"model cage config needs type: one of {IMPORT_TYPES}")
         model = d.pop("model", None)
         if not isinstance(model, dict) or not model.get("path"):
             raise ValueError("model cage config needs model.path")
@@ -95,7 +106,7 @@ class ModelCageConfig:
                 f"model cage config: unknown keys {sorted(set(d) - allowed)}"
             )
         params = CageParams.from_dict({"type": "beam", **d})
-        return cls(ModelSource(**model), params, dict(expect))
+        return cls(ModelSource(**model), params, dict(expect), kind)
 
 
 # --------------------------------------------------------------------------- #
@@ -278,19 +289,59 @@ class ImportReport:
 
 def build_model_cage(
     segments: list[AxisSegment],
-    crossing_points: NDArray[np.float64],
+    crossing_points: NDArray[np.float64] | None,
     *,
     chain_tol: float = 0.0015,
     crossing_tol: float = 0.005,
     outline_bounds: NDArray[np.float64] | None = None,
+    min_crossing_angle_deg: float = 30.0,
 ) -> tuple[list[Bar], list[Crossing], NDArray[np.float64], ImportReport]:
     """Bars + open crossings in the cage frame, and ``T_model_cage``.
 
-    Inputs are in the model frame [m]. Raises if a crossing's two nearest bars
-    are not in contact within ``crossing_tol`` or the model point is farther
-    than ``crossing_tol`` from their contact point.
+    Inputs are in the model frame [m]. ``crossing_points=None`` infers the
+    crossings from the bars (:mod:`ctrl_weld.cage.contacts_from_bars`). Raises
+    if a crossing's two nearest bars are not in contact within
+    ``crossing_tol`` or the model point is farther than ``crossing_tol`` from
+    their contact point.
     """
-    chains = chain_segments(segments, chain_tol)
+    return build_cage_from_chains(
+        chain_segments(segments, chain_tol),
+        crossing_points,
+        n_segments=len(segments),
+        crossing_tol=crossing_tol,
+        outline_bounds=outline_bounds,
+        min_crossing_angle_deg=min_crossing_angle_deg,
+    )
+
+
+def build_cage_from_chains(
+    chains: list[tuple[NDArray[np.float64], float]],
+    crossing_points: NDArray[np.float64] | None,
+    *,
+    n_segments: int | None = None,
+    crossing_tol: float = 0.005,
+    outline_bounds: NDArray[np.float64] | None = None,
+    min_crossing_angle_deg: float = 30.0,
+) -> tuple[list[Bar], list[Crossing], NDArray[np.float64], ImportReport]:
+    """As :func:`build_model_cage`, from bar centrelines ``[(points, radius)]``.
+
+    This is the entry point for sources that already have centrelines (IFC).
+    """
+    if not chains:
+        raise ValueError("model has no bars")
+    if crossing_points is None:
+        from ctrl_weld.cage.contacts_from_bars import find_crossing_points
+
+        crossing_points = find_crossing_points(
+            [c[0] for c in chains],
+            [c[1] for c in chains],
+            tol=crossing_tol,
+            min_angle_deg=min_crossing_angle_deg,
+        )
+        if len(crossing_points) == 0:
+            raise ValueError("no bar crossings found in the model")
+    if n_segments is None:
+        n_segments = sum(len(c[0]) - 1 for c in chains)
     pts_all = np.vstack([c[0] for c in chains])
     r_max = max(c[1] for c in chains)
     lo, hi = pts_all.min(axis=0) - r_max, pts_all.max(axis=0) + r_max
@@ -341,7 +392,7 @@ def build_model_cage(
         outline_extent = None
     bars_extent = np.abs(R.T @ extent).round(4).tolist()
     report = ImportReport(
-        n_segments=len(segments),
+        n_segments=n_segments,
         n_bars=len(bars),
         n_crossings=len(crossings),
         diameters_mm=diam,
@@ -380,8 +431,25 @@ def _role(points: NDArray[np.float64]) -> str:
 @dataclass
 class GlbModel:
     segments: list[AxisSegment]
-    crossing_points: NDArray[np.float64]  # (M, 3) sphere centres [m]
+    crossing_points: (
+        NDArray[np.float64] | None
+    )  # (M, 3) sphere centres [m]; None = infer
     outline_bounds: NDArray[np.float64] | None  # [[min], [max]] [m]
+
+
+def _resolve(path: str | Path) -> Path:
+    p = Path(path)
+    return p if p.is_absolute() else REPO_ROOT / p
+
+
+def _sha256(path: str | Path) -> str | None:
+    """sha256 of the model file (job files check it); None if it is not on disk."""
+    import hashlib
+
+    p = _resolve(path)
+    if not p.is_file():
+        return None
+    return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
 def _node_mesh(scene: Any, node: str) -> Any:
@@ -395,26 +463,52 @@ def _node_mesh(scene: Any, node: str) -> Any:
 
 
 def read_glb(src: ModelSource) -> GlbModel:
-    """Read a GLB (trimesh) into axis segments and crossing points [m]."""
+    """Read a GLB (trimesh) into axis segments and crossing points [m].
+
+    ``crossings_node: ""`` ignores the markers and infers crossings from the bars.
+    """
     import trimesh
 
-    path = Path(src.path)
-    if not path.is_absolute():
-        path = REPO_ROOT / path
+    path = _resolve(src.path)
     if not path.exists():
         raise FileNotFoundError(
             f"cage model {path} not found (copy the challenge data into data/, "
             "see docs/test_stand.md)"
         )
     scene = trimesh.load(str(path), force="scene")
-    rebar = _node_mesh(scene, src.rebar_node)
+    k = float(src.scale)
+    rebar = _node_mesh(scene, src.rebar_node).apply_scale(k)
     segments = [tube_axis(c.vertices) for c in rebar.split(only_watertight=False)]
-    spheres = _node_mesh(scene, src.crossings_node).split(only_watertight=False)
-    points = np.array([s.vertices.mean(axis=0) for s in spheres]).reshape(-1, 3)
+    points = None
+    if src.crossings_node:
+        spheres = _node_mesh(scene, src.crossings_node).split(only_watertight=False)
+        points = k * np.array([s.vertices.mean(axis=0) for s in spheres]).reshape(-1, 3)
     outline = None
     if src.outline_node and src.outline_node in scene.graph.nodes_geometry:
-        outline = _node_mesh(scene, src.outline_node).bounds
+        outline = k * _node_mesh(scene, src.outline_node).bounds
     return GlbModel(segments, points, outline)
+
+
+def read_mesh(src: ModelSource) -> GlbModel:
+    """Bar-only mesh (STL, OBJ, PLY): tubes -> axis segments; crossings inferred.
+
+    ``src.scale`` converts the file units to metres (mm STL: 0.001).
+    """
+    import trimesh
+
+    path = _resolve(src.path)
+    if not path.exists():
+        raise FileNotFoundError(f"cage mesh {path} not found")
+    mesh = trimesh.load(str(path), force="mesh").apply_scale(float(src.scale))
+    segments = [tube_axis(c.vertices) for c in mesh.split(only_watertight=False)]
+    return GlbModel(segments, None, None)
+
+
+def read_model(src: ModelSource) -> GlbModel:
+    """GLB/glTF (:func:`read_glb`) or bar-only mesh (:func:`read_mesh`) by suffix."""
+    if Path(src.path).suffix.lower() in MESH_SUFFIXES:
+        return read_mesh(src)
+    return read_glb(src)
 
 
 # --------------------------------------------------------------------------- #
@@ -424,15 +518,27 @@ def cage_from_model(
     model: GlbModel, cfg: ModelCageConfig, seed: int
 ) -> tuple[Cage, ImportReport]:
     """Cage from an already loaded model + config (states and ties seeded)."""
-    from ctrl_weld.cage.generator import apply_states
-
-    bars, crossings, T_model_cage, report = build_model_cage(
+    built = build_model_cage(
         model.segments,
         model.crossing_points,
         chain_tol=cfg.model.chain_tol,
         crossing_tol=cfg.model.crossing_tol,
         outline_bounds=model.outline_bounds,
+        min_crossing_angle_deg=cfg.model.min_crossing_angle_deg,
     )
+    return finish_cage(built, cfg, seed)
+
+
+def finish_cage(
+    built: tuple[list[Bar], list[Crossing], NDArray[np.float64], ImportReport],
+    cfg: ModelCageConfig,
+    seed: int,
+    extra_meta: dict[str, Any] | None = None,
+) -> tuple[Cage, ImportReport]:
+    """Seeded states/ties, meta and placement for an imported cage."""
+    from ctrl_weld.cage.generator import apply_states
+
+    bars, crossings, T_model_cage, report = built
     p = cfg.params
     p.validate()
     ties, beads = apply_states(bars, crossings, p, seed)
@@ -440,15 +546,16 @@ def cage_from_model(
     meta = {
         "generator": "ctrl_weld.cage.importer",
         "generator_version": IMPORTER_VERSION,
-        "type": MODEL_TYPE,
+        "type": cfg.type,
         "source": cfg.model.path,
+        "source_sha256": _sha256(cfg.model.path),
         "seed": int(seed),
         "params": {k: v for k, v in p.to_dict().items() if k != "beam"}
-        | {"type": MODEL_TYPE},
+        | {"type": cfg.type},
         "T_model_cage": T_model_cage.tolist(),
         "counts": {"bars": len(bars), "crossings": len(crossings), **counts},
         "import": report.to_dict(),
-    }
+    } | (extra_meta or {})
     T = transform_from_xyz_rpy(p.placement.xyz, p.placement.rpy)
     return Cage(bars, crossings, ties, T, meta, beads), report
 
@@ -478,9 +585,14 @@ def check_expectations(report: ImportReport, expect: dict[str, Any]) -> list[str
 
 
 def import_from_config(d: dict[str, Any], seed: int) -> Cage:
-    """Cage from a ``type: model`` config dict; raises on failed expectations."""
+    """Cage from a ``type: model | ifc`` config dict; raises on failed expectations."""
     cfg = ModelCageConfig.from_dict(d)
-    cage, report = cage_from_model(read_glb(cfg.model), cfg, seed)
+    if cfg.type == IFC_TYPE:
+        from ctrl_weld.cage.ifc import cage_from_ifc
+
+        cage, report = cage_from_ifc(cfg, seed)
+    else:
+        cage, report = cage_from_model(read_model(cfg.model), cfg, seed)
     problems = check_expectations(report, cfg.expect)
     if problems:
         raise ValueError(f"cage model {cfg.model.path}: " + "; ".join(problems))
@@ -488,18 +600,24 @@ def import_from_config(d: dict[str, Any], seed: int) -> Cage:
 
 
 __all__ = [
+    "IFC_TYPE",
+    "IMPORT_TYPES",
     "MODEL_TYPE",
     "AxisSegment",
     "GlbModel",
     "ImportReport",
     "ModelCageConfig",
     "ModelSource",
+    "build_cage_from_chains",
     "build_model_cage",
     "cage_from_model",
     "chain_segments",
     "check_expectations",
+    "finish_cage",
     "import_from_config",
     "read_glb",
+    "read_mesh",
+    "read_model",
     "snap_diameter",
     "tube_axis",
 ]
