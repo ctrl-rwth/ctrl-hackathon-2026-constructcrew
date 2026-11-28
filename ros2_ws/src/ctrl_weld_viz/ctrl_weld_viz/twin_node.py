@@ -165,6 +165,9 @@ class TwinNode(Node):
             "cloud_max_points": 20000,
             "scan_cloud_max_points": 200000,
             "jpeg_quality": 80,  # RGB stream compression, 0 = raw
+            # Wrist-camera display turn, quarter turns CCW (images, K and the
+            # frustum turn together; perception data is unchanged)
+            "camera_rot90": 1,
             "stats_period": 10.0,  # s, debug log of callback costs
         }
         for name, value in defaults.items():
@@ -178,7 +181,12 @@ class TwinNode(Node):
             if prm.name == "show_ground_truth":
                 self.p["show_ground_truth"] = bool(prm.value)
                 self._apply_gt_visibility()
-            elif prm.name in ("show_depth_cloud", "jpeg_quality", "depth_stride"):
+            elif prm.name in (
+                "show_depth_cloud",
+                "jpeg_quality",
+                "depth_stride",
+                "camera_rot90",
+            ):
                 self.p[prm.name] = prm.value
         return SetParametersResult(successful=True)
 
@@ -462,6 +470,7 @@ class TwinNode(Node):
             T,
             rgb=rgb,
             jpeg_quality=int(self.p["jpeg_quality"]) or None,
+            rot90=int(self.p["camera_rot90"]),
             time=t,
             recording=self.rec,
         )
@@ -494,6 +503,7 @@ class TwinNode(Node):
             T,
             depth=depth,
             depth_meter=meter,
+            rot90=int(self.p["camera_rot90"]),
             time=t,
             recording=self.rec,
         )

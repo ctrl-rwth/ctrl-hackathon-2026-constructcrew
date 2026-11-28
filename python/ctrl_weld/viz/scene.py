@@ -15,7 +15,8 @@ Entity layout (frames in brackets)::
     world/cage/tie_wires        LineStrips3D
     world/cage/crossings        Points3D coloured by state, labels "c<id>"
     world/cage/crossing_normals Arrows3D (approach normals)
-    world/camera                Transform3D T_world_cam          [camera optical, RDF]
+    world/camera                Transform3D T_world_cam          [camera optical, RDF;
+                                rolled about z by ``rot90`` quarter turns]
     world/camera/image          Pinhole (K, resolution)
     world/camera/image/rgb      Image
     world/camera/image/depth    DepthImage
@@ -287,6 +288,30 @@ def log_point_cloud(
     )
 
 
+def rot90_camera(
+    K: NDArray[np.floating] | None, width: int, height: int, k: int
+) -> tuple[NDArray[np.float64] | None, int, int, NDArray[np.float64]]:
+    """Intrinsics, size and frame roll for an image turned ``k`` x 90 deg CCW.
+
+    Matches ``np.rot90(img, k)``. Returns ``(K', width', height', R)`` where
+    ``R`` (3x3) is the rotated camera frame in the original one (a roll about
+    the optical axis z), so ``T_world_cam @ R`` projects the turned image onto
+    the same 3D rays. Assumes zero skew. One CCW turn maps pixel ``(u, v)`` to
+    ``(v, width - u)``: ``fx' = fy, fy' = fx, cx' = cy, cy' = width - cx``.
+    """
+    K2 = None if K is None else np.asarray(K, np.float64).copy()
+    w, h = int(width), int(height)
+    R = np.eye(3)
+    rz = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])  # +90 deg
+    for _ in range(k % 4):
+        if K2 is not None:
+            fx, fy, cx, cy = K2[0, 0], K2[1, 1], K2[0, 2], K2[1, 2]
+            K2 = np.array([[fy, 0.0, cy], [0.0, fx, w - cx], [0.0, 0.0, 1.0]])
+        w, h = h, w
+        R = R @ rz
+    return K2, w, h, R
+
+
 def log_camera(
     path: str,
     K: NDArray[np.floating] | None,
@@ -299,6 +324,7 @@ def log_camera(
     *,
     image_plane_distance: float = 0.1,
     jpeg_quality: int | None = None,
+    rot90: int = 0,
     time: float | None = None,
     recording: rr.RecordingStream | None = None,
 ) -> None:
@@ -310,9 +336,17 @@ def log_camera(
     ``/camera/aligned_depth_to_color/image_raw``; 1.0: float metres).
     Images go under ``<path>/image`` (the 2D view origin). ``jpeg_quality``
     (1-100) sends ``rgb`` JPEG-compressed (about 10x smaller, for live streams).
+    ``rot90`` turns the images ``rot90`` x 90 deg counter-clockwise for display
+    (``K``, size and the logged camera frame follow, see :func:`rot90_camera`,
+    so the 3D frustum still matches the scene); ``width``/``height``/``K`` are
+    always the unturned camera's.
     """
     _maybe_time(time, recording)
-    rr.log(path, transform3d(np.asarray(T_world_cam, np.float64)), recording=recording)
+    k = rot90 % 4
+    K, width, height, R = rot90_camera(K, width, height, k)
+    T = np.asarray(T_world_cam, np.float64).copy()
+    T[:3, :3] = T[:3, :3] @ R
+    rr.log(path, transform3d(T), recording=recording)
     image = f"{path}/image"
     if K is not None:
         rr.log(
@@ -325,11 +359,15 @@ def log_camera(
             recording=recording,
         )
     if rgb is not None:
+        if k:
+            rgb = np.ascontiguousarray(np.rot90(rgb, k))
         img: rr.Image | rr.EncodedImage = rr.Image(rgb)
         if jpeg_quality:
             img = img.compress(jpeg_quality=int(jpeg_quality))
         rr.log(f"{image}/rgb", img, recording=recording)
     if depth is not None:
+        if k:
+            depth = np.ascontiguousarray(np.rot90(depth, k))
         rr.log(
             f"{image}/depth",
             rr.DepthImage(depth, meter=depth_meter),

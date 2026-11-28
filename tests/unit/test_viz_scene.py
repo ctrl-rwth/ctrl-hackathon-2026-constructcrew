@@ -142,3 +142,22 @@ def test_log_cage_with_generated_beads() -> None:
     mem = rec.memory_recording()
     scene.log_cage(cage, recording=rec)
     assert mem.num_msgs() > 0
+
+
+@pytest.mark.parametrize("k", [0, 1, 2, 3, 5])
+def test_rot90_camera_keeps_projection(k: int) -> None:
+    """A 3D point lands on the same image content after np.rot90 + rot90_camera."""
+    K = np.array([[400.0, 0, 70.0], [0, 410.0, 50.0], [0, 0, 1]])
+    w, h = 160, 120
+    img = np.arange(h * w).reshape(h, w)
+    K2, w2, h2, R = scene.rot90_camera(K, w, h, k)
+    turned = np.rot90(img, k)
+    assert turned.shape == (h2, w2)
+    for X in ([0.0113, -0.0217, 0.5], [-0.0311, 0.0437, 0.4]):  # off pixel edges
+        uv = K @ np.asarray(X)
+        u, v = uv[:2] / uv[2]
+        uv2 = K2 @ (R.T @ np.asarray(X))  # same point in the turned camera frame
+        u2, v2 = uv2[:2] / uv2[2]
+        # continuous pixel coords -> pixel index (centres at +0.5)
+        assert turned[int(v2), int(u2)] == img[int(v), int(u)]
+    assert np.allclose(R @ R.T, np.eye(3)) and np.isclose(np.linalg.det(R), 1.0)
