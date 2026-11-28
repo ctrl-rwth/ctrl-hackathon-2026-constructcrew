@@ -417,6 +417,52 @@ def read_glb(src: ModelSource) -> GlbModel:
     return GlbModel(segments, points, outline)
 
 
+def read_stl(path: str | Path, *, scale: float = 0.001) -> GlbModel:
+    """Read a bar-only STL (millimetres by default) into cage axes [m].
+
+    The standalone ST1000 STL contains disconnected straight tube sections but
+    no crossing markers. Crossing locations are reconstructed from pairs of
+    chained bar centrelines whose distance is within 5 mm of touching.
+    """
+    import trimesh
+
+    src = Path(path)
+    if not src.is_absolute():
+        src = REPO_ROOT / src
+    if not src.exists():
+        raise FileNotFoundError(f"cage STL {src} not found")
+    mesh = trimesh.load(str(src), force="mesh")
+    mesh.apply_scale(float(scale))
+    segments = [tube_axis(c.vertices) for c in mesh.split(only_watertight=False)]
+    chains = chain_segments(segments, tol=0.0015)
+    bars = [Bar(k, pts, radius) for k, (pts, radius) in enumerate(chains)]
+    crossing_points = []
+    from ctrl_weld.geometry import closest_points_segments
+
+    for i, a in enumerate(bars):
+        for b in bars[i + 1 :]:
+            best = None
+            for a0, a1 in zip(a.points[:-1], a.points[1:]):
+                for b0, b1 in zip(b.points[:-1], b.points[1:]):
+                    candidate = closest_points_segments(a0, a1, b0, b1)
+                    if best is None or candidate.distance < best.distance:
+                        best = candidate
+            if best is not None and best.distance <= a.radius + b.radius + 0.005:
+                crossing_points.append(0.5 * (best.p + best.q))
+    if not crossing_points:
+        raise ValueError(f"no bar crossings inferred from {src}")
+    return GlbModel(segments, np.asarray(crossing_points), None)
+
+
+def import_stl(path: str | Path, seed: int = 0, scale: float = 0.001) -> Cage:
+    """Import a standalone bar STL using ST1000 placement and tie settings."""
+    from ctrl_weld.config import load_config
+
+    cfg = ModelCageConfig.from_dict(load_config("cage", "st1000"))
+    cage, _ = cage_from_model(read_stl(path, scale=scale), cfg, seed)
+    return cage
+
+
 # --------------------------------------------------------------------------- #
 # Public API
 # --------------------------------------------------------------------------- #
@@ -499,6 +545,8 @@ __all__ = [
     "chain_segments",
     "check_expectations",
     "import_from_config",
+    "import_stl",
+    "read_stl",
     "read_glb",
     "snap_diameter",
     "tube_axis",

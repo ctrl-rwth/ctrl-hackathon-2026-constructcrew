@@ -88,7 +88,7 @@ moveit-config: ## Regenerate the MoveIt config: ROBOT= CAMERA= WELD_HEAD= (SRDF,
 
 # Phase 3: MuJoCo cell sim (ctrl_weld_bringup/launch/sim.launch.py).
 SIM_ARGS ?=
-sim: build ## MuJoCo cell sim: CAGE=beam|mat|st1000|<json>|none SEED=n CELL=default|test_stand_short|test_stand_long [SIM_ARGS=...].
+sim: build ## MuJoCo cell sim: CAGE=beam|mat|st1000|stl1000|<json>|none SEED=n CELL=default|test_stand_short|test_stand_long [SIM_ARGS=...].
 	$(RUN) ros2 launch ctrl_weld_bringup sim.launch.py cage:=$(or $(CAGE),beam) seed:=$(SEED) cell:=$(CELL) $(SIM_ARGS)
 
 sim-smoke: build ## Headless sim smoke test (joint_states, RGB-D, FJT, gt/cage, RTF); CAGE= SEED= CELL=.

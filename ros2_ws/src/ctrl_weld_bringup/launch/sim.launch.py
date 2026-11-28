@@ -49,6 +49,10 @@ ARGS = {
     "abort_on_contact": ("true", "abort a trajectory on robot contact"),
     "start_pose": ("auto", "auto (home, lifted until contact-free) | home"),
     "rviz": ("false", "start RViz"),
+    "moveit": (
+        "false",
+        "start MoveIt move_group + MotionPlanning RViz, executing into MuJoCo",
+    ),
     "twin": ("false", "start the Rerun twin (ctrl_weld_viz/twin.launch.py)"),
     "web_port": ("9090", "twin web viewer HTTP port"),
     "ws_port": ("9877", "twin Rerun WebSocket port"),
@@ -143,6 +147,49 @@ def _setup(context: LaunchContext) -> list:
                 additional_env={"MUJOCO_GL": "glfw"},
                 output="screen",
             )
+        )
+    if _truthy(a["moveit"]):
+        from ctrl_weld.planning.moveit_config import check_generated, move_group_params
+
+        share = Path(get_package_share_directory("ctrl_weld_moveit_config"))
+        config_dir = share / "config"
+        check_generated(config_dir, a["robot"])
+        params = move_group_params(
+            config_dir, urdf, use_sim_time=sim_time
+        )
+        rviz_params = {
+            key: params[key]
+            for key in (
+                "robot_description",
+                "robot_description_semantic",
+                "robot_description_kinematics",
+                "robot_description_planning",
+                "default_planning_pipeline",
+            )
+        }
+        actions.extend(
+            [
+                Node(
+                    package="moveit_ros_move_group",
+                    executable="move_group",
+                    parameters=[params],
+                    remappings=[("joint_states", topics["joint_states"])],
+                    output="screen",
+                ),
+                Node(
+                    package="rviz2",
+                    executable="rviz2",
+                    name="rviz_moveit",
+                    arguments=["-d", str(config_dir / "moveit.rviz")],
+                    parameters=[rviz_params, {"use_sim_time": sim_time}],
+                    remappings=remaps,
+                    output="screen",
+                ),
+                LogInfo(
+                    msg="[sim.launch] MoveIt Execute sends FollowJointTrajectory "
+                    "goals to the MuJoCo sim controller."
+                ),
+            ]
         )
     if _truthy(a["twin"]):
         try:

@@ -29,11 +29,16 @@ make viz-fake                          # live twin node fed by fake ROS sources 
 make sim CAGE=beam SIM_ARGS="twin:=true"  # MuJoCo sim + live twin (same URL)
 make sim-smoke                         # headless sim check: joint states, camera, trajectory, ground truth
 make sim CAGE=st1000 CELL=test_stand_short  # lab test stand: real cage on sawhorses, robot at the short side (or test_stand_long)
+make sim CAGE=stl1000 CELL=test_stand_short SIM_ARGS="viewer:=true moveit:=true" # bundled STL + MoveIt Plan/Execute in MuJoCo
+
+# Cell URDF, including weld_tcp (configs/weld_head/dummy_torch.yaml)
+make urdf CELL=test_stand_short        # -> data/urdf/cell.urdf
 
 # Real robot over EGM (docs/real_robot.md)
 make real-mock                         # real stack with mock hardware (no robot)
+make real-mock REAL_ARGS="moveit:=true" # dry-run MoveIt planning/execution in RViz
 make egm-fake  &  make real            # real driver against a fake ABB controller
-make real REAL_ARGS="twin:=true"       # REAL ROBOT (start CtrlWeldEGM.mod on the controller)
+make real REAL_ARGS="moveit:=true twin:=true" # physical robot + twin; follow docs/real_robot.md first
 make jog JOINT=joint_6 DELTA=5 CONFIRM=1  # first-motion test: one joint, 5 deg and back, 5 deg/s
 
 # RealSense D405 (docs/camera.md)

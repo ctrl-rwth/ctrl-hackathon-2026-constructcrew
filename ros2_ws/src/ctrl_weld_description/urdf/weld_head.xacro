@@ -17,8 +17,8 @@
                      three posed in tool0
   Visual = nominal primitives. Collision = the same primitives inflated by
   `margin` (radius / half-size); the nozzle is inflated by `nozzle_tip_margin`
-  only past its tip so the wire tip can reach the work. The torch body collision
-  is one cylinder of body_diameter (the largest part) over the whole body.
+  only past its tip so the wire tip can reach the work. The torch body uses a
+  rectangular housing visual and one inflated box collision envelope.
   Box sizes / centres are passed as "x y z" strings.
   No <inertial> here: build_cell_urdf() puts the whole tooldata load (head incl.
   camera, configs/weld_head `load`) on weld_adapter (frame = tool0); every other
@@ -117,9 +117,10 @@
     </joint>
     <link name="${prefix}torch_body">
       <xacro:property name="rear_len" value="${max(body_length - body_connector_length - body_front_length, 1e-4)}"/>
+      <!-- The rear torch grip is a rectangular housing, not a tube. -->
       <visual>
         <origin xyz="0 0 ${rear_len / 2.0}" rpy="0 0 0"/>
-        <geometry><cylinder radius="${body_rear_diameter / 2.0}" length="${rear_len}"/></geometry>
+        <geometry><box size="${body_rear_diameter} ${body_diameter} ${rear_len}"/></geometry>
         <material name="ctrl_weld_torch_dark"/>
       </visual>
       <xacro:if value="${body_connector_length > 0}">
@@ -138,7 +139,7 @@
       </xacro:if>
       <collision>
         <origin xyz="0 0 ${body_length / 2.0}" rpy="0 0 0"/>
-        <geometry><cylinder radius="${body_diameter / 2.0 + margin}" length="${body_length + 2 * margin}"/></geometry>
+        <geometry><box size="${body_rear_diameter + 2 * margin} ${body_diameter + 2 * margin} ${body_length + 2 * margin}"/></geometry>
       </collision>
     </link>
 
@@ -221,8 +222,42 @@
           material="ctrl_weld_torch_alu"/>
       <xacro:ctrl_weld_box_geom size="${tb_arm_size}" xyz="${tb_arm_xyz}" margin="${margin}"
           material="ctrl_weld_torch_alu"/>
-      <xacro:ctrl_weld_box_geom size="${tb_clamp_size}" xyz="${tb_clamp_xyz}" margin="${margin}"
-          material="ctrl_weld_torch_alu"/>
+      <!-- Split clamp around the torch: four visible rails leave the black
+           housing visible through the opening. Keep one conservative outer-box
+           collision so the simulator/planner retain a simple safe envelope. -->
+      <xacro:property name="clamp_s" value="${[float(v) for v in str(tb_clamp_size).split()]}"/>
+      <xacro:property name="clamp_p" value="${[float(v) for v in str(tb_clamp_xyz).split()]}"/>
+      <xacro:property name="clamp_wall" value="0.006"/>
+      <xacro:property name="clamp_x" value="${clamp_s[0]}"/>
+      <xacro:property name="clamp_y" value="${clamp_s[1]}"/>
+      <xacro:property name="clamp_z" value="${clamp_s[2]}"/>
+      <xacro:property name="clamp_cx" value="${clamp_p[0]}"/>
+      <xacro:property name="clamp_cy" value="${clamp_p[1]}"/>
+      <xacro:property name="clamp_cz" value="${clamp_p[2]}"/>
+      <visual>
+        <origin xyz="${clamp_cx} ${clamp_cy - clamp_y / 2 + clamp_wall / 2} ${clamp_cz}"/>
+        <geometry><box size="${clamp_x} ${clamp_wall} ${clamp_z}"/></geometry>
+        <material name="ctrl_weld_torch_alu"/>
+      </visual>
+      <visual>
+        <origin xyz="${clamp_cx} ${clamp_cy + clamp_y / 2 - clamp_wall / 2} ${clamp_cz}"/>
+        <geometry><box size="${clamp_x} ${clamp_wall} ${clamp_z}"/></geometry>
+        <material name="ctrl_weld_torch_alu"/>
+      </visual>
+      <visual>
+        <origin xyz="${clamp_cx - clamp_x / 2 + clamp_wall / 2} ${clamp_cy} ${clamp_cz}"/>
+        <geometry><box size="${clamp_wall} ${clamp_y - 2 * clamp_wall} ${clamp_z}"/></geometry>
+        <material name="ctrl_weld_torch_alu"/>
+      </visual>
+      <visual>
+        <origin xyz="${clamp_cx + clamp_x / 2 - clamp_wall / 2} ${clamp_cy} ${clamp_cz}"/>
+        <geometry><box size="${clamp_wall} ${clamp_y - 2 * clamp_wall} ${clamp_z}"/></geometry>
+        <material name="ctrl_weld_torch_alu"/>
+      </visual>
+      <collision>
+        <origin xyz="${tb_clamp_xyz}"/>
+        <geometry><box size="${clamp_x + 2 * margin} ${clamp_y + 2 * margin} ${clamp_z + 2 * margin}"/></geometry>
+      </collision>
     </link>
 
     <!-- Camera block between the adapter and the wrist camera (link frame = box centre) -->

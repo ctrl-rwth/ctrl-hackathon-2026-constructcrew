@@ -10,6 +10,8 @@ cp -r <main checkout>/data/hackathon/challenges/weld-the-cage data/hackathon/cha
 
 make cage CONFIG=st1000                          # import -> data/cages/st1000_s0.json (prints validation)
 make sim CAGE=st1000 CELL=test_stand_short       # robot at the short side (as in the lab photo)
+make sim CAGE=stl1000 CELL=test_stand_short SIM_ARGS="viewer:=true" # ABB + bundled STL in MuJoCo window
+make sim CAGE=stl1000 CELL=test_stand_short SIM_ARGS="viewer:=true moveit:=true" # MoveIt Plan/Execute drives MuJoCo
 make sim CAGE=st1000 CELL=test_stand_long SIM_ARGS="rviz:=true twin:=true"   # robot at the long side
 make sim-smoke CAGE=st1000 CELL=test_stand_short # headless check
 make urdf CELL=test_stand_long                   # cell URDF -> data/urdf/cell.urdf
@@ -24,6 +26,24 @@ The importer reads `cage-model/ST1000.glb`. It does not need PXML or Rhino:
 3. Each sphere in the `crossings` node is assigned to its two nearest bars. The crossing frame follows the generator convention: `bar_ids = (inner, outer)`, `normal` points outward, and `point` is the touching point of the two bar surfaces.
 
 The importer checks the result against the `expect:` block and fails if a value does not match.
+
+The bundled `assets/cages/ST1000_bars_mm.stl` is supported as `CAGE=stl1000`
+(or by passing its `.stl` path). It contains only disconnected bar tube segments and
+has no crossing markers, so the importer scales millimetres to metres, chains
+the segments into bars, then infers crossings from touching bar centrelines.
+Tie/weld states and placement use the `st1000` YAML settings and the supplied
+seed. The GLB remains the validated option because it includes explicit crossing
+markers.
+
+With `moveit:=true`, MoveIt reads the same joint states as the sim and sends its
+`FollowJointTrajectory` execution goals to the MuJoCo controller. In RViz's
+MotionPlanning panel, use **Plan** then **Execute**; the MuJoCo viewer mirrors
+the resulting motion. MoveIt currently plans against the robot and stand model;
+the cage STL is visible in MuJoCo but is not yet part of MoveIt's collision scene.
+The physical robot uses the same generated MoveIt/controller configuration via
+`make real REAL_ARGS="moveit:=true"`; that launch keeps wall time and applies the
+real velocity and acceleration caps from the robot YAML. Follow the staged
+checks in [real_robot.md](real_robot.md) before starting that launch.
 
 | Check | Result |
 |---|---|

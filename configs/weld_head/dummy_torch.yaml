@@ -55,8 +55,8 @@ adapter:          # flange adapter, coaxial with tool0
   diameter: 0.063        # m, aluminium disc (estimate)
   thickness: 0.025       # m, ring + disc, tool0 z = 0 .. thickness (estimate)
 body:             # straight torch body along tool0 z, from the adapter face to the neck
-  diameter: 0.050          # m, knurled connector nut; the collision cylinder uses it for the whole body (estimate)
-  rear_diameter: 0.040     # m, rear part (inside the hose connector box) (estimate)
+  diameter: 0.060          # m, max square-housing / connector envelope (photo + tape estimate)
+  rear_diameter: 0.055     # m, width of the rectangular rear torch housing (photo estimate)
   connector_length: 0.040  # m, black knurled connector nut (estimate)
   front_diameter: 0.032    # m, front taper into the neck (estimate)
   front_length: 0.030      # m (estimate)
@@ -65,7 +65,7 @@ neck:             # black swan neck: lead -> arc -> straight, diameter constant
   angle_deg: 22.0          # deg, only used without `tcp:` (bend about tool0 y)
   lead_length: 0.030       # m, straight along tool0 z before the bend (estimate)
   bend_radius: 0.060       # m, centre-line radius of the bend (estimate)
-  bend_segments: 4         # cylinder chords that approximate the arc
+  bend_segments: 12        # cylinder chords that approximate the measured smooth swan-neck arc
   straight_length: 0.080   # m, straight after the bend, along the TCP z axis (estimate)
   diameter: 0.022          # m (estimate)
 nozzle:           # silver gas nozzle (contact tip inside), coaxial with the TCP z axis
@@ -87,7 +87,7 @@ torch_bracket:    # aluminium clamp bracket: adapter -> torch (boxes, centres in
     size: [0.014, 0.040, 0.070]   # m (estimate)
     xyz: [-0.100, 0.0, 0.060]     # m (z 0.025 .. 0.095)
   clamp:          # jaw around the torch behind the knurled connector
-    size: [0.070, 0.060, 0.035]   # m (estimate)
+    size: [0.085, 0.080, 0.035]   # m, outer dimensions estimated from the ruler photos
     xyz: [-0.136, 0.0, 0.0775]    # m, on the torch axis (z 0.060 .. 0.095)
 
 camera_bracket:   # aluminium block between the adapter face and the D405 back.

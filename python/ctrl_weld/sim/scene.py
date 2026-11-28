@@ -413,7 +413,7 @@ def build_cell_scene(
 
 
 def load_cage(cage: str | None, seed: int = 0) -> Cage | None:
-    """``"none"``/``""``/None -> no cage; ``*.json`` -> load; else generator config."""
+    """Load no cage, a JSON cage, a supported STL, or a generator config."""
     if cage is None or cage.strip().lower() in {"", "none"}:
         return None
     from pathlib import Path
@@ -423,6 +423,15 @@ def load_cage(cage: str | None, seed: int = 0) -> Cage | None:
         if not path.exists():
             raise FileNotFoundError(f"cage JSON {cage!r} not found")
         return Cage.load(path)
+    if cage.lower() == "stl1000" or cage.lower().endswith(".stl"):
+        from ctrl_weld.cage.importer import import_stl
+
+        path = (
+            "assets/cages/ST1000_bars_mm.stl"
+            if cage.lower() == "stl1000"
+            else cage
+        )
+        return import_stl(path, seed)
     from ctrl_weld.cage.generator import generate_from_config
 
     return generate_from_config(cage, seed)
