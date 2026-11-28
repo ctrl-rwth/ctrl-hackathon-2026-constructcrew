@@ -847,36 +847,30 @@ class LocalizeNode(Node):
             # along the tool axis through the pre-pose to the hover / weld pose
             # (same arm configuration); back out the same lines.
             r_use = meas[t.model_id]
-            if closeup:
-                r2, why, q = self._closeup(loc, r_use, q)
-                rec["closeup"] = why
-                if r2 is None:
-                    rec["result"] = f"not welded ({why})"
-                    log.warning(
-                        f"visit {k + 1}/{len(targets)}: crossing {t.model_id} {rec['result']}"
-                    )
-                    out.append(rec)
-                    continue
-                r_use = r2
-            if weld:
-                cands = weld_targets(
-                    r_use,
-                    radius[r_use.bar_ids[0]],
-                    radius[r_use.bar_ids[1]],
+
+            def candidates(r: RefinedCrossing) -> list:
+                if not weld:
+                    return [target(r)]
+                return weld_targets(
+                    r,
+                    radius[r.bar_ids[0]],
+                    radius[r.bar_ids[1]],
                     float(p["weld_tilt_deg"]),
                     float(p["weld_standoff"]),
                     float(p["approach"]),
                     prefer=str(p["weld_prefer"]),
                 )
-            else:
-                cands = [target(r_use)]
+
+            cands = candidates(r_use)
             # Candidate (quadrant) x tool roll about its axis: the first for
             # which the travel pose has IK and the straight approach plans
             # from it (plan only).
             q_high = None
+            roll = 0.0
             for cand in cands:
                 for k_roll in range(4):
-                    tr = _rolled(cand, k_roll * np.pi / 2)
+                    roll = k_roll * np.pi / 2
+                    tr = _rolled(cand, roll)
                     Th = tr.T_world_tcp.copy()
                     Th[:3, 3] -= tr.T_world_tcp[:3, 2] * float(p["transit"])
                     qh = self._ik(Th, q)
@@ -904,6 +898,25 @@ class LocalizeNode(Node):
                 continue
             self.moveit.move_joints(q_high, f"high {t.model_id}")
             q = q_high
+            if closeup:
+                # Close-up from the travel pose itself (already in the weld /
+                # hover orientation, camera ~0.45 m from the crossing), then
+                # the same quadrant and roll at the refined crossing.
+                r2, why, _ = self._closeup(loc, r_use, q, move=False)
+                rec["closeup"] = why
+                if r2 is None:
+                    rec["result"] = f"not welded ({why})"
+                    log.warning(
+                        f"visit {k + 1}/{len(targets)}: crossing {t.model_id} {rec['result']}"
+                    )
+                    out.append(rec)
+                    continue
+                z0 = t.T_world_tcp[:3, 2]
+                t = _rolled(
+                    max(candidates(r2), key=lambda c: float(c.T_world_tcp[:3, 2] @ z0)),
+                    roll,
+                )
+                rec["target"] = t.T_world_tcp[:3, 3].tolist()
             down = self._straight(
                 t.T_world_pre, f"pre {t.model_id}"
             ) and self._straight(t.T_world_tcp, f"hover {t.model_id}")
@@ -939,18 +952,21 @@ class LocalizeNode(Node):
         return out
 
     def _closeup(
-        self, loc: Any, r: RefinedCrossing, q: np.ndarray
+        self, loc: Any, r: RefinedCrossing, q: np.ndarray, move: bool = True
     ) -> tuple[RefinedCrossing | None, str, np.ndarray]:
-        """Camera ``closeup_standoff`` right above crossing ``r``, one frame,
+        """One frame of crossing ``r`` (``move``: first put the camera
+        ``closeup_standoff`` right above it; else from where the robot is),
         refine this crossing again (global pose kept). Returns the new
-        measurement (None if not OK), a note and the joints."""
+        measurement (None if SKIP), a note and the joints."""
         p = self.p
         point, n = r.point, r.normal
-        eye = point + n * float(p["closeup_standoff"])
-        T_cam = look_at(eye, point, (1.0, 0.0, 0.0))
-        q_new = self._move_to(T_cam @ self._T_cam_tcp, q, f"look {r.model_id}")
-        if q_new is None:
-            return None, "close-up pose unreachable", q
+        q_new = q
+        if move:
+            eye = point + n * float(p["closeup_standoff"])
+            T_cam = look_at(eye, point, (1.0, 0.0, 0.0))
+            q_new = self._move_to(T_cam @ self._T_cam_tcp, q, f"look {r.model_id}")
+            if q_new is None:
+                return None, "close-up pose unreachable", q
         if not self._capture:
             return r, "dry run", q_new
         self._wait_node_time(float(p["settle"]))
