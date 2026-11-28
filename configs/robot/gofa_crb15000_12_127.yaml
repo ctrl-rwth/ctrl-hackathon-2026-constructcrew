@@ -69,7 +69,7 @@ motion:
   # by the localize node on every IK solution. Home: joint_4 = joint_6 = 0.
   joint_window_deg:
     joint_4: [-90.0, 90.0]
-    joint_6: [-135.0, 135.0]
+    joint_6: [-90.0, 90.0]
   max_acceleration:            # rad/s^2, conservative estimates (not published by ABB)
     joint_1: 3.0
     joint_2: 3.0
