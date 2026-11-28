@@ -35,7 +35,7 @@ stand:
 cage_support:
   # Support frame = cage frame: centre of the cage footprint on top of the
   # sawhorse beams (z = underside of the bars), x along the cage's 1.80 m side.
-  xyz: [0.87, 0.0, -0.38]    # m: x = 0.30 gap + 0.57 half bar width; same height as test_stand_short
+  xyz: [0.87, 0.0, -0.1303]  # m: x = 0.30 gap + 0.57 half bar width (estimate: measure at the long edge); z MEASURED at the short edge 2026-11-28 (same sawhorses)
   yaw: 1.5708                # rad: cage x (1.80 m side) along world y
   sawhorse:
     positions: [-0.50, 0.50]   # m, sawhorse centres along support x (cage long axis)
