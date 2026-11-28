@@ -275,3 +275,23 @@ def test_pacer() -> None:
     assert p.dropped == pytest.approx(0.99)
     fast = RealTimePacer(0.002, rtf=0.0, max_steps=7)
     assert fast.steps_due(0.0, 0.0) == 7
+
+
+def test_test_stand_cell_places_cage_on_sawhorses() -> None:
+    from ctrl_weld.hardware import load_cell_config
+
+    cell = load_cell_config("test_stand_long")
+    cage = generate_from_config("beam", 0)
+    scene = build_cell_scene(cell=cell, cage=cage)
+    np.testing.assert_allclose(scene.cage.T_world_cage, cell.cage_support.matrix())
+    m = scene.model
+    data = mujoco.MjData(m)
+    mujoco.mj_kinematics(m, data)
+    np.testing.assert_allclose(
+        data.xpos[m.body(CAGE_BODY).id], cell.cage_support.xyz, atol=1e-9
+    )
+    # Stand + sawhorses: colliding TABLE geoms with their URDF colours.
+    names = {m.geom(g).name for g in scene.geoms_of("table", colliding=True)}
+    assert {"sawhorse_0_beam_collision", "stand_top_plate_collision"} <= names
+    beam = m.geom("sawhorse_0_beam").id
+    assert m.geom_rgba[beam][0] > 0.8  # light wood, not the grey table material

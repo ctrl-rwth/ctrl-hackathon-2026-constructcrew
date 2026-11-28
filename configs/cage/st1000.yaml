@@ -1,0 +1,53 @@
+# nesseler ST1000 column-base cage (weld-the-cage challenge), imported from the
+# organizers' 3D model instead of generated. Loaded by ctrl_weld.cage.importer
+# through ctrl_weld.cage.generator.generate_from_config (`type: model`).
+# Units: metres, radians. Cage frame: x along the 1.80 m side, y across
+# (1.20 m), z up; origin at the centre of the bars' footprint, z = 0 at the
+# underside of the bottom bars (= top of the sawhorse beams).
+#
+# The model is gitignored challenge data: copy
+#   <main checkout>/data/hackathon/challenges/weld-the-cage/
+# to data/hackathon/challenges/weld-the-cage/ of this checkout (docs/test_stand.md).
+type: model
+
+model:
+  path: data/hackathon/challenges/weld-the-cage/cage-model/ST1000.glb  # repo-relative or absolute
+  rebar_node: rebar              # GLB node: bar tubes (one prism per leg / bend chord)
+  crossings_node: crossings      # GLB node: one sphere per crossing
+  outline_node: concrete_outline # GLB node: concrete outline (validation only)
+  chain_tol: 0.0015              # [m] max gap between chained tube end points
+  crossing_tol: 0.005            # [m] max |centreline gap - (r_a + r_b)| at a crossing
+
+# Facts from the challenge README; the import fails if they do not hold.
+expect:
+  crossings: 374
+  bars: 28
+  diameters_mm: {"12": 28}       # all bars 12 mm
+  # Centreline lengths of the imported polylines. The README's 4.47 m / 3.22 m
+  # are cut lengths (PXML: sum of outer leg dimensions, 4472 / 3222 mm); the
+  # centreline with the model's chorded 90 deg bends (R 30 mm) is ~0.16 m shorter.
+  bar_lengths_m: {4.312: 11, 3.069: 17}
+  length_tol_m: 0.005            # [m]
+  outline_extent_m: [1.80, 1.20, 0.40]  # concrete outline, cage frame x, y, z
+
+# Default placement in the world (robot base) frame. The cell config
+# (configs/cell/test_stand_*.yaml, `cage_support`) overrides it in the sim, RViz
+# and twin; this is the "robot at the short side" pose of test_stand_short.
+placement:
+  xyz: [1.17, 0.0, -0.385]       # [m]
+  rpy: [0.0, 0.0, 0.0]           # [rad]
+
+# Unknown on the real cage: "tied just enough to stand". Seeded like the
+# generator; set both fractions to 0 for an all-open cage. Each tie wire is
+# ~80 MuJoCo capsules and render time grows ~linearly with the geom count
+# (~13 ms per 1000 geoms here): 0.10 (37 ties) keeps the sim camera usable,
+# 0.30 drops it to ~6 Hz wall.
+states:
+  pattern: corners               # corners | random | checker
+  tied_fraction: 0.10
+  welded_fraction: 0.0
+
+ties:
+  styles: {snap: 0.5, saddle: 0.5}
+  wire_radius: 0.0007            # [m]
+  pigtail_length: [0.012, 0.025] # [m]

@@ -2,7 +2,8 @@
 
     python -m ctrl_weld.cage.generate --config beam --seed 0 [--out PATH] [--stl PATH]
 
-``--config`` is a name in ``configs/cage/`` or a path to a YAML file. The
+``--config`` is a name in ``configs/cage/`` or a path to a YAML file
+(``type: model`` configs such as ``st1000`` import a real cage model). The
 default output is ``data/cages/<config>_s<seed>.json`` in the repo.
 """
 
@@ -53,6 +54,16 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError:
         shown = out
     print(f"{summary(cage)} -> {shown}")
+    report = cage.meta.get("import")
+    if report:  # imported model: validation numbers
+        print(
+            f"  import: {report['n_segments']} mesh tubes -> {report['n_bars']} bars "
+            f"(diameters mm: {report['diameters_mm']}), {report['n_crossings']} "
+            f"crossings; bars extent {report['bars_extent_m']} m, outline "
+            f"{report['outline_extent_m']} m; max crossing gap "
+            f"{report['max_crossing_gap_m'] * 1e3:.3f} mm, max offset to model "
+            f"point {report['max_point_offset_m'] * 1e3:.3f} mm"
+        )
     return 0
 
 

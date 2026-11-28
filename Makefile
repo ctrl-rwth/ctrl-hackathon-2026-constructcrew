@@ -68,16 +68,18 @@ clean: ## Remove this checkout's colcon build tree.
 .PHONY: cage
 CONFIG ?= beam
 SEED ?= 0
-cage: ## Generate a cage: CONFIG=beam|mat|<yaml> SEED=<n> -> data/cages/.
+cage: ## Generate a cage: CONFIG=beam|mat|st1000|<yaml> SEED=<n> -> data/cages/ (st1000: imported model).
 	$(RUN) python3 -m ctrl_weld.cage.generate --config $(CONFIG) --seed $(SEED)
 
 # Cell description: robot + weld head + camera + table from configs/.
 ROBOT ?= gofa_crb15000_12_127
 CAMERA ?= d405
 WELD_HEAD ?= dummy_torch
-urdf: ## Cell URDF from configs -> data/urdf/cell.urdf (ROBOT= CAMERA= WELD_HEAD=).
+# Cell layout: default | test_stand_short | test_stand_long (configs/cell).
+CELL ?= default
+urdf: ## Cell URDF from configs -> data/urdf/cell.urdf (ROBOT= CAMERA= WELD_HEAD= CELL=).
 	$(RUN) python3 -m ctrl_weld.description --robot $(ROBOT) --camera $(CAMERA) \
-	  --weld-head $(WELD_HEAD) --out data/urdf/cell.urdf
+	  --weld-head $(WELD_HEAD) --cell $(CELL) --out data/urdf/cell.urdf
 
 # MoveIt config (ros2_ws/src/ctrl_weld_moveit_config/config) from the robot YAML + cell URDF.
 moveit-config: ## Regenerate the MoveIt config: ROBOT= CAMERA= WELD_HEAD= (SRDF, pick_ik, limits, Pilz).
@@ -86,11 +88,11 @@ moveit-config: ## Regenerate the MoveIt config: ROBOT= CAMERA= WELD_HEAD= (SRDF,
 
 # Phase 3: MuJoCo cell sim (ctrl_weld_bringup/launch/sim.launch.py).
 SIM_ARGS ?=
-sim: build ## MuJoCo cell sim: CAGE=beam|mat|<json>|none SEED=n [SIM_ARGS="rviz:=true twin:=true"].
-	$(RUN) ros2 launch ctrl_weld_bringup sim.launch.py cage:=$(or $(CAGE),beam) seed:=$(SEED) $(SIM_ARGS)
+sim: build ## MuJoCo cell sim: CAGE=beam|mat|st1000|<json>|none SEED=n CELL=default|test_stand_short|test_stand_long [SIM_ARGS=...].
+	$(RUN) ros2 launch ctrl_weld_bringup sim.launch.py cage:=$(or $(CAGE),beam) seed:=$(SEED) cell:=$(CELL) $(SIM_ARGS)
 
-sim-smoke: build ## Headless sim smoke test (joint_states, RGB-D, FJT, gt/cage, RTF).
-	$(RUN) env CAGE=$(or $(CAGE),beam) SEED=$(SEED) SIM_ARGS='$(SIM_ARGS)' \
+sim-smoke: build ## Headless sim smoke test (joint_states, RGB-D, FJT, gt/cage, RTF); CAGE= SEED= CELL=.
+	$(RUN) env CAGE=$(or $(CAGE),beam) SEED=$(SEED) SIM_ARGS='cell:=$(CELL) $(SIM_ARGS)' \
 	  bash /ws/ros2_ws/src/ctrl_weld_bringup/scripts/sim_smoke.sh
 
 # Live twin (Phase 4). VIZ_ARGS are ros2 launch args, e.g.

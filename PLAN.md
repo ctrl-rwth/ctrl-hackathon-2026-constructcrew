@@ -74,6 +74,7 @@ Hard rules taken over from `ctrl_insulation/AGENTS.md`:
 
 **P3 – MuJoCo cell and sim node**
 - `MjSpec` scene: the CRB 15000 converted from xacro → URDF → MJCF, plus the weld head, wrist camera, table and cage. Bars are capsules; tie wires are small twisted capsule loops.
+- Lab test stand (`configs/cell/test_stand_{short,long}.yaml`, `docs/test_stand.md`): movable stand, floor and two sawhorses in the cell URDF (RViz, MoveIt, MuJoCo, twin); the real ST1000 cage is imported from the organizers' GLB (`make cage CONFIG=st1000`: 28 bars Ø12, 374 crossings) and placed on the sawhorses at a configurable xyz + yaw.
 - Depth noise model from the camera YAML: axial σ(z), edge dropout, flying pixels, dropout on thin structures.
 - The sim node publishes `/joint_states`, RGB-D and `camera_info`, provides the FJT action server and `/sim/gt/crossings`, and publishes tf for the camera.
 - Done when: `make sim` runs headless at real-time factor ≥ 1, and a smoke test sends a trajectory and receives a depth frame.

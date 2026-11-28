@@ -290,15 +290,22 @@ def build_cell_urdf(
     weld_head: WeldHeadArg = "dummy_torch",
     cell: CellArg = "default",
 ) -> str:
-    """Full cell URDF (world, table, robot, weld head, wrist camera, inertials).
+    """Full cell URDF (world, stand, floor, sawhorses, robot, weld head, camera).
+
+    The stand column comes from ``cell.urdf.xacro``; floor, stand details and
+    the cage sawhorses (:mod:`ctrl_weld.cell`) are added to the link ``table``.
+    Robot link inertials are added from the robot config.
 
     Mesh URIs stay ``package://`` (RViz, robot_state_publisher); see
     :mod:`ctrl_weld.sim.robot_mjcf` for the MuJoCo conversion.
     """
-    robot_cfg = _robot(robot)
+    from ctrl_weld.cell import add_cell_parts
+
+    robot_cfg, cell_cfg = _robot(robot), _cell(cell)
     urdf = run_xacro(
-        cell_xacro_path(), cell_xacro_args(robot_cfg, camera, weld_head, cell)
+        cell_xacro_path(), cell_xacro_args(robot_cfg, camera, weld_head, cell_cfg)
     )
+    urdf = add_cell_parts(urdf, cell_cfg)  # floor, stand details, sawhorses
     urdf = add_inertials(urdf, robot_cfg.sim.inertials)
     model = UrdfModel(urdf)
     missing_joints = [j for j in robot_cfg.joint_names if j not in model.joints]

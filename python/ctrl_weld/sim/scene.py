@@ -7,7 +7,8 @@ and adds
 - the wrist camera re-defined from the camera YAML intrinsics (``fx, fy, cx, cy``
   exactly, ROS pixel-centre convention), so the published ``camera_info`` K is
   exactly what the renderer produces,
-- the cage as **static** geoms on a body ``cage`` at ``Cage.T_world_cage``:
+- the cage as **static** geoms on a body ``cage`` at ``Cage.T_world_cage``
+  (with a cell ``cage_support``: on the sawhorses, :func:`ctrl_weld.cell.place_cage`):
   bars as one capsule per polyline segment, tie wires as thin capsule chains
   (polyline decimated to ``tie_tolerance`` / ``tie_max_segment``), weld beads as
   ellipsoids.
@@ -33,6 +34,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from ctrl_weld.cage.model import Cage
+from ctrl_weld.cell import place_cage
 from ctrl_weld.description import CameraArg, CellArg, RobotArg, WeldHeadArg
 from ctrl_weld.hardware import (
     CameraConfig,
@@ -256,8 +258,8 @@ def _add_lights_and_materials(spec: mujoco.MjSpec, cell: CellConfig) -> None:
         name="floor_tex",
         type=mujoco.mjtTexture.mjTEXTURE_2D,
         builtin=mujoco.mjtBuiltin.mjBUILTIN_CHECKER,
-        rgb1=[0.32, 0.33, 0.35],
-        rgb2=[0.26, 0.27, 0.29],
+        rgb1=[0.58, 0.32, 0.23],  # terracotta tiles (lab photo)
+        rgb2=[0.52, 0.28, 0.20],
         width=512,
         height=512,
     )
@@ -283,8 +285,14 @@ def _add_lights_and_materials(spec: mujoco.MjSpec, cell: CellConfig) -> None:
         conaffinity=0,
         group=VISUAL_GROUP,
     )
+    # Stand, floor slab and sawhorses keep their URDF colours (ctrl_weld.cell);
+    # only geoms the importer left at MuJoCo's default grey get the table material.
     for geom in spec.geoms:
-        if geom.parent.name == "table" and geom.group == VISUAL_GROUP:
+        if (
+            geom.parent.name == "table"
+            and geom.group == VISUAL_GROUP
+            and np.allclose(geom.rgba, [0.5, 0.5, 0.5, 1.0])
+        ):
             geom.material = "table_mat"
             geom.rgba = list(TABLE_RGBA)
 
@@ -372,6 +380,7 @@ def build_cell_scene(
     robot_cfg = robot if isinstance(robot, RobotConfig) else load_robot_config(robot)
     cam_cfg = camera if isinstance(camera, CameraConfig) else load_camera_config(camera)
     cell_cfg = cell if isinstance(cell, CellConfig) else load_cell_config(cell)
+    cage = place_cage(cage, cell_cfg)
     rm = build_robot_spec(robot_cfg, cam_cfg, weld_head, cell_cfg)
     spec = rm.spec
 

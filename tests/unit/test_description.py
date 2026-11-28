@@ -128,6 +128,27 @@ def test_weld_head_shape() -> None:
 
 
 @needs_xacro
+def test_test_stand_cell_urdf() -> None:
+    """Stand details, floor and sawhorses are geometry of the static link `table`."""
+    urdf = build_cell_urdf(cell="test_stand_short")
+    model = UrdfModel(urdf)
+    table = model.links["table"]
+    visuals = {v.name: v for v in table.visuals}
+    assert {
+        "floor_slab",
+        "stand_top_plate",
+        "sawhorse_0_beam",
+        "sawhorse_1_leg_pp",
+    } <= set(visuals)
+    # Named materials resolve to colours (RViz, Rerun twin).
+    assert visuals["sawhorse_0_beam"].color[0] > 0.8
+    # Every part also has a collision element (MoveIt, MuJoCo).
+    assert len(table.element.findall("collision")) == len(table.visuals)
+    default = UrdfModel(build_cell_urdf()).links["table"]
+    assert not any("sawhorse" in (v.name or "") for v in default.visuals)
+
+
+@needs_xacro
 def test_cli_writes_file(tmp_path) -> None:
     out = tmp_path / "cell.urdf"
     assert main(["--camera", "d405", "--out", str(out)]) == 0

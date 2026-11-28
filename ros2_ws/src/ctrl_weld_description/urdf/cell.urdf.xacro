@@ -89,11 +89,13 @@
   <xacro:include filename="weld_head.xacro"/>
   <xacro:include filename="wrist_camera.xacro"/>
 
-  <material name="ctrl_weld_table"><color rgba="0.55 0.45 0.35 1.0"/></material>
+  <material name="ctrl_weld_table"><color rgba="0.1 0.1 0.11 1.0"/></material>
 
   <link name="world"/>
 
-  <!-- Table: top surface at world z = 0 by default -->
+  <!-- Stand column (link `table`, historic name): top surface at world z = 0 by default.
+       build_cell_urdf() adds the floor, stand details and the cage sawhorses from
+       configs/cell to this link (ctrl_weld.cell). -->
   <joint name="world-table" type="fixed">
     <parent link="world"/>
     <child link="table"/>
