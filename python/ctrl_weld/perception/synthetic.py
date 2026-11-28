@@ -1,7 +1,7 @@
 """Virtual depth camera for perception development, independent of MuJoCo.
 
 Raycasts (Open3D ``RaycastingScene``) against the debug mesh of a cage
-(:func:`ctrl_weld.cage.mesh.cage_mesh`) plus an optional table plane and applies
+(:func:`ctrl_weld.cage.mesh.cage_mesh`) and applies
 a stereo-like depth noise model. The MuJoCo sim produces the same kind of
 frames later; perception only consumes :class:`Frame` (depth, K, pose).
 
@@ -53,18 +53,15 @@ from ctrl_weld.geometry import transform_points, unit
 # --- per-pixel labels (simulation ground truth, for debugging/metrics only) --
 
 LABEL_NONE = -1  # no hit / invalid
-LABEL_TABLE = -2  # support plane
 LABEL_TIE_BASE = 100_000  # tie wire at crossing c: LABEL_TIE_BASE + c
 LABEL_BEAD_BASE = 200_000  # weld bead at crossing c: LABEL_BEAD_BASE + c
 # Bars use their own id (0 <= id < LABEL_TIE_BASE).
 
 
 def label_kind(label: int) -> tuple[str, int]:
-    """Decode a pixel label into ``(kind, id)``; kind in none/table/bar/tie/bead."""
+    """Decode a pixel label into ``(kind, id)``; kind in none/bar/tie/bead."""
     if label == LABEL_NONE:
         return "none", -1
-    if label == LABEL_TABLE:
-        return "table", -1
     if label >= LABEL_BEAD_BASE:
         return "bead", label - LABEL_BEAD_BASE
     if label >= LABEL_TIE_BASE:
@@ -265,9 +262,6 @@ class CageScene:
     def build(
         cls,
         cage: Cage,
-        table: bool = True,
-        table_z: float = 0.0,
-        table_pad: float = 0.5,
     ) -> CageScene:
         scene = o3d.t.geometry.RaycastingScene()
         labels: list[int] = []
@@ -298,23 +292,6 @@ class CageScene:
                 cage_mesh(sub, world=True),
                 LABEL_BEAD_BASE + bead.crossing_id,
                 2 * float(bead.radii.min()),
-            )
-        if table:
-            lo, hi = cage_mesh(cage, world=True).bounds
-            x0, y0 = lo[:2] - table_pad
-            x1, y1 = hi[:2] + table_pad
-            v = np.array(
-                [
-                    [x0, y0, table_z],
-                    [x1, y0, table_z],
-                    [x1, y1, table_z],
-                    [x0, y1, table_z],
-                ]
-            )
-            add(
-                trimesh.Trimesh(v, [[0, 1, 2], [0, 2, 3]], process=False),
-                LABEL_TABLE,
-                np.inf,
             )
         return cls(scene, np.asarray(labels, dtype=np.int64), thick)
 
@@ -457,13 +434,12 @@ def scan(
     camera: CameraModel | None = None,
     seed: int = 0,
     noise: NoiseModel | None = None,
-    table: bool = True,
     with_points: bool = True,
 ) -> list[Frame]:
     """Render one noisy depth frame per camera pose (seeded)."""
     camera = camera or CameraModel.d405()
     noise = NoiseModel() if noise is None else noise
-    scene = CageScene.build(cage, table=table)
+    scene = CageScene.build(cage)
     seqs = np.random.SeedSequence(int(seed)).spawn(len(poses))
     return [
         render_frame(scene, camera, T, noise, np.random.default_rng(s), with_points)

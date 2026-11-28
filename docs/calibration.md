@@ -7,7 +7,7 @@ Set the real board in `configs/calib/checkerboard.yaml`:
 - **`squares`:** the printed squares per side, `[cols, rows]`. The default board has 7 × 8 squares; the detector uses the inner corners, 6 × 7. The two counts must differ.
 - **`square_size`:** in m. Measure the printed squares with calipers over several squares and divide; don't trust the print scale.
 
-Mount the board flat and rigid (glue it to a plate), fixed on the table. It must not move during the session.
+Mount the board flat and rigid (glue it to a plate), fixed in place (for example on the cage or a sawhorse). It must not move during the session.
 
 Check the config on one image: `make camera-snap`, then `make calib-detect IMAGE=data/camera/<time>/color.png`. This writes `*_corners.png` with the detected corners drawn.
 

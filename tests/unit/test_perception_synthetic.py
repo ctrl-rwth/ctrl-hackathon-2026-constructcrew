@@ -60,7 +60,7 @@ def test_look_at_is_optical_frame() -> None:
 def test_exact_scan_hits_the_bar_surface() -> None:
     cage = one_bar_cage()
     T = look_at([0.3, 0.0, 0.35], [0.3, 0.0, 0.05], up=[0.0, 1.0, 0.0])
-    (f,) = scan(cage, [T], CameraModel.d405(0.25), noise=NoiseModel.none(), table=False)
+    (f,) = scan(cage, [T], CameraModel.d405(0.25), noise=NoiseModel.none())
     assert f.points_world is not None and len(f.points_world) > 100
     p = f.points_world
     d = np.linalg.norm(p[:, [0, 2]] - [0.3, 0.05], axis=1)  # distance to the axis
@@ -74,9 +74,9 @@ def test_noise_is_seeded_and_scales_with_depth() -> None:
     cage = one_bar_cage()
     T = look_at([0.3, 0.0, 0.35], [0.3, 0.0, 0.05], up=[0.0, 1.0, 0.0])
     cam = CameraModel.d405(0.25)
-    a = scan(cage, [T], cam, seed=1, table=True)[0].depth
-    b = scan(cage, [T], cam, seed=1, table=True)[0].depth
-    c = scan(cage, [T], cam, seed=2, table=True)[0].depth
+    a = scan(cage, [T], cam, seed=1)[0].depth
+    b = scan(cage, [T], cam, seed=1)[0].depth
+    c = scan(cage, [T], cam, seed=2)[0].depth
     assert np.array_equal(a, b) and not np.array_equal(a, c)
     nm = NoiseModel()
     assert nm.sigma(0.5) > nm.sigma(0.2) > 0

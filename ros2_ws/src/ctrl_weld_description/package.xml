@@ -3,7 +3,7 @@
 <package format="3">
   <name>ctrl_weld_description</name>
   <version>0.1.0</version>
-  <description>ctrl_weld cell description: config-driven robot + parametric weld head + wrist camera + table (xacro), view launch.</description>
+  <description>ctrl_weld cell description: config-driven robot + parametric weld head + wrist camera + stand (xacro), view launch.</description>
   <maintainer email="noreply@example.com">ctrl_weld</maintainer>
   <license>Apache-2.0</license>
 

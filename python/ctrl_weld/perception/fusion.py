@@ -3,8 +3,9 @@
 Steps: drop flying (mixed) pixels in each depth image, back-project it with
 its ``K`` and ``T_world_cam`` (optionally every ``stride``-th pixel), crop to a workspace AABB, voxel-average
 (per frame first, then across frames, so each fused point knows how many
-frames saw it), remove the support plane (RANSAC, accepted only near the
-expected table height) and statistical outliers (Open3D).
+frames saw it) and remove statistical outliers (Open3D). The cage lies on
+sawhorses with nothing under it, so there is no support plane to remove;
+use the workspace crop to drop the floor and the sawhorses.
 
 Frames: input depth is z-depth [m] in the optical (RDF) camera frame; the output
 is in the world (robot base) frame [m].
@@ -35,16 +36,6 @@ class FusionParams:
     min_support: int = 1  # keep voxels seen by at least this many frames [-]
     crop_min: tuple[float, float, float] | None = None  # workspace AABB min [m]
     crop_max: tuple[float, float, float] | None = None  # workspace AABB max [m]
-    remove_plane: bool = True  # RANSAC support-plane removal
-    table_z: float = 0.0  # expected world height of the support plane [m]
-    table_tol: float = 0.015  # accept a plane only within this of table_z [m]
-    plane_dist: float = (
-        0.008  # remove points below plane + this [m] (table noise at 0.5 m is ~2.5 mm)
-    )
-    plane_max_tilt_deg: float = 10.0  # accepted plane normal vs world z [deg]
-    plane_iterations: int = 300  # RANSAC iterations [-]
-    plane_min_points: int = 300  # minimum plane inliers [-]
-    plane_subsample: int = 4  # fit the plane on every n-th near-table point [-]
     outlier_neighbors: int = 12  # statistical outlier removal: k [-]
     outlier_std: float = 3.0  # ... and std ratio [-] (0 disables)
     seed: int = 0  # Open3D RANSAC seed
@@ -75,7 +66,6 @@ class FusedCloud:
     ranges: NDArray[np.float64] | None = (
         None  # mean point-camera distance per point [m]
     )
-    plane: NDArray[np.float64] | None = None  # (a, b, c, d), normal up
     timings: dict[str, float] = field(default_factory=dict)
 
     def __len__(self) -> int:
@@ -157,7 +147,6 @@ def fuse_frames(
     t0 = time.perf_counter()
     raw: list[tuple[NDArray[np.float64], NDArray[np.float64]]] = []
     centers = []
-    near_table = []
     for f in frames:
         depth = remove_flying_pixels(f.depth, p.flying_dz)
         pts, _ = backproject(depth, f.K, f.T_world_cam, p.stride)
@@ -165,23 +154,11 @@ def fuse_frames(
         centers.append(c)
         pts = pts[_crop_mask(pts, p.crop_min, p.crop_max)]
         raw.append((pts, c))
-        if p.remove_plane:
-            near = np.abs(pts[:, 2] - p.table_z) < p.table_tol + p.plane_dist
-            near_table.append(pts[near][:: p.plane_subsample])
     timings["backproject"] = time.perf_counter() - t0
-
-    # Support plane first (on a subsample), so the table never gets voxelised.
-    t1 = time.perf_counter()
-    plane = None
-    if p.remove_plane and near_table:
-        plane = fit_support_plane(np.vstack(near_table), p)
-    timings["plane"] = time.perf_counter() - t1
 
     t2 = time.perf_counter()
     keys_l, pts_l, view_l, rng_l, w_l = [], [], [], [], []
     for pts, c in raw:
-        if plane is not None:
-            pts = pts[pts @ plane[:3] + plane[3] > p.plane_dist]
         if len(pts) == 0:
             continue
         view = c - pts
@@ -231,41 +208,8 @@ def fuse_frames(
         support.astype(np.int64),
         np.asarray(centers).reshape(-1, 3),
         ranges,
-        plane,
         timings,
     )
-
-
-def fit_support_plane(
-    points: NDArray[np.float64], p: FusionParams
-) -> NDArray[np.float64] | None:
-    """RANSAC plane among points near ``p.table_z``; ``None`` unless it is
-    near-horizontal, within ``p.table_tol`` of ``table_z`` and big enough.
-
-    The height prior keeps a flat bar grid (a mat's lower layer) from being
-    mistaken for the table when the table itself is out of view.
-    """
-    near = points[np.abs(points[:, 2] - p.table_z) < p.table_tol + p.plane_dist]
-    near = near[:: max(1, len(near) // 200_000)]
-    if len(near) < p.plane_min_points:
-        return None
-    o3d.utility.random.seed(int(p.seed))
-    pcd = o3d.geometry.PointCloud(o3d.utility.Vector3dVector(near))
-    model, inliers = pcd.segment_plane(p.plane_dist, 3, p.plane_iterations)
-    if len(inliers) < p.plane_min_points:
-        return None
-    n = np.asarray(model[:3], dtype=np.float64)
-    d = float(model[3])
-    s = np.linalg.norm(n)
-    n, d = n / s, d / s
-    if n[2] < 0:
-        n, d = -n, -d
-    if np.degrees(np.arccos(np.clip(n[2], -1, 1))) > p.plane_max_tilt_deg:
-        return None
-    height = -d / n[2]  # plane z at x = y = 0
-    if abs(height - p.table_z) > p.table_tol:
-        return None
-    return np.r_[n, d]
 
 
 def frames_to_world(frames: Sequence[Frame], stride: int = 1) -> NDArray[np.float64]:
@@ -277,7 +221,6 @@ def frames_to_world(frames: Sequence[Frame], stride: int = 1) -> NDArray[np.floa
 __all__ = [
     "FusedCloud",
     "FusionParams",
-    "fit_support_plane",
     "frames_to_world",
     "fuse_frames",
     "remove_flying_pixels",

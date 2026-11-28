@@ -29,7 +29,7 @@ def test_voxel_keys_unique_per_voxel() -> None:
     assert k[0] == k[1] and len(set(k.tolist())) == 3
 
 
-def test_fused_frames_land_in_world_and_drop_table() -> None:
+def test_fused_frames_land_in_world() -> None:
     cage = Cage([Bar(0, [[0.4, -0.15, 0.05], [0.4, 0.15, 0.05]], R)], [])
     poses = [
         look_at([0.4, 0.0, 0.35], [0.4, 0.0, 0.05], up=[0.0, 1.0, 0.0]),
@@ -37,10 +37,9 @@ def test_fused_frames_land_in_world_and_drop_table() -> None:
     ]
     frames = scan(cage, poses, CameraModel.d405(0.25), noise=NoiseModel.none())
     fc = fuse_frames(frames, FusionParams(voxel=0.001, outlier_std=0.0))
-    assert fc.plane is not None and abs(fc.plane[3]) < 1e-3  # table z = 0
     assert len(fc) > 200
     d = np.linalg.norm(fc.points[:, [0, 2]] - [0.4, 0.05], axis=1)
-    assert np.percentile(np.abs(d - R), 95) < 1e-3  # all on the bar, no table
+    assert np.percentile(np.abs(d - R), 95) < 1e-3  # all on the bar
     assert fc.ranges is not None and np.all((fc.ranges > 0.2) & (fc.ranges < 0.4))
     # view directions point from the surface to a camera (outward hemisphere)
     out = fc.points - np.column_stack(

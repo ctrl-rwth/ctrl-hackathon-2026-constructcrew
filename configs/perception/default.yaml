@@ -11,10 +11,6 @@ fusion:
   voxel: 0.0015              # voxel averaging edge [m]
   crop_min: null             # workspace AABB min, world [m] (null = no crop)
   crop_max: null             # workspace AABB max, world [m]
-  remove_plane: true         # RANSAC table removal
-  table_z: 0.0               # expected table height in world [m]
-  table_tol: 0.015           # accept a plane only within this of table_z [m]
-  plane_dist: 0.008          # remove points below plane + this [m]
   outlier_neighbors: 12      # statistical outlier removal k [-]
   outlier_std: 3.0           # ... std ratio [-] (0 disables)
 
