@@ -31,8 +31,8 @@
   <xacro:arg name="wh_adapter_ring_diameter" default="0.085"/>
   <xacro:arg name="wh_adapter_ring_thickness" default="0.01"/>
   <xacro:arg name="wh_body_diameter" default="0.05"/>
-  <xacro:arg name="wh_body_length" default="0.1332877711301084"/>
-  <xacro:arg name="wh_body_xy" default="-0.136070127145983 0.0001709581068637671"/>
+  <xacro:arg name="wh_body_length" default="0.12923946676315076"/>
+  <xacro:arg name="wh_body_xy" default="-0.13900437750756017 0.00013345386636056853"/>
   <xacro:arg name="wh_body_rear_diameter" default="0.04"/>
   <xacro:arg name="wh_body_connector_length" default="0.04"/>
   <xacro:arg name="wh_body_front_diameter" default="0.032"/>
@@ -45,8 +45,8 @@
   <xacro:arg name="wh_neck_length" default="0.08"/>
   <xacro:arg name="wh_neck_diameter" default="0.022"/>
   <xacro:arg name="wh_nozzle_length" default="0.075"/>
-  <xacro:arg name="wh_nozzle_diameter" default="0.025"/>
-  <xacro:arg name="wh_wire_stickout" default="0.015"/>
+  <xacro:arg name="wh_nozzle_diameter" default="0.022"/>
+  <xacro:arg name="wh_wire_stickout" default="0.02"/>
   <xacro:arg name="wh_tcp_rpy" default="8.673617379884035e-19 -1.1102230246251565e-16 -0.010348361537184155"/>
   <xacro:arg name="wh_cable_box_size" default="0.05 0.042 0.075"/>
   <xacro:arg name="wh_cable_box_xyz" default="-0.14 0.0 0.0475"/>

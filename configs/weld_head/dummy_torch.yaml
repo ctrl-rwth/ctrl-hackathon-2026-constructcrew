@@ -70,8 +70,8 @@ neck:             # black swan neck: lead -> arc -> straight, diameter constant
   diameter: 0.022          # m (estimate)
 nozzle:           # silver gas nozzle (contact tip inside), coaxial with the TCP z axis
   length: 0.075     # m, incl. the knurled sleeve (estimate)
-  diameter: 0.025   # m, outer diameter (estimate)
-wire_stickout: 0.015  # m, nozzle end -> wire tip along the nozzle axis (~CTWD 15 mm)
+  diameter: 0.022   # m, outer diameter (MEASURED 2026-11-28)
+wire_stickout: 0.020  # m, nozzle end -> wire tip along the nozzle axis (MEASURED 2026-11-28)
 
 cable_box:        # black hose-package connector box on the torch rear, on the torch axis
   # The torch axis is at tool0 x ~ -0.136, y ~ 0 (derived from the TCP; a unit
