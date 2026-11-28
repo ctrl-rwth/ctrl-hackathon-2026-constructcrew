@@ -20,7 +20,7 @@ define DEFERRED
 endef
 
 .PHONY: help setup build doctor test test-py test-ros lint format shell up down clean \
-        urdf moveit-config sim sim-smoke viz viz-fake viz-demo eval eval-loc loc-sim localize loc-smoke loc-node loc-replay demo \
+        urdf moveit-config sim sim-smoke viz viz-fake viz-demo eval eval-loc loc-sim localize loc-smoke loc-node loc-go loc-abort loc-replay demo \
         real real-mock egm-fake jog egm-proto \
         camera-udev camera-list camera-snap camera-view camera camera-ros-snap camera-viewer \
         calib-capture calib-solve calib-detect robot-state egm-safety-test
@@ -128,6 +128,12 @@ localize: ## Trigger one localization (survey + cage pose + crossings + hover vi
 LOC_NODE_ARGS ?=
 loc-node: build ## Localize node against a running real stack (`make real REAL_ARGS="moveit:=true cell:=..."`); CELL=test_stand_short LOC_NODE_ARGS="-p visit:=false -p save_dir:=/ws/data/scans/s1".
 	$(RUN) ros2 run ctrl_weld_localization localize_node --ros-args -p use_sim_time:=false -p cell:=$(or $(CELL),test_stand_short) $(LOC_NODE_ARGS)
+
+loc-go: ## Run the move the localize node planned and showed in RViz (confirm_moves:=true).
+	$(RUN) ros2 service call /ctrl_weld/localize_go std_srvs/srv/Trigger
+
+loc-abort: ## Cancel the pending move and stop the localization run.
+	$(RUN) ros2 service call /ctrl_weld/localize_abort std_srvs/srv/Trigger
 
 loc-replay: ## Re-run localization offline on saved survey frames: SESSION=data/scans/<name> [LOC_ARGS="--crossings top"].
 	$(RUN) python3 -m ctrl_weld.localization.replay $(SESSION) $(LOC_ARGS)

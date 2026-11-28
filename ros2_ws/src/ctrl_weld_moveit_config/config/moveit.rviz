@@ -37,10 +37,11 @@ Visualization Manager:
       Move Group Namespace: ""
       Robot Description: robot_description
       Planning Scene Topic: /monitored_planning_scene
-      # Only the orange goal state is drawn (current robot: RobotModel above).
+      # Planned moves replay as a looping ghost robot (preview before
+      # `make loc-go`); the current robot is the RobotModel above.
       Planned Path:
-        Loop Animation: false
-        Show Robot Visual: false
+        Loop Animation: true
+        Show Robot Visual: true
         Show Trail: false
         State Display Time: 0.05 s
         Trajectory Topic: /display_planned_path
@@ -61,6 +62,18 @@ Visualization Manager:
         Show Joint Torques: false
         Show Manipulability: false
         TextHeight: 0.08
+      Value: true
+    # Localize node preview: planned TCP path (green / red = refused), its
+    # lowest height above the expected cage top, the expected cage top face.
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Localize preview
+      Enabled: true
+      Topic:
+        Depth: 5
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /ctrl_weld/localize_markers
       Value: true
     - Class: rviz_default_plugins/TF
       Name: TF

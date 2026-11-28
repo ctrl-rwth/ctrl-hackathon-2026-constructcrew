@@ -57,10 +57,12 @@ home:
   joint_6: 0.0          # rad (0 deg)
 
 # Demo safety: MoveIt / executor scale the URDF joint limits by these factors.
-# Never raise them to make a demo pass (AGENTS.md rule 4).
+# Never raise them to make a demo pass (AGENTS.md rule 4). 0.50 set by the
+# operator (2026-11-28); on the real robot every joint is still capped at
+# real.max_joint_velocity / max_joint_acceleration and by the RAPID speed cap.
 motion:
-  velocity_scaling: 0.25       # fraction of URDF velocity limits
-  acceleration_scaling: 0.25   # fraction of max_acceleration
+  velocity_scaling: 0.50       # fraction of URDF velocity limits
+  acceleration_scaling: 0.50   # fraction of max_acceleration
   max_acceleration:            # rad/s^2, conservative estimates (not published by ABB)
     joint_1: 3.0
     joint_2: 3.0

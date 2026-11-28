@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import numpy as np
@@ -88,6 +88,8 @@ class MoveItClient:
         self.vel = float(velocity_scaling)
         self.acc = float(acceleration_scaling)
         self.frame = frame
+        # Called with (RobotTrajectory, label) before every execution.
+        self.before_execute: Callable[[Any, str], None] | None = None
         cb = ReentrantCallbackGroup()
         self.ik = node.create_client(GetPositionIK, "/compute_ik", callback_group=cb)
         self.scene = node.create_client(
@@ -180,15 +182,32 @@ class MoveItClient:
                 ]
             )
         ]
-        goal.planning_options.plan_only = False
+        goal.planning_options.plan_only = True
         goal.planning_options.replan = False
         handle = _wait(self.move.send_goal_async(goal), 15.0, "move_action goal")
         if not handle.accepted:
             raise MoveItError(f"move {label!r}: move_action goal rejected")
-        result = _wait(handle.get_result_async(), timeout, "move_action result")
+        result = _wait(handle.get_result_async(), 30.0, "move_action result")
         code = result.result.error_code.val
         if code != MoveItErrorCodes.SUCCESS:
-            raise MoveItError(f"move {label!r} failed: MoveItErrorCodes {code}", code)
+            raise MoveItError(f"plan {label!r} failed: MoveItErrorCodes {code}", code)
+        self.execute_planned(result.result.planned_trajectory, label, timeout)
+
+    def execute_planned(self, traj: Any, label: str, timeout: float = 120.0) -> None:
+        """Run ``before_execute(traj, label)`` (preview / confirmation; may raise
+        to cancel), then execute exactly this trajectory."""
+        if self.before_execute is not None:
+            self.before_execute(traj, label)
+        goal = ExecuteTrajectory.Goal(trajectory=traj)
+        handle = _wait(
+            self.execute.send_goal_async(goal), 15.0, "execute_trajectory goal"
+        )
+        if not handle.accepted:
+            raise MoveItError(f"{label!r}: execute_trajectory rejected")
+        result = _wait(handle.get_result_async(), timeout, "execute_trajectory result")
+        code = result.result.error_code.val
+        if code != MoveItErrorCodes.SUCCESS:
+            raise MoveItError(f"{label!r} failed: MoveItErrorCodes {code}", code)
 
     def move_cartesian(
         self,

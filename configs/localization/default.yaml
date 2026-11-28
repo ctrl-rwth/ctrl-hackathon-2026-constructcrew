@@ -9,13 +9,13 @@ model:
 
 # Survey scan over the prior envelope (section 4 of the plan).
 survey:
-  standoff: 0.35            # m, camera height above the top face of the cage
+  standoff: 0.42            # m, camera height above the top face of the cage (the TCP is ~0.28 m in front of the lens: ~0.14 m above the top)
   tilt_deg: 10.0            # deg, raster views tilt alternately +- this about the image x axis
   step: [0.40, 0.26]        # m, raster step on the top face: across / along the robot->cage direction (15 views on ST1000; 0.30/0.22 = 21 views, ~13% more crossings seen at the reach edge)
   margin: 0.20              # m, prior footprint grown by this (how far the cage may have moved)
   min_reach: 0.35           # m, min horizontal camera distance from the robot base
   max_reach: 1.00           # m, max horizontal camera distance from the robot base (rough; IK checks later)
-  corner_views: 2           # oblique views toward the nearest reachable predicted cage corners
+  corner_views: 0           # oblique views toward the nearest predicted cage corners (0: the raster already sees the near edge; oblique views brought the torch lowest)
   corner_elevation_deg: 50.0  # deg, elevation of the corner views (90 = straight down)
 
 # Global pose (section 3.1): grid-aware hypotheses + point-to-axis ICP.

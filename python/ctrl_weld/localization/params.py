@@ -31,13 +31,13 @@ class ModelParams:
 
 @dataclass(frozen=True)
 class SurveyParams:
-    standoff: float = 0.35  # m
+    standoff: float = 0.42  # m
     tilt_deg: float = 10.0
     step: tuple[float, float] = (0.40, 0.26)  # m
     margin: float = 0.20  # m
     min_reach: float = 0.35  # m
     max_reach: float = 1.00  # m
-    corner_views: int = 2
+    corner_views: int = 0
     corner_elevation_deg: float = 50.0
 
 

@@ -47,18 +47,22 @@ import rclpy
 from ctrl_weld.cage.generator import generate_from_config
 from ctrl_weld.cage.grid import grid_indices
 from ctrl_weld.cell import place_cage
-from ctrl_weld.geometry import transform_points
+from ctrl_weld.description import build_cell_urdf
+from ctrl_weld.geometry import transform_points, transform_vectors
 from ctrl_weld.hardware import load_camera_config, load_cell_config, load_robot_config
+from ctrl_weld.localization.global_pose import GlobalPose
 from ctrl_weld.localization.model_prior import ModelPrior
 from ctrl_weld.localization.params import LocalizationParams
-from ctrl_weld.localization.pipeline import localize
-from ctrl_weld.localization.refine import OK
+from ctrl_weld.localization.pipeline import Localization, localize
+from ctrl_weld.localization.refine import OK, RefinedCrossing
 from ctrl_weld.localization.survey import survey_views
 from ctrl_weld.localization.visit import hover_targets, visit_order
 from ctrl_weld.perception.fusion import FusionParams, fuse_frames
 from ctrl_weld.perception.synthetic import CameraModel
+from ctrl_weld.urdf import UrdfModel
 from ctrl_weld.viz.ros_convert import camera_info_to_K
 from geometry_msgs.msg import PoseStamped, TransformStamped
+from moveit_msgs.msg import DisplayTrajectory
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
 from rclpy.duration import Duration
 from rclpy.executors import MultiThreadedExecutor
@@ -75,6 +79,7 @@ from sensor_msgs.msg import CameraInfo, Image, JointState
 from std_msgs.msg import Header, String
 from std_srvs.srv import Trigger
 from tf2_ros import Buffer, StaticTransformBroadcaster, TransformListener
+from visualization_msgs.msg import Marker, MarkerArray
 
 from ctrl_weld_localization import convert
 from ctrl_weld_localization.moveit_client import (
@@ -121,6 +126,11 @@ PARAMS: dict[str, Any] = {
     "ik_attempts": 4,  # extra random IK seeds per pose (pick_ik is randomised)
     "ik_timeout": 1.0,  # s per IK call
     "save_dir": "",  # if set: each run writes <save_dir>/run_<UTC time>/ (meta.json, view_NN.npz, report.json)
+    "confirm_moves": False,  # plan each move, show it (RViz + log), wait for `make loc-go` / `make loc-abort`
+    "capture": True,  # False = dry run: survey motions without the camera, then visits at the PRIOR crossing positions
+    "min_survey_clearance": 0.08,  # m, refuse a survey / travel move whose TCP goes lower above the expected cage top
+    "corner_views": -1,  # oblique corner views; < 0: localization config
+    "weld_head": "dummy_torch",  # configs/weld_head/<name> (for the TCP path preview)
     "survey_standoff": 0.0,  # m, camera height above the prior top face; 0 = localization config
     "envelope_clearance": 0.005,  # m, survey collision box top above the prior top face (raise it on the real robot)
 }
@@ -144,17 +154,25 @@ class LocalizeNode(Node):
         self.camera_cfg = load_camera_config(p["camera"])
         self.cell = load_cell_config(p["cell"])
         self.params = LocalizationParams.load(p["localization"])
+        sv = self.params.survey
         if float(p["survey_standoff"]) > 0:
-            self.params = dataclasses.replace(
-                self.params,
-                survey=dataclasses.replace(
-                    self.params.survey, standoff=float(p["survey_standoff"])
-                ),
-            )
+            sv = dataclasses.replace(sv, standoff=float(p["survey_standoff"]))
+        if int(p["corner_views"]) >= 0:
+            sv = dataclasses.replace(sv, corner_views=int(p["corner_views"]))
+        self.params = dataclasses.replace(self.params, survey=sv)
+        self.urdf = UrdfModel.from_string(
+            build_cell_urdf(self.robot, self.camera_cfg, p["weld_head"], self.cell)
+        )
         model = generate_from_config(str(p["cage"]), 0)
         self.model = place_cage(model, self.cell)  # prior pose = the cell's support
         self.prior = ModelPrior.from_cage(self.model, self.params.model.sample_step)
         self.layer = grid_indices(self.model)
+        # Expected cage top (world z) from the prior: the reference for clearances.
+        self.top_z = float(
+            transform_points(self.model.T_world_cage, self.prior.footprint())[
+                :, 2
+            ].max()
+        )
 
         self._lock = threading.Lock()
         self._run_lock = threading.Lock()
@@ -215,6 +233,22 @@ class LocalizeNode(Node):
             self._on_trigger,
             callback_group=MutuallyExclusiveCallbackGroup(),
         )
+        self._go = threading.Event()
+        self._abort = threading.Event()
+        ctl = ReentrantCallbackGroup()
+        self.create_service(
+            Trigger, pipe["localize_go"], self._on_go, callback_group=ctl
+        )
+        self.create_service(
+            Trigger, pipe["localize_abort"], self._on_abort, callback_group=ctl
+        )
+        self.pub_markers = self.create_publisher(
+            MarkerArray, pipe["localize_markers"], LATCHED
+        )
+        self.pub_display = self.create_publisher(
+            DisplayTrajectory, topics["pipeline"]["planned_path"], 10
+        )
+        self.moveit.before_execute = self._before_execute
         if p["auto_start"]:
             threading.Thread(target=self._auto, daemon=True).start()
         self.get_logger().info(
@@ -234,6 +268,99 @@ class LocalizeNode(Node):
     def _on_info(self, msg: CameraInfo) -> None:
         with self._lock:
             self._info = msg
+
+    def _on_go(self, _req: Trigger.Request, res: Trigger.Response):
+        self._go.set()
+        res.success, res.message = True, "go"
+        return res
+
+    def _on_abort(self, _req: Trigger.Request, res: Trigger.Response):
+        self._abort.set()
+        self._go.set()
+        res.success, res.message = True, "abort requested"
+        return res
+
+    # ------------------------------------------------------------ preview
+    def _tcp_path(self, traj: Any) -> np.ndarray:
+        jt = traj.joint_trajectory
+        out = []
+        for pt in jt.points:
+            q = dict(zip(jt.joint_names, pt.positions, strict=False))
+            out.append(self.urdf.fk_all(q)[self.p["tcp_frame"]][:3, 3])
+        return np.asarray(out).reshape(-1, 3)
+
+    def _before_execute(self, traj: Any, label: str) -> None:
+        """Preview (markers, DisplayTrajectory, log with the lowest TCP height),
+        the survey clearance check and, with confirm_moves, the go/abort wait."""
+        log = self.get_logger()
+        if self._abort.is_set():
+            raise LocalizeError("aborted")
+        P = self._tcp_path(traj)
+        low = float(P[:, 2].min() - self.top_z) if len(P) else float("nan")
+        pts = traj.joint_trajectory.points
+        dur = convert.stamp_to_sec(pts[-1].time_from_start) if pts else 0.0
+        near_bars = label.split(" ")[0] in ("pre", "hover", "retreat")
+        bad = not near_bars and low < float(self.p["min_survey_clearance"])
+        self._show_path(P, label, low, bad)
+        disp = DisplayTrajectory(trajectory=[traj])
+        self.pub_display.publish(disp)
+        msg = (
+            f"planned {label!r}: {dur:.1f} s, TCP lowest {low * 1e3:.0f} mm "
+            f"above the expected cage top"
+        )
+        if bad:
+            raise LocalizeError(
+                msg
+                + f" < min_survey_clearance {self.p['min_survey_clearance']} m: refused"
+            )
+        if not bool(self.p["confirm_moves"]):
+            log.info(msg)
+            return
+        self._go.clear()
+        log.warning(msg + " -> `make loc-go` to run it, `make loc-abort` to stop")
+        while not self._go.wait(0.2):
+            if not rclpy.ok():
+                raise LocalizeError("shutdown")
+        if self._abort.is_set():
+            raise LocalizeError("aborted by the operator")
+
+    def _show_path(self, P: np.ndarray, label: str, low: float, bad: bool) -> None:
+        header = Header(frame_id=self.p["world_frame"])
+        header.stamp = self.get_clock().now().to_msg()
+        line = Marker(header=header, ns="planned_tcp", id=0, type=Marker.LINE_STRIP)
+        line.scale.x = 0.004
+        line.color.r, line.color.g, line.color.b, line.color.a = (
+            (1.0, 0.1, 0.1, 1.0) if bad else (0.1, 0.9, 0.2, 1.0)
+        )
+        line.points = [convert._point(p) for p in P]
+        line.pose.orientation.w = 1.0
+        text = Marker(
+            header=header, ns="planned_tcp", id=1, type=Marker.TEXT_VIEW_FACING
+        )
+        text.scale.z = 0.04
+        text.color.r = text.color.g = text.color.b = text.color.a = 1.0
+        text.text = f"{label}: TCP lowest {low * 1e3:.0f} mm above cage top"
+        text.pose.position = (
+            convert._point(P[-1] + [0.0, 0.0, 0.08]) if len(P) else text.pose.position
+        )
+        text.pose.orientation.w = 1.0
+        # Expected cage top face (prior), translucent.
+        fp = self.prior.footprint()
+        lo, hi = fp[:, :2].min(axis=0), fp[:, :2].max(axis=0)
+        top = Marker(header=header, ns="prior_cage", id=0, type=Marker.CUBE)
+        T = self.model.T_world_cage.copy()
+        T[:3, 3] = transform_points(
+            self.model.T_world_cage,
+            [0.5 * (lo[0] + hi[0]), 0.5 * (lo[1] + hi[1]), self.prior.top_z],
+        )
+        top.pose = convert.pose_msg(T)
+        top.scale.x, top.scale.y, top.scale.z = (
+            float(hi[0] - lo[0]),
+            float(hi[1] - lo[1]),
+            0.004,
+        )
+        top.color.r, top.color.g, top.color.b, top.color.a = 1.0, 0.6, 0.0, 0.35
+        self.pub_markers.publish(MarkerArray(markers=[line, text, top]))
 
     def _on_trigger(self, _req: Trigger.Request, res: Trigger.Response):
         try:
@@ -442,7 +569,15 @@ class LocalizeNode(Node):
         log = self.get_logger()
         t_start = time.monotonic()
         self.moveit.wait_ready()
-        cam, optical = self._camera_model()
+        self._abort.clear()
+        capture = bool(p["capture"])
+        if capture:
+            cam, optical = self._camera_model()
+        else:
+            cam, optical = CameraModel.d405(0.5), "camera_color_optical_frame"
+            log.warning(
+                "DRY RUN (capture:=false): no camera; visits use the PRIOR positions"
+            )
         T_cam_tcp = self._tf(optical, p["tcp_frame"])
         q_start = self._q()
         self._q_start = q_start
@@ -464,6 +599,9 @@ class LocalizeNode(Node):
                 log.warning(f"survey view {k}: no collision-free IK, skipped")
                 continue
             q = q_new
+            if not capture:
+                used.append(T_view)
+                continue
             self._wait_node_time(float(p["settle"]))
             depth, info = self._grab(self._now())
             T_wc = self._tf(
@@ -475,17 +613,27 @@ class LocalizeNode(Node):
                 self._save(len(frames) - 1, frames[-1], T_view)
             log.info(f"survey view {k + 1}/{len(views)} captured")
         t_survey = time.monotonic() - t0
-        if not frames:
+        if not used:
             raise LocalizeError("no survey view reachable")
 
         t0 = time.monotonic()
-        cloud = fuse_frames(
-            frames, FusionParams(voxel=float(p["fusion_voxel"]), outlier_std=0.0)
-        )
         ids = self._crossing_ids()
-        loc = localize(
-            cloud, self.model, T_prior, used, cam, self.params, ids, prior=self.prior
-        )
+        if capture:
+            cloud = fuse_frames(
+                frames, FusionParams(voxel=float(p["fusion_voxel"]), outlier_std=0.0)
+            )
+            loc = localize(
+                cloud,
+                self.model,
+                T_prior,
+                used,
+                cam,
+                self.params,
+                ids,
+                prior=self.prior,
+            )
+        else:
+            cloud, loc = None, self._prior_localization(ids)
         t_compute = time.monotonic() - t0
         g = loc.global_pose
         log.info(
@@ -494,7 +642,8 @@ class LocalizeNode(Node):
         )
         header = Header(frame_id=p["world_frame"])
         header.stamp = self.get_clock().now().to_msg()
-        self._publish(loc, cloud, header)
+        if cloud is not None:
+            self._publish(loc, cloud, header)
 
         # Back to the start pose with the padded envelope still in the scene,
         # then the as-built bars replace it for the visits.
@@ -524,6 +673,31 @@ class LocalizeNode(Node):
             (self._run_dir / "report.json").write_text(json.dumps(report, indent=1))
             log.info(f"saved survey + report to {self._run_dir}")
         return report
+
+    def _prior_localization(self, ids: list[int]) -> Any:
+        """Dry run: the model crossings at the prior pose, all marked OK."""
+        T = self.model.T_world_cage
+        g = GlobalPose("OK", T.copy(), 1.0, float("inf"), "dry run (prior)")
+        out = []
+        cmap = {c.id: c for c in self.model.crossings}
+        for i in ids:
+            c = cmap[i]
+            out.append(
+                RefinedCrossing(
+                    c.id,
+                    c.bar_ids,
+                    OK,
+                    ["dry run"],
+                    prior_point=transform_points(T, c.point),
+                    point=transform_points(T, c.point),
+                    dir_a=transform_vectors(T, c.dir_a),
+                    dir_b=transform_vectors(T, c.dir_b),
+                    normal=transform_vectors(T, c.normal),
+                    gap=0.0,
+                    shift=0.0,
+                )
+            )
+        return Localization(g, out)
 
     def _visit(self, loc: Any, q: np.ndarray) -> list[dict[str, Any]]:
         p = self.p
