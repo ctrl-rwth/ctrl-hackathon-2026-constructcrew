@@ -96,6 +96,7 @@ class MoveItClient:
         self.vel = float(velocity_scaling)
         self.acc = float(acceleration_scaling)
         self.frame = frame
+        self.window: dict[str, tuple[float, float]] = {}  # joint -> (min, max) rad
         # Called with (RobotTrajectory, label) before every execution.
         self.before_execute: Callable[[Any, str], None] | None = None
         cb = ReentrantCallbackGroup()
@@ -160,7 +161,11 @@ class MoveItClient:
             return None
         js = res.solution.joint_state
         pos = dict(zip(js.name, js.position, strict=False))
-        return np.array([pos[j] for j in self.joints])
+        q = np.array([pos[j] for j in self.joints])
+        for j, (lo, hi) in self.window.items():
+            if not lo <= pos[j] <= hi:
+                return None  # outside the planning window (e.g. cable wind-up)
+        return q
 
     def contacts(self, q: Sequence[float]) -> list[str]:
         """Colliding link/object pairs at joints ``q`` (diagnostics)."""

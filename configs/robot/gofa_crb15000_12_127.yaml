@@ -63,6 +63,13 @@ home:
 motion:
   velocity_scaling: 0.50       # fraction of URDF velocity limits
   acceleration_scaling: 0.50   # fraction of max_acceleration
+  # Planning window [deg] (min, max) for joints whose range would wind up the
+  # unmodelled welding cable (operator e-stop 2026-11-28: wrist spun on a weld
+  # visit). Applied to MoveIt's joint limits (IK, PTP, LIN, OMPL) and checked
+  # by the localize node on every IK solution. Home: joint_4 = joint_6 = 0.
+  joint_window_deg:
+    joint_4: [-90.0, 90.0]
+    joint_6: [-135.0, 135.0]
   max_acceleration:            # rad/s^2, conservative estimates (not published by ABB)
     joint_1: 3.0
     joint_2: 3.0

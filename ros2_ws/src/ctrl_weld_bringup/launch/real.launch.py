@@ -267,7 +267,13 @@ def _moveit_actions(robot, a: dict[str, str], remaps: list) -> list:
     # Plain cell URDF (no <ros2_control>), same geometry as robot_state_publisher.
     urdf = build_cell_urdf(robot, a["camera"], a["weld_head"], a["cell"])
     caps = (robot.real.max_joint_velocity, robot.real.max_joint_acceleration)
-    params = move_group_params(config_dir, urdf, use_sim_time=False, joint_caps=caps)
+    params = move_group_params(
+        config_dir,
+        urdf,
+        use_sim_time=False,
+        joint_caps=caps,
+        joint_window=robot.joint_window,
+    )
     rviz_params = {
         k: params[k]
         for k in (

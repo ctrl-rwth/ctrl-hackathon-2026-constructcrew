@@ -308,14 +308,23 @@ def move_group_params(
     urdf: str,
     use_sim_time: bool = True,
     joint_caps: tuple[float, float] | None = None,
+    joint_window: dict[str, tuple[float, float]] | None = None,
 ) -> dict[str, Any]:
     """Parameters for the ``move_group`` node from a generated config dir
     (same layout as ``moveit_configs_utils.MoveItConfigsBuilder``).
-    ``joint_caps`` = (max velocity rad/s, max acceleration rad/s^2) for all joints."""
+    ``joint_caps`` = (max velocity rad/s, max acceleration rad/s^2) for all
+    joints; ``joint_window`` = {joint: (min, max) rad} position limits."""
     d = Path(config_dir)
     planning = _load(d / "joint_limits.yaml")
     if joint_caps is not None:
         planning = cap_joint_limits(planning, *joint_caps)
+    for j, (lo, hi) in (joint_window or {}).items():
+        planning["joint_limits"][j] = {
+            **planning["joint_limits"][j],
+            "has_position_limits": True,
+            "min_position": float(lo),
+            "max_position": float(hi),
+        }
     planning.update(_load(d / "pilz_cartesian_limits.yaml"))
     params: dict[str, Any] = {
         "robot_description": urdf,

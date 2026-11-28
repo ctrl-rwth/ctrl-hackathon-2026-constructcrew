@@ -243,6 +243,7 @@ class LocalizeNode(Node):
             self.robot.acceleration_scaling,
             p["world_frame"],
         )
+        self.moveit.window = dict(self.robot.joint_window)
         pipe = topics["pipeline"]
         self.pub_pose = self.create_publisher(PoseStamped, pipe["cage_pose"], LATCHED)
         self.pub_crossings = self.create_publisher(
