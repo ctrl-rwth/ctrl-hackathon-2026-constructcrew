@@ -17,7 +17,8 @@ MODULE CtrlWeldEGM
 !   * Speed cap: \MaxSpeedDeviation (deg/s) is enforced by the controller on top of
 !     whatever ROS sends. 20 deg/s for first tests; raise deliberately later.
 !   * On EGM communication loss the robot stops (EGM_STOP_HOLD) and the loop
-!     restarts EGM, waiting for ROS again.
+!     restarts EGM. The ROS driver does not resume a restarted session; restart
+!     `make real` (ADR-008).
 !======================================================================================
 
     ! Max joint speed EGM may command [deg/s]. Keep low for first tests.
@@ -37,9 +38,13 @@ MODULE CtrlWeldEGM
                     \J4:=egm_cond \J5:=egm_cond \J6:=egm_cond
                     \MaxSpeedDeviation:=egm_max_speed_dev;
         TPWrite "CtrlWeldEGM: EGM active, waiting for ROS on UDP";
+        ! \CondTime must be huge: EGMRunJoint returns once the robot has met the
+        ! convergence condition for CondTime seconds (an idle robot meets it), and a
+        ! restarted session makes the patched driver stop (ADR-008). Same value as
+        ! abb_ros2's TRob1Main.mod.
         WHILE TRUE DO
             EGMRunJoint egm_id, EGM_STOP_HOLD, \J1 \J2 \J3 \J4 \J5 \J6
-                        \CondTime:=5 \RampOutTime:=5;
+                        \CondTime:=2000000 \RampOutTime:=5;
         ENDWHILE
     ERROR
         IF ERRNO = ERR_UDPUC_COMM THEN
