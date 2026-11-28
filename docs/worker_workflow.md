@@ -38,6 +38,8 @@ There are no fixed "stations". The robot can be moved on purpose or bumped by ac
 One JSON file per job under `data/jobs/` (gitignored): the IFC path and hash, the tie/weld plan, and the state of each crossing (planned, welded, tie by hand + reason, tied by worker), with timestamps. A crash or a robot move resumes where it stopped. The report (counts, reasons, time per crossing) is computed from it.
 
 ## 5. UI
+Detailed plan (architecture, screens, API, ROS interfaces, milestones UI0–UI5): [`web_ui.md`](web_ui.md).
+
 - **Web app** served from the container, usable in a browser on a computer and on a tablet (layout adapts to the screen). Small server (FastAPI) and plain HTML; the Rerun web viewer is embedded for the 3D twin.
 - **Shows:** robot state (connection, mode, joints, current action), the live D405 feed, the 3D cage with crossings coloured by state, and progress (counts and a list of crossings with their state and reason).
 - **Buttons:** load IFC, localize, start / pause / stop welding, select a region to weld, mark a crossing as tied by hand.
