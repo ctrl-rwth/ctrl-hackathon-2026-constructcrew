@@ -83,6 +83,9 @@ class LocResult:
     t_loc_s: float
     t_refine_s: float = 0.0
     crossings: list[CrossingResult] | None = None
+    bar_err_mm: list[float] | None = (
+        None  # as-built bar estimate vs ground truth, per bar (max over its points)
+    )
 
     @property
     def correct(self) -> bool:
@@ -162,6 +165,15 @@ def run_seed(
     )
     if not loc.crossings:
         return out
+    if not gt.meta["as_built"].get("sag") and not gt.meta["as_built"].get("gap_ids"):
+        est = {b.id: b for b in loc.as_built_bars(model)}
+        errs = []
+        for b in gt.bars:  # rigid per-bar shifts: points correspond one to one
+            P = transform_points(gt.T_world_cage, b.points)
+            Q = est[b.id].points
+            if len(P) == len(Q):
+                errs.append(float(np.linalg.norm(P - Q, axis=1).max() * 1e3))
+        out.bar_err_mm = errs
     ab = gt.meta["as_built"]
     gt_c = {c.id: c for c in gt.crossings}
     mod_c = {c.id: c for c in model.crossings}
@@ -238,6 +250,9 @@ def summarize_crossings(results: list[LocResult], gap_limit_mm: float) -> dict:
         "missing_bar_covered": len(missing),
         "missing_bar_skipped": sum(c.status == "SKIP" for c in missing),
         "reasons": _reason_counts(rows),
+        "as_built_bar_err_mm": _stats(
+            np.array([e for r in results for e in (r.bar_err_mm or [])])
+        ),
     }
 
 

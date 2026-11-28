@@ -208,3 +208,25 @@ def test_perturb_plants_gaps_and_records_them():
         assert 0.005 - 1e-4 <= ab["gaps"][cid] <= 0.008 + 1e-4
     others = [g for cid, g in ab["gaps"].items() if cid not in ab["gap_ids"]]
     assert max(others) < 0.005 and min(others) > -1e-6
+
+
+def test_as_built_bars_follow_the_measured_shift():
+    model = grid_cage(T=T_NOM)
+    gt = _replace_bar(model, 2, [0.0, 0.008, 0.0])
+    prior = ModelPrior.from_cage(model)
+    views = survey_views(prior, T_NOM, SurveyParams(standoff=0.35, margin=0.1))
+    frames = scan(gt, views, CAM, seed=0, noise=NoiseModel.none())
+    cloud = fuse_frames(frames, FusionParams(voxel=0.002, outlier_std=0.0))
+    loc = localize(
+        cloud, model, T_NOM, views, CAM, crossing_ids=_inner(model), prior=prior
+    )
+    assert loc.ok
+    bars = {b.id: b for b in loc.as_built_bars(model)}
+    moved = bars[2].points[0] - transform_points(
+        loc.global_pose.T_world_cage, model.bar(2).points[0]
+    )
+    assert abs(moved[1] - 0.008) < 1.5e-3
+    still = bars[0].points[0] - transform_points(
+        loc.global_pose.T_world_cage, model.bar(0).points[0]
+    )
+    assert np.linalg.norm(still) < 1.5e-3

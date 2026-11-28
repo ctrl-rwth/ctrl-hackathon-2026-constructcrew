@@ -32,6 +32,9 @@ import mujoco
 import numpy as np
 import rclpy
 from control_msgs.action import FollowJointTrajectory
+from ctrl_weld.cage.as_built import AsBuiltParams, perturb
+from ctrl_weld.cell import place_cage
+from ctrl_weld.hardware import load_cell_config
 from ctrl_weld.sim.camera import WristCamera
 from ctrl_weld.sim.runner import (
     RealTimePacer,
@@ -66,6 +69,11 @@ PARAMS: dict[str, Any] = {
     "cell": "default",  # configs/cell/<name> or path
     "cage": "beam",  # generator config name | path/to/cage.json | none
     "seed": 0,  # cage generator + depth noise seed
+    # Ground truth only (metrics; AGENTS.md rule 3): move the placed cage like a
+    # real, hand-placed one (ctrl_weld.cage.as_built.perturb). "" = off, else a
+    # JSON dict of AsBuiltParams, e.g. '{"shift": 0.1, "yaw_deg": 10}'.
+    "as_built": "",
+    "as_built_seed": -1,  # perturbation seed; < 0: use `seed`
     "topics_file": "",  # default configs/topics.yaml
     "rtf": 1.0,  # target real-time factor (<= 0: as fast as possible)
     "joint_state_rate": 200.0,  # Hz (sim time)
@@ -107,8 +115,23 @@ class SimNode(Node):
         self.topics = topics
 
         cage = load_cage(str(p["cage"]), int(p["seed"]))
+        place = True
+        if cage is not None and str(p["as_built"]).strip():
+            cage = place_cage(cage, load_cell_config(p["cell"]))
+            ab_seed = int(p["as_built_seed"])
+            cage, T_off = perturb(
+                cage,
+                int(p["seed"]) if ab_seed < 0 else ab_seed,
+                AsBuiltParams.from_dict(json.loads(str(p["as_built"]))),
+            )
+            place = False
+            self.get_logger().info(
+                "as-built cage (ground truth): offset "
+                f"{T_off[:3, 3].round(4).tolist()} m, yaw "
+                f"{np.degrees(np.arctan2(T_off[1, 0], T_off[0, 0])):.2f} deg"
+            )
         self.scene = build_cell_scene(
-            p["robot"], p["camera"], p["weld_head"], p["cell"], cage
+            p["robot"], p["camera"], p["weld_head"], p["cell"], cage, place=place
         )
         self.runner = SimRunner(
             self.scene,

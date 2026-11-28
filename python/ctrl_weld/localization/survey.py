@@ -1,9 +1,10 @@
 """Survey views for localization (plan section 4).
 
-A raster of near-top-down views over the reachable part of the prior
-footprint grown by ``margin`` (how far the cage may have moved), plus a few
-oblique views toward the nearest predicted cage corners: the outline breaks
-the grid periodicity, so the survey must see at least one corner.
+A few oblique views toward the nearest predicted cage corners (first: the
+outline breaks the grid periodicity, so the survey must see at least one
+corner), then a serpentine raster of near-top-down views over the reachable
+part of the prior footprint grown by ``margin`` (how far the cage may have
+moved).
 
 Only the prior pose is used (no measurement), so the same views work for any
 true pose within the margin. Reachability is a rough horizontal-distance
@@ -55,10 +56,21 @@ def survey_views(
     ts = np.arange(t_lo + 0.5 * st, t_hi, st)
     views: list[NDArray] = []
     down = np.array([0.0, 0.0, -1.0])
+    # Footprint grown by the margin in the cage frame (rotated rectangle).
+    fc = prior.footprint()
+    c_lo, c_hi = fc[:, :2].min(axis=0) - p.margin, fc[:, :2].max(axis=0) + p.margin
+    T_cw = np.linalg.inv(T_prior)
+
+    def on_cage(target: NDArray) -> bool:
+        q = T_cw[:3, :3] @ target + T_cw[:3, 3]
+        return bool(np.all(q[:2] >= c_lo) and np.all(q[:2] <= c_hi))
+
     for i, a in enumerate(hs):
         row = ts if i % 2 == 0 else ts[::-1]  # serpentine
         for j, b in enumerate(row):
             target = np.r_[base[:2] + a * h[:2] + b * t[:2], z_top]
+            if not on_cage(target):
+                continue
             sign = 1.0 if (i + j) % 2 == 0 else -1.0
             look = rotation_about_axis(t, np.radians(p.tilt_deg) * sign) @ down
             eye = target - p.standoff * look
@@ -66,7 +78,10 @@ def survey_views(
                 continue
             views.append(look_at(eye, target, h))
 
-    # Oblique views toward the nearest reachable predicted corners.
+    # Oblique views toward the nearest reachable predicted corners (first in
+    # the list: they reach closest to the cage, so the robot does them from
+    # the start pose and ends the survey on a top-down raster view).
+    corner_views: list[NDArray] = []
     order = np.argsort(np.linalg.norm(fp[:, :2] - base[:2], axis=1))
     added = 0
     el = np.radians(p.corner_elevation_deg)
@@ -79,10 +94,10 @@ def survey_views(
             look = unit(np.cos(el) * hor + np.sin(el) * down)
             eye = corner - p.standoff * look
             if _reach_ok(eye, base, p):
-                views.append(look_at(eye, corner, np.array([0.0, 0.0, 1.0])))
+                corner_views.append(look_at(eye, corner, np.array([0.0, 0.0, 1.0])))
                 added += 1
                 break
-    return views
+    return corner_views + views
 
 
 __all__ = ["survey_views"]

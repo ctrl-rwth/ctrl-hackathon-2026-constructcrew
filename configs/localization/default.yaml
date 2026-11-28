@@ -23,7 +23,10 @@ global:
   voxel: 0.004              # m, cloud downsampling for registration
   crop_margin: 0.30         # m, xy crop around the prior footprint (>= survey.margin)
   crop_below: 0.03          # m, keep points down to (top layer - cage height - this)
-  top_percentile: 99.5      # %, z percentile of the cropped cloud taken as the top of the cage
+  top_percentile: 99.5      # %, z percentile of the top band taken as the top of the cage
+  z_search: 0.06            # m, the top layer is searched within +- this of the prior top height
+  top_inset: 0.20           # m, ... using only points inside the prior footprint shrunk by this (cage frame; >= how far the cage may move)
+  top_band_frac: 0.2        # the top layer = highest 2 mm z band with >= this share of the densest band
   yaw_search_deg: 30.0      # deg, accepted yaw error of the prior
   shift_search: 0.25        # m, accepted in-plane translation error of the prior
   shift_step: 0.05          # m, hypothesis grid step (<= half the bar pitch)

@@ -281,6 +281,7 @@ Each milestone is a commit-sized chunk for review. Robot time is scarce (other t
   - Then move the cage about 50 mm along a straightedge, rescan and compare the pose delta.
   - Done when: repeatability ≤ 0.5 mm, move delta within 2 mm, the hover predictions look right on the twin.
 - **M4 – Sim end to end.** `localize_node`, topics, `Crossing.msg` fields, planner consumes measured crossings, `make loc-smoke` with two cage offsets.
+  - *Status 2026-11-28:* `ctrl_weld_localization` (`localize_node`, MoveIt client: collision-aware IK, OMPL joint moves, Pilz LIN), `make loc-sim / localize / loc-smoke`, sim `as_built:=` (moved cage, ground truth only), `Crossing.msg` gains `quality`, `gap`, `shift`. Visits are top-down hovers for now (the weld pose planner comes next). Lessons from the sim: the robot's own stand and arm are in the survey cloud (top height now from the inner footprint only); MoveIt's path checks were too coarse for 12 mm bars (`longest_valid_segment_fraction` 0.005 → 0.0005); the collision scene must hold the **as-built** bars (model bars shifted by their measured offsets), not the model at the global pose; travel at 120 mm above the bars and go down and up in straight lines.
   - Done when: hover error p95 ≤ 1 mm in sim, zero collisions, timings logged.
 - **M5 – Real robot, hover only.** `make real REAL_ARGS="moveit:=true"` with `robot:=real` and the speed caps unchanged (after `make egm-safety-test` passes).
   - The survey runs via the service.

@@ -133,8 +133,9 @@ def test_survey_views_reachable_and_see_a_corner():
     assert len(views) >= 3
     r = np.array([np.linalg.norm(T[:2, 3]) for T in views])
     assert np.all((r >= SURVEY.min_reach - 1e-9) & (r <= SURVEY.max_reach + 1e-9))
-    # Last view is the oblique corner view: optical axis not straight down.
-    assert views[-1][2, 2] > -0.9
+    # First view is the oblique corner view: optical axis not straight down.
+    assert views[0][2, 2] > -0.9
+    assert views[-1][2, 2] < -0.9
 
 
 def test_perturb_moves_crossings_with_bars_and_drops_missing():

@@ -222,7 +222,9 @@ def ompl_yaml(robot: RobotConfig) -> dict[str, Any]:
             "default_planner_config": "RRTConnectkConfigDefault",
             "planner_configs": ["RRTConnectkConfigDefault", "RRTstarkConfigDefault"],
             "projection_evaluator": f"joints({robot.joint_names[0]},{robot.joint_names[1]})",
-            "longest_valid_segment_fraction": 0.005,
+            # Collision checks along a path every 0.05% of the joint-space extent
+            # (a few mm at the tool): 0.5% skipped 12 mm rebar near the cage.
+            "longest_valid_segment_fraction": 0.0005,
         },
     }
 

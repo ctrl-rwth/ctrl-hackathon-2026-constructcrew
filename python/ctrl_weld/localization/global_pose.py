@@ -5,8 +5,11 @@ of the points too, so plain ICP from the prior locks onto the wrong bars as
 soon as the prior is more than half a pitch off. Instead:
 
 1. **Crop** the cloud to the prior footprint grown by ``crop_margin`` and,
-   in height, to one cage height below the measured top (``top_percentile``
-   of z). The prior is moved to the measured top height.
+   in height, to one cage height below the measured top: the highest dense
+   height band within ``z_search`` of the prior top, measured inside the
+   footprint shrunk by ``top_inset`` (the robot's own arm, its stand and
+   anything else beside or far above the cage are ignored). The prior is
+   moved to that height.
 2. **Yaw candidates:** dominant horizontal line directions of the cloud
    (per-point PCA) matched to the model's top-layer bar directions, modulo
    180 deg, within ``yaw_search_deg`` of the prior.
@@ -236,6 +239,22 @@ def _empty_ratio(
 # --- crop and candidates ------------------------------------------------------------
 
 
+def _top_height(z: NDArray, z_prior: float, p: GlobalParams) -> float:
+    """Height of the top layer: the highest dense 2 mm band within
+    ``z_search`` of the prior top (robot parts and clutter far above are
+    ignored; the sawhorses fix the height to a few cm)."""
+    near = z[np.abs(z - z_prior) <= p.z_search]
+    if len(near) < 50:
+        return float("nan")
+    lo = z_prior - p.z_search
+    nb = max(int(np.ceil(2 * p.z_search / 0.002)), 1)
+    hist, edges = np.histogram(near, bins=nb, range=(lo, lo + 2 * p.z_search))
+    dense = np.nonzero(hist >= p.top_band_frac * hist.max())[0]
+    k = int(dense.max())
+    band = near[(near >= edges[max(k - 3, 0)]) & (near <= edges[k + 1])]
+    return float(np.percentile(band, p.top_percentile))
+
+
 def _crop(
     prior: ModelPrior, points: NDArray, T_prior: NDArray, params: GlobalParams
 ) -> tuple[NDArray[np.bool_], float]:
@@ -246,7 +265,18 @@ def _crop(
     m = np.all((points[:, :2] >= lo) & (points[:, :2] <= hi), axis=1)
     if m.sum() < 50:
         return m & False, float("nan")
-    z_top = float(np.percentile(points[m, 2], params.top_percentile))
+    # Top height from the inner footprint only (shrunk by top_inset in the
+    # cage frame): the cage covers it wherever it moved within the margin,
+    # the robot base / stand top next to the cage never does.
+    fc = prior.footprint()
+    c_lo = fc[:, :2].min(axis=0) + params.top_inset
+    c_hi = fc[:, :2].max(axis=0) - params.top_inset
+    q = transform_points(invert_transform(T_prior), points)
+    inner = m & np.all((q[:, :2] >= c_lo) & (q[:, :2] <= c_hi), axis=1)
+    src = points[inner, 2] if inner.sum() >= 50 else points[m, 2]
+    z_top = _top_height(src, float(fp[:, 2].mean()), params)
+    if not np.isfinite(z_top):
+        return m & False, float("nan")
     height = prior.top_z - prior.bottom_z
     m &= points[:, 2] >= z_top - height - params.crop_below
     m &= points[:, 2] <= z_top + 0.02

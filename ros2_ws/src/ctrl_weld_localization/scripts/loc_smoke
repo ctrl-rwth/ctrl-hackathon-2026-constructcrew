@@ -1,0 +1,8 @@
+#!/usr/bin/env python3
+"""Entry point: `ros2 run ctrl_weld_localization loc_smoke` (venv python3)."""
+
+import sys
+
+from ctrl_weld_localization.loc_smoke import main
+
+sys.exit(main())

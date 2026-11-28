@@ -47,6 +47,9 @@ class GlobalParams:
     crop_margin: float = 0.30  # m
     crop_below: float = 0.03  # m
     top_percentile: float = 99.5
+    z_search: float = 0.06  # m
+    top_inset: float = 0.20  # m
+    top_band_frac: float = 0.2
     yaw_search_deg: float = 30.0
     shift_search: float = 0.25  # m
     shift_step: float = 0.05  # m

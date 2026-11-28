@@ -12,6 +12,8 @@ Frames: world = robot base. Units: m, rad.
 
 from __future__ import annotations
 
+import dataclasses
+import itertools
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -19,12 +21,12 @@ from dataclasses import dataclass, field
 import numpy as np
 from numpy.typing import NDArray
 
-from ctrl_weld.cage.model import Cage
+from ctrl_weld.cage.model import Bar, Cage
 from ctrl_weld.geometry import invert_transform, transform_points, transform_vectors
 from ctrl_weld.localization.global_pose import GlobalPose, estimate_global_pose
 from ctrl_weld.localization.model_prior import ModelPrior
 from ctrl_weld.localization.params import LocalizationParams
-from ctrl_weld.localization.refine import OK, RefinedCrossing, refine_crossings
+from ctrl_weld.localization.refine import OK, REVIEW, RefinedCrossing, refine_crossings
 from ctrl_weld.perception.fusion import FusedCloud
 from ctrl_weld.perception.synthetic import CameraModel
 
@@ -34,6 +36,7 @@ class Localization:
     global_pose: GlobalPose
     crossings: list[RefinedCrossing] = field(default_factory=list)
     timings: dict[str, float] = field(default_factory=dict)
+    measured_bar_ids: set[int] = field(default_factory=set)  # set by as_built_bars
 
     @property
     def ok(self) -> bool:
@@ -43,6 +46,55 @@ class Localization:
         out = {"OK": 0, "REVIEW": 0, "SKIP": 0}
         for r in self.crossings:
             out[r.status] += 1
+        return out
+
+    def as_built_bars(
+        self, model: Cage, statuses: Sequence[str] = (OK, REVIEW)
+    ) -> list[Bar]:
+        """Model bars in **world**, each moved by its measured placement.
+
+        A bar measured at one or more crossings (``statuses``) is translated by
+        the median offset of its fitted axes from the model axis (component
+        across the bar), the rigid hand-placement shift of
+        :mod:`ctrl_weld.cage.as_built`. Bars without a measurement stay at the
+        global pose. For the collision scene (plan section 3.3).
+        """
+        T = self.global_pose.T_world_cage
+        bars = {
+            b.id: dataclasses.replace(b, points=transform_points(T, b.points))
+            for b in model.bars
+        }
+        offsets: dict[int, list[NDArray]] = {}
+        for r in self.crossings:
+            if r.status not in statuses:
+                continue
+            for bid, fit in zip(r.bar_ids, (r.fit_a, r.fit_b), strict=True):
+                if fit.point is None or fit.direction is None:
+                    continue
+                P = bars[bid].points
+                best = None
+                for a, b in itertools.pairwise(P):
+                    d = b - a
+                    L2 = float(d @ d)
+                    if L2 < 1e-12:
+                        continue
+                    t = float(np.clip((fit.point - a) @ d / L2, 0.0, 1.0))
+                    q = a + t * d
+                    dist = float(np.linalg.norm(fit.point - q))
+                    if best is None or dist < best[0]:
+                        best = (dist, q, d / np.sqrt(L2))
+                if best is None:
+                    continue
+                off = fit.point - best[1]
+                off = off - (off @ best[2]) * best[2]
+                offsets.setdefault(bid, []).append(off)
+        out = []
+        for bid, b in bars.items():
+            if bid in offsets:
+                shift = np.median(np.asarray(offsets[bid]), axis=0)
+                b = dataclasses.replace(b, points=b.points + shift)
+            out.append(b)
+        self.measured_bar_ids = set(offsets)
         return out
 
     def as_cage(self, model: Cage, statuses: Sequence[str] = (OK,)) -> Cage:
