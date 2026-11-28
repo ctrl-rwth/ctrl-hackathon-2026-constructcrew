@@ -20,7 +20,10 @@ def _build(cls, d: dict[str, Any] | None, section: str):
         raise KeyError(f"unknown localization.{section} params: {sorted(unknown)}")
     for f in fields(cls):
         if f.name in d and isinstance(d[f.name], list):
-            d[f.name] = tuple(float(x) for x in d[f.name])
+            d[f.name] = tuple(
+                tuple(float(y) for y in x) if isinstance(x, list) else float(x)
+                for x in d[f.name]
+            )
     return cls(**d)
 
 
@@ -39,6 +42,10 @@ class SurveyParams:
     max_reach: float = 1.00  # m
     corner_views: int = 0
     corner_elevation_deg: float = 50.0
+    # Fixed scan poses in the robot base frame, (eye x, y, z, target x, y, z)
+    # [m] each: the same at every robot position, safe without a good prior.
+    # Empty = the raster over the prior footprint.
+    fixed_views: tuple[tuple[float, ...], ...] = ()
 
 
 @dataclass(frozen=True)

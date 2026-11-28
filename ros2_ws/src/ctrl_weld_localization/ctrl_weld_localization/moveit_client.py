@@ -29,7 +29,12 @@ from moveit_msgs.msg import (
     PlanningSceneWorld,
     RobotState,
 )
-from moveit_msgs.srv import ApplyPlanningScene, GetCartesianPath, GetPositionIK
+from moveit_msgs.srv import (
+    ApplyPlanningScene,
+    GetCartesianPath,
+    GetPositionIK,
+    GetStateValidity,
+)
 from rclpy.action import ActionClient
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.duration import Duration
@@ -102,6 +107,9 @@ class MoveItClient:
         self.execute = ActionClient(
             node, ExecuteTrajectory, "/execute_trajectory", callback_group=cb
         )
+        self.validity = node.create_client(
+            GetStateValidity, "/check_state_validity", callback_group=cb
+        )
 
     def wait_ready(self, timeout: float = 60.0) -> None:
         end = time.monotonic() + timeout
@@ -150,6 +158,17 @@ class MoveItClient:
         js = res.solution.joint_state
         pos = dict(zip(js.name, js.position, strict=False))
         return np.array([pos[j] for j in self.joints])
+
+    def contacts(self, q: Sequence[float]) -> list[str]:
+        """Colliding link/object pairs at joints ``q`` (diagnostics)."""
+        req = GetStateValidity.Request()
+        req.group_name = self.group
+        req.robot_state = RobotState(
+            joint_state=JointState(name=self.joints, position=[float(v) for v in q]),
+            is_diff=True,
+        )
+        res = _wait(self.validity.call_async(req), 10.0, "check_state_validity")
+        return sorted({f"{c.contact_body_1}-{c.contact_body_2}" for c in res.contacts})
 
     # ---------------------------------------------------------------- moves
     def move_joints(
@@ -209,6 +228,45 @@ class MoveItClient:
         if code != MoveItErrorCodes.SUCCESS:
             raise MoveItError(f"{label!r} failed: MoveItErrorCodes {code}", code)
 
+    def _cartesian(
+        self,
+        targets: Sequence[np.ndarray],
+        max_step: float = 0.0025,
+        speed: float = 0.02,
+        start_q: Sequence[float] | None = None,
+    ) -> Any:
+        req = GetCartesianPath.Request()
+        req.header = Header(frame_id=self.frame)
+        if start_q is None:
+            req.start_state.is_diff = True
+        else:
+            req.start_state = RobotState(
+                joint_state=JointState(
+                    name=self.joints, position=[float(v) for v in start_q]
+                ),
+                is_diff=True,
+            )
+        req.group_name = self.group
+        req.link_name = self.tip
+        req.waypoints = [pose_msg(T) for T in targets]
+        req.max_step = float(max_step)
+        req.jump_threshold = 0.0
+        req.revolute_jump_threshold = 0.1  # rad per step (a step moves a few mrad)
+        req.avoid_collisions = True
+        req.max_velocity_scaling_factor = self.vel
+        req.max_acceleration_scaling_factor = self.acc
+        req.cartesian_speed_limited_link = self.tip
+        req.max_cartesian_speed = float(speed)
+        return _wait(self.cartesian.call_async(req), 15.0, "compute_cartesian_path")
+
+    def cartesian_ok(
+        self, targets: Sequence[np.ndarray], start_q: Sequence[float]
+    ) -> bool:
+        """Can the straight lines through ``targets`` be planned from ``start_q``
+        (plan only, nothing moves)?"""
+        res = self._cartesian(targets, start_q=start_q)
+        return res.error_code.val == MoveItErrorCodes.SUCCESS and res.fraction >= 0.999
+
     def move_cartesian(
         self,
         targets: Sequence[np.ndarray],
@@ -221,21 +279,7 @@ class MoveItClient:
         IK every ``max_step`` m seeded from the previous step, collision-checked,
         joint jumps rejected), executed as one trajectory at <= ``speed`` m/s TCP.
         Raises with ``planning_failed`` if not the whole line can be planned."""
-        req = GetCartesianPath.Request()
-        req.header = Header(frame_id=self.frame)
-        req.start_state.is_diff = True
-        req.group_name = self.group
-        req.link_name = self.tip
-        req.waypoints = [pose_msg(T) for T in targets]
-        req.max_step = float(max_step)
-        req.jump_threshold = 0.0
-        req.revolute_jump_threshold = 0.1  # rad per step (a step moves a few mrad)
-        req.avoid_collisions = True
-        req.max_velocity_scaling_factor = self.vel
-        req.max_acceleration_scaling_factor = self.acc
-        req.cartesian_speed_limited_link = self.tip
-        req.max_cartesian_speed = float(speed)
-        res = _wait(self.cartesian.call_async(req), 15.0, "compute_cartesian_path")
+        res = self._cartesian(targets, max_step, speed)
         if res.error_code.val != MoveItErrorCodes.SUCCESS or res.fraction < 0.999:
             raise MoveItError(
                 f"cartesian {label!r}: only {res.fraction:.0%} of the line planned",

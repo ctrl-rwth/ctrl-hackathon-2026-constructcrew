@@ -39,6 +39,8 @@ def survey_views(
 ) -> list[NDArray[np.float64]]:
     """Camera poses ``T_world_cam`` for the survey (module docstring)."""
     p = params or SurveyParams()
+    if p.fixed_views:
+        return fixed_views(p)
     base = np.asarray(base_xyz, float)
     fp = transform_points(T_prior, prior.footprint())  # world, top face
     z_top = float(fp[:, 2].mean())
@@ -100,4 +102,16 @@ def survey_views(
     return corner_views + views
 
 
-__all__ = ["survey_views"]
+def fixed_views(p: SurveyParams) -> list[NDArray[np.float64]]:
+    """``T_world_cam`` of the fixed scan poses (robot base frame, no prior).
+    Image up = world +x (away from the robot), so the wide image axis runs
+    along world y."""
+    out = []
+    for v in p.fixed_views:
+        if len(v) != 6:
+            raise ValueError(f"fixed view {v}: need (eye x y z, target x y z)")
+        out.append(look_at(np.array(v[:3]), np.array(v[3:]), (1.0, 0.0, 0.0)))
+    return out
+
+
+__all__ = ["fixed_views", "survey_views"]

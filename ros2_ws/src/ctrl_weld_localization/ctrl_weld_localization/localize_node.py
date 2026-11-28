@@ -54,11 +54,11 @@ from ctrl_weld.localization.global_pose import GlobalPose
 from ctrl_weld.localization.model_prior import ModelPrior
 from ctrl_weld.localization.params import LocalizationParams
 from ctrl_weld.localization.pipeline import Localization, localize
-from ctrl_weld.localization.refine import OK, RefinedCrossing
+from ctrl_weld.localization.refine import OK, REVIEW, RefinedCrossing, refine_crossings
 from ctrl_weld.localization.survey import survey_views
-from ctrl_weld.localization.visit import hover_targets, visit_order
+from ctrl_weld.localization.visit import hover_target, visit_order
 from ctrl_weld.perception.fusion import FusionParams, fuse_frames
-from ctrl_weld.perception.synthetic import CameraModel
+from ctrl_weld.perception.synthetic import CameraModel, look_at
 from ctrl_weld.urdf import UrdfModel
 from ctrl_weld.viz.ros_convert import camera_info_to_K
 from geometry_msgs.msg import PoseStamped, TransformStamped
@@ -120,6 +120,8 @@ PARAMS: dict[str, Any] = {
     "line_speed": 0.02,  # m/s, TCP speed of the straight moves near the bars
     "transit": 0.12,  # m, travel height above the hover poses between crossings (moves near the bars are vertical only)
     "dwell": 1.0,  # s (node time) at each hover pose
+    "closeup": True,  # before each visit: one camera frame right above the crossing, refine it again (OK and REVIEW crossings are tried)
+    "closeup_standoff": 0.45,  # m, camera above the crossing point for the close-up (TCP ~0.17 m above it)
     "bar_margin": 0.005,  # m, collision inflation of the measured bars
     "unmeasured_bar_margin": 0.015,  # m, ... of bars with no measured crossing (model position, up to ~13 mm off)
     "return_start": True,  # move back to the start joints at the end
@@ -129,7 +131,8 @@ PARAMS: dict[str, Any] = {
     "job_file": "",  # JSON progress across runs (e.g. short edge, then long edge): done crossings are not visited again; "" = off
     "confirm_moves": False,  # plan each move, show it (RViz + log), wait for `make loc-go` / `make loc-abort`
     "capture": True,  # False = dry run: survey motions without the camera, then visits at the PRIOR crossing positions
-    "min_survey_clearance": 0.08,  # m, refuse a survey / travel move whose TCP goes lower above the expected cage top
+    "min_survey_clearance": 0.08,
+    "start_lift": 0.15,  # m, first lift the TCP straight up to this above the expected cage top  # m, refuse a survey / travel move whose TCP goes lower above the expected cage top
     "corner_views": -1,  # oblique corner views; < 0: localization config
     "weld_head": "dummy_torch",  # configs/weld_head/<name> (for the TCP path preview)
     "survey_standoff": 0.0,  # m, camera height above the prior top face; 0 = localization config
@@ -139,6 +142,16 @@ PARAMS: dict[str, Any] = {
 
 class LocalizeError(RuntimeError):
     pass
+
+
+def _rolled(t: Any, angle: float) -> Any:
+    """Hover target ``t`` with the tool rolled by ``angle`` about its z axis."""
+    R = np.eye(4)
+    c, si = np.cos(angle), np.sin(angle)
+    R[:2, :2] = [[c, -si], [si, c]]
+    return dataclasses.replace(
+        t, T_world_tcp=t.T_world_tcp @ R, T_world_pre=t.T_world_pre @ R
+    )
 
 
 class LocalizeNode(Node):
@@ -300,7 +313,7 @@ class LocalizeNode(Node):
         low = float(P[:, 2].min() - self.top_z) if len(P) else float("nan")
         pts = traj.joint_trajectory.points
         dur = convert.stamp_to_sec(pts[-1].time_from_start) if pts else 0.0
-        near_bars = label.split(" ")[0] in ("pre", "hover", "retreat")
+        near_bars = label.split(" ")[0] in ("pre", "hover", "retreat", "lift")
         bad = not near_bars and low < float(self.p["min_survey_clearance"])
         self._show_path(P, label, low, bad)
         disp = DisplayTrajectory(trajectory=[traj])
@@ -507,6 +520,24 @@ class LocalizeNode(Node):
             return False
         return True
 
+    def _ik_near(
+        self, T_world_tcp: np.ndarray, q_ref: np.ndarray, max_jump: float
+    ) -> np.ndarray | None:
+        """IK within ``max_jump`` rad of ``q_ref`` on every joint (pick_ik is
+        randomised: retried from small perturbations of ``q_ref``)."""
+        rng = np.random.default_rng(1)
+        seeds = [q_ref] + [
+            q_ref + rng.normal(0.0, 0.05, len(q_ref))
+            for _ in range(int(self.p["ik_attempts"]) + 2)
+        ]
+        for sd in seeds:
+            q = self.moveit.solve_ik(
+                T_world_tcp, sd, timeout=float(self.p["ik_timeout"])
+            )
+            if q is not None and np.abs(q - q_ref).max() <= max_jump:
+                return q
+        return None
+
     def _move_to(
         self, T_world_tcp: np.ndarray, seed: np.ndarray, label: str = ""
     ) -> np.ndarray | None:
@@ -580,6 +611,7 @@ class LocalizeNode(Node):
                 "DRY RUN (capture:=false): no camera; visits use the PRIOR positions"
             )
         T_cam_tcp = self._tf(optical, p["tcp_frame"])
+        self._T_cam_tcp, self._optical, self._capture = T_cam_tcp, optical, capture
         q_start = self._q()
         self._q_start = q_start
         T_prior = self.model.T_world_cage
@@ -588,6 +620,21 @@ class LocalizeNode(Node):
             stamp = time.strftime("%Y%m%d_%H%M%S", time.gmtime())
             self._run_dir = Path(str(p["save_dir"])) / f"run_{stamp}"
             self._save_meta(cam)
+        # Start pose may be close above the cage (the home pose is right above
+        # it on the test stand): first a straight lift to start_lift above the
+        # expected top, before the envelope goes into the scene.
+        T_now = self._tf(p["world_frame"], p["tcp_frame"])
+        want = self.top_z + float(p["start_lift"])
+        if T_now[2, 3] < want:
+            T_up = T_now.copy()
+            T_up[2, 3] = want
+            if not self._straight(T_up, "lift"):
+                raise LocalizeError(
+                    f"cannot lift the TCP straight up to {want:.3f} m (world z): "
+                    "jog it higher and retry"
+                )
+            q_start = self._q()
+            self._q_start = q_start
         self.moveit.set_objects("cage_envelope", self._envelope())
 
         frames, used, skipped = [], [], []
@@ -725,13 +772,24 @@ class LocalizeNode(Node):
         log = self.get_logger()
         radius = {b.id: b.radius for b in self.model.bars}
         T_tcp = self._tf(p["world_frame"], p["tcp_frame"])
-        targets = hover_targets(
-            loc.crossings,
-            radius,
-            float(p["hover_clearance"]),
-            float(p["approach"]),
-            x_hint=T_tcp[:3, 0],
-        )
+        closeup = bool(p["closeup"])
+        ok = (OK, REVIEW) if closeup else (OK,)
+        meas = {
+            r.model_id: r
+            for r in loc.crossings
+            if r.status in ok and r.point is not None
+        }
+
+        def target(r: RefinedCrossing):
+            return hover_target(
+                r,
+                radius[r.bar_ids[1]],
+                float(p["hover_clearance"]),
+                float(p["approach"]),
+                x_hint=T_tcp[:3, 0],
+            )
+
+        targets = [target(r) for r in meas.values()]
         job = self._load_job()
         done = set(job["done"])
         if done:
@@ -756,17 +814,41 @@ class LocalizeNode(Node):
             # Travel at the transit height (joint-space, collision-checked),
             # then straight down (Cartesian lines) through the pre-pose to the hover
             # pose, keeping the arm configuration; back up the same lines.
-            q_high = self._ik(T_high, q)
-            q_hov = None
-            if q_high is not None:
-                q_hov = self.moveit.solve_ik(
-                    t.T_world_tcp, q_high, timeout=float(self.p["ik_timeout"])
+            if closeup:
+                r2, why, q = self._closeup(loc, meas[t.model_id], q)
+                rec["closeup"] = why
+                if r2 is None:
+                    rec["result"] = f"not welded ({why})"
+                    log.warning(
+                        f"visit {k + 1}/{len(targets)}: crossing {t.model_id} {rec['result']}"
+                    )
+                    out.append(rec)
+                    continue
+                t = target(r2)
+                rec["target"] = t.T_world_tcp[:3, 3].tolist()
+                T_high = t.T_world_tcp.copy()
+                T_high[:3, 3] = t.T_world_tcp[:3, 3] + up[:3, 3]
+            # Tool roll about its axis: the first of 4 for which the travel pose
+            # has IK and the straight descent plans from it (plan only).
+            q_high = None
+            for k_roll in range(4):
+                tr = _rolled(t, k_roll * np.pi / 2)
+                Th = tr.T_world_tcp.copy()
+                Th[:3, 3] = tr.T_world_tcp[:3, 3] + up[:3, 3]
+                qh = self._ik(Th, q)
+                if qh is not None and self.moveit.cartesian_ok(
+                    [tr.T_world_pre, tr.T_world_tcp], qh
+                ):
+                    t, T_high, q_high = tr, Th, qh
+                    break
+            if q_high is None:
+                free = self.moveit.solve_ik(
+                    t.T_world_tcp, q, timeout=1.0, avoid_collisions=False
                 )
-                if q_hov is not None and np.abs(q_hov - q_high).max() > 0.5:
-                    q_hov = None  # would change the arm configuration on the way down
-            if q_high is None or q_hov is None:
                 rec["result"] = (
-                    "unreachable (" + ("high" if q_high is None else "hover") + ")"
+                    "unreachable (out of reach)"
+                    if free is None
+                    else "unreachable (no straight descent)"
                 )
                 log.warning(
                     f"visit {k + 1}/{len(targets)}: crossing {t.model_id} {rec['result']}"
@@ -807,6 +889,43 @@ class LocalizeNode(Node):
                 f"visit {k + 1}/{len(targets)}: crossing {t.model_id} {rec['result']}"
             )
         return out
+
+    def _closeup(
+        self, loc: Any, r: RefinedCrossing, q: np.ndarray
+    ) -> tuple[RefinedCrossing | None, str, np.ndarray]:
+        """Camera ``closeup_standoff`` right above crossing ``r``, one frame,
+        refine this crossing again (global pose kept). Returns the new
+        measurement (None if not OK), a note and the joints."""
+        p = self.p
+        point, n = r.point, r.normal
+        eye = point + n * float(p["closeup_standoff"])
+        T_cam = look_at(eye, point, (1.0, 0.0, 0.0))
+        q_new = self._move_to(T_cam @ self._T_cam_tcp, q, f"look {r.model_id}")
+        if q_new is None:
+            return None, "close-up pose unreachable", q
+        if not self._capture:
+            return r, "dry run", q_new
+        self._wait_node_time(float(p["settle"]))
+        depth, info = self._grab(self._now())
+        T_wc = self._tf(
+            p["world_frame"], depth.header.frame_id or self._optical, depth.header.stamp
+        )
+        cloud = fuse_frames(
+            [convert.frame_from_msgs(depth, info, T_wc)],
+            FusionParams(voxel=float(p["fusion_voxel"]), outlier_std=0.0),
+        )
+        res = refine_crossings(
+            cloud,
+            self.model,
+            loc.global_pose.T_world_cage,
+            self.params.refine,
+            [r.model_id],
+        )
+        if not res or res[0].status != OK or res[0].point is None:
+            why = res[0].reason if res else "no result"
+            return None, f"close-up {res[0].status if res else 'SKIP'}: {why}", q_new
+        moved = float(np.linalg.norm(res[0].point - point))
+        return res[0], f"close-up OK (moved {1e3 * moved:.1f} mm)", q_new
 
     def _publish(self, loc: Any, cloud: Any, header: Header) -> None:
         g = loc.global_pose

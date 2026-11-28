@@ -17,6 +17,16 @@ survey:
   max_reach: 1.00           # m, max horizontal camera distance from the robot base (rough; IK checks later)
   corner_views: 0           # oblique views toward the nearest predicted cage corners (0: the raster already sees the near edge; oblique views brought the torch lowest)
   corner_elevation_deg: 50.0  # deg, elevation of the corner views (90 = straight down)
+  # Three fixed scan poses in the robot base frame (world), the same at every
+  # robot position (short or long end): [eye x, y, z, target x, y, z] in m.
+  # Camera 0.65 m above the cage top (top ~0.21 m above the base on the test
+  # stand; TCP ~0.37 m above it), tilted ~9 deg forward; each view sees about
+  # 1.2 m (world y) x 0.7 m (world x) of the top face. Replaces the raster
+  # over the prior footprint; [] = raster.
+  fixed_views:
+    - [0.70, -0.40, 0.86, 0.80, -0.45, 0.21]
+    - [0.70,  0.00, 0.86, 0.80,  0.00, 0.21]
+    - [0.70,  0.40, 0.86, 0.80,  0.45, 0.21]
 
 # Global pose (section 3.1): grid-aware hypotheses + point-to-axis ICP.
 global:
