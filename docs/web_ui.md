@@ -192,7 +192,7 @@ A first version of the whole flow runs on the MuJoCo sim, without the detection 
 
 Measured on 2026-11-28, ST1000 top face, scenario A, `test_stand_short`: 48 of 68 robot crossings welded at 5.5 s each, 20 out of reach from the stand position (`move_robot`), no contact aborts.
 
-**Stand-ins (test setup only, replaced by the real modules later):**
+**Stand-ins (test setup only, replaced by the real modules later):** what each real module must implement, and what MoveIt still needs, is in [`development_status.md`](development_status.md).
 
 | Step | Test setup | Real module |
 |---|---|---|

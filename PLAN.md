@@ -131,6 +131,7 @@ Background and plans: [`docs/challenge.md`](docs/challenge.md) (nesseler's probl
 - Hand-eye calibration s1 applied; s2 (board moved) agrees within 3.6 mm / 0.34 deg.
 - P8 steps 1–2 (branch `feature/ifc-job`): IFC rebar reader/writer (ifcopenshell 0.9.0.post1, ADR-009) and `assets/cages/ST1000.ifc` from the bar STL; crossings inferred from bar centrelines give 374 (187 per layer, max gap 0.035 mm). Tie/weld planner and job file (`ctrl_weld.job`, `make job`): scenario A gives 104 tie by hand / 136 robot welds (B 104/270, C 52/322, D 52/188), top layer only 52/68, all as in `docs/challenge.md`.
 - P8 UI test setup (`make ui-sim`, `docs/web_ui.md` §13): executor + web UI on the sim with ground-truth localization and a no-collision-check IK stand-in. ST1000 top, scenario A, `test_stand_short`: 48 of 68 welded at 5.5 s/crossing, 20 out of reach (move_robot), 0 contact aborts.
+- Open work on P8 (localize, look/refine, MoveIt motion, move robot) and the `Cell` plug-in points: [`docs/development_status.md`](docs/development_status.md).
 
 ## Open items (verify)
 - The `abb_crb15000_support` xacro is ROS 1 era. Check that it processes cleanly under Jazzy xacro and that its joint limits match ABB's datasheet.
