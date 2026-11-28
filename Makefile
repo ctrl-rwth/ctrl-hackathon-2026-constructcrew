@@ -65,7 +65,7 @@ clean: ## Remove this checkout's colcon build tree.
 	rm -rf ros2_ws/build ros2_ws/install ros2_ws/log
 
 # Phase 2: seeded cage ground truth -> data/cages/<config>_s<seed>.json
-.PHONY: cage ifc job job-view
+.PHONY: cage ifc job job-view ui-fake ui-sim
 CONFIG ?= beam
 SEED ?= 0
 cage: ## Generate a cage: CONFIG=beam|mat|st1000|<yaml> SEED=<n> -> data/cages/ (st1000: imported model).
@@ -77,6 +77,14 @@ ifc: ## Export a cage config's bars to IFC4: CONFIG=st1000_stl OUT=assets/cages/
 # Phase 8 worker workflow (docs/worker_workflow.md): plan a tie/weld job.
 job: ## Plan a job: CAGE=st1000_ifc [SCENARIO=A|B|C|D] [FACES=top] [NAME=] -> data/jobs/<name>.json.
 	$(RUN) python3 -m ctrl_weld.job plan --cage $(or $(CAGE),st1000_ifc) $(if $(SCENARIO),--scenario $(SCENARIO)) $(if $(FACES),--faces $(FACES)) $(if $(NAME),--name $(NAME))
+
+ui-fake: ## Worker workflow UI with a fake robot (no ROS): http://localhost:8080.
+	@echo "UI (fake robot): http://localhost:8080"
+	$(RUN) python3 -m ctrl_weld.ui --fake
+
+ui-sim: build ## Worker workflow UI on the sim: ST1000 on the test stand (UI_CELL=test_stand_short|test_stand_long|default), twin, GT localization; http://localhost:8080.
+	@echo "UI: http://localhost:8080   (3D twin: http://localhost:9090/?url=ws://localhost:9877)"
+	$(RUN) ros2 launch ctrl_weld_job ui_sim.launch.py $(if $(CAGE),cage:=$(CAGE)) cell:=$(or $(UI_CELL),test_stand_short) $(UI_ARGS)
 
 job-view: ## Job plan in the Rerun web viewer: JOB=data/jobs/<name>.json, or CAGE= SCENARIO= FACES= (VIEW_MODE=web|save:<f.rrd>).
 	$(if $(filter web,$(or $(VIEW_MODE),web)),$(VIZ_URL))

@@ -55,6 +55,7 @@ SCAN_CLOUD = f"{WORLD}/scan_cloud"
 PLAN = f"{WORLD}/plan"
 CLEARANCE = f"{WORLD}/clearance"
 JOB = f"{CAGE}/job"  # worker workflow plan: one entity per job status
+JOB_WORLD = f"{WORLD}/job"  # live job layer (twin), points in the world frame
 GT = f"{WORLD}/gt"  # sim ground truth layer (toggle in the viewer or via the node)
 GT_CAGE = f"{GT}/cage"
 GT_CONTACTS = f"{GT}/contacts"
@@ -269,6 +270,64 @@ def log_crossing_states(
         recording=recording,
     )
     return counts
+
+
+def log_job_groups(
+    groups: dict[str, dict],
+    path: str = JOB_WORLD,
+    *,
+    current_point: NDArray[np.float64] | None = None,
+    time: float | None = None,
+    recording: rr.RecordingStream | None = None,
+) -> None:
+    """Job crossings per status: ``{status: {points, labels?, normals?}}``.
+
+    One ``Points3D`` per status under ``path/<status>`` (toggle each in the
+    viewer), coloured with :data:`JOB_STATUS_COLORS`; normals as arrows for the
+    robot's crossings (planned, welded). Statuses without points are cleared.
+    """
+    _maybe_time(time, recording)
+    for status, color in JOB_STATUS_COLORS.items():
+        g = groups.get(status) or {}
+        pts = np.asarray(g.get("points", []), dtype=np.float32).reshape(-1, 3)
+        sub = f"{path}/{status}"
+        if not len(pts):
+            rr.log(sub, rr.Clear(recursive=True), recording=recording)
+            continue
+        rr.log(
+            sub,
+            rr.Points3D(
+                pts,
+                radii=CROSSING_RADIUS,
+                colors=color,
+                labels=g.get("labels"),
+                show_labels=False,
+            ),
+            recording=recording,
+        )
+        normals = g.get("normals")
+        if normals is not None and status in ("planned", "welded"):
+            rr.log(
+                f"{sub}/normals",
+                rr.Arrows3D(
+                    origins=pts,
+                    vectors=np.asarray(normals, np.float32).reshape(-1, 3)
+                    * NORMAL_LENGTH,
+                    colors=color,
+                    radii=0.002,
+                ),
+                recording=recording,
+            )
+    if current_point is None:
+        rr.log(f"{path}/current", rr.Clear(recursive=False), recording=recording)
+    else:
+        rr.log(
+            f"{path}/current",
+            rr.Points3D(
+                [current_point], radii=CROSSING_RADIUS * 2.2, colors=COLOR_PLAN
+            ),
+            recording=recording,
+        )
 
 
 # ------------------------------------------------------------ clouds, camera

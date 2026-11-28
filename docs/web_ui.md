@@ -1,6 +1,6 @@
 # Web UI plan (worker workflow, Phase 8 step 4)
 
-Status: plan (2026-11-28), not implemented. Part of [`worker_workflow.md`](worker_workflow.md) §5 and Phase 8 in [`PLAN.md`](../PLAN.md). It builds on the job file (`ctrl_weld.job`) and the job view (`ctrl_weld.viz.job_view`, `make job-view`), which exist. Units: mm and s in prose and on screen, m and s in code and config.
+Status: plan (2026-11-28); a first version runs in the sim with stand-ins for vision and planning, see **§13** for what is built and where it differs from this plan. Part of [`worker_workflow.md`](worker_workflow.md) §5 and Phase 8 in [`PLAN.md`](../PLAN.md). It builds on the job file (`ctrl_weld.job`) and the job view (`ctrl_weld.viz.job_view`, `make job-view`), which exist. Units: mm and s in prose and on screen, m and s in code and config.
 
 ## 1. Purpose and scope
 One web page that takes a worker through a job: load the cage's IFC, see the tie/weld split, localize, weld, and tie what the robot could not do. It is a demo UI: it runs **locally on the cell PC**, in a desktop browser (Chrome or Firefox) at `http://localhost:8080`, usually shown on a projector. There is no tablet and no second device. It shows the robot, the camera and the progress the whole time.
@@ -111,20 +111,7 @@ The UI shows the executor's state; it does not run its own state machine. The ex
 
 Pause takes effect after the current crossing's retract. Stop cancels the current FollowJointTrajectory goal (the arm stops on the trajectory), then the executor goes to `paused`. Neither replaces the pendant's emergency stop (§9).
 
-`Backend` protocol (pure Python, implemented by `FakeBackend` and `RosBackend`):
-```python
-class Backend(Protocol):
-    def status(self) -> RobotStatus: ...          # connection, mode, speed %, motors, executor state, action
-    def job(self) -> JobView | None: ...           # Job.to_dict() + report + executor state
-    def load_job(self, ifc: bytes, filename: str, scenario: str, faces: list[str]) -> JobView: ...
-    def localize(self) -> None: ...
-    def start(self, region: list[int] | None) -> None: ...
-    def pause(self) -> None: ...
-    def stop(self) -> None: ...
-    def mark_tied(self, crossing_id: int) -> None: ...
-    def camera_jpeg(self) -> bytes | None: ...     # latest frame, already encoded
-    def events(self) -> AsyncIterator[Event]: ...  # status/job/crossing/banner changes
-```
+The executor's transition table is `ALLOWED` in `ctrl_weld/job/executor.py`; the page enables its buttons from it (served in `/config.json`), so the two cannot drift apart. Built so far (§13): every state above except `relocalizing`, plus a **Hand over to workers** button in `move_robot` that gives the out-of-reach crossings to the workers (skip reason `unreachable`).
 
 ## 7. API and ROS interfaces
 **HTTP** (JSON, all under `/api`; errors are `{"error": "<i18n key>", "detail": "..."}` with 4xx):
@@ -197,3 +184,25 @@ UI0–UI2 need nothing else from the stack and can start now. UI3 needs only the
 1. **Region selection:** an i/j rectangle per face is enough for ST1000. For the L cage, is a list of ids from the 3D view needed? Decide at UI4.
 2. **Rerun in an iframe:** the 0.22 web viewer is served from another port (9090). Check at UI1 that it loads inside the page's iframe in Chrome and Firefox. If not, open it in a second browser window next to the page.
 3. **Beyond the demo** (not planned now): a tablet for the worker at the cage would need a touch layout, LAN access with a login, and a check of the camera bandwidth over Wi-Fi.
+
+## 13. Implementation status and the sim test setup (2026-11-28)
+A first version of the whole flow runs on the MuJoCo sim, without the detection stack: `make ui-sim`, then open `http://localhost:8080`. `make ui-fake` runs the same page and executor with a robot-free fake cell (no ROS).
+
+**What runs:** load ST1000 (built in, or upload an IFC) with a scenario preview → plan → **Localize** → **Start** → the robot welds the planned crossings one by one (approach, 1 s dwell, retract) → crossings it cannot reach stay planned → `move_robot` → **Hand over** or **Mark tied** → `done`. Pause, Stop (cancels the trajectory goal) and Resume work mid-run. Progress, the crossing list, a 2D plan map (per face, i × j), the camera (MJPEG) and the 3D twin's job layer update live. English / German.
+
+Measured on 2026-11-28, ST1000 top face, scenario A, `test_stand_short`: 48 of 68 robot crossings welded at 5.5 s each, 20 out of reach from the stand position (`move_robot`), no contact aborts.
+
+**Stand-ins (test setup only, replaced by the real modules later):**
+
+| Step | Test setup | Real module |
+|---|---|---|
+| Localize | `localizer: sim_gt`: the simulator's ground-truth cage pose (`/sim/gt/cage`). A deliberate, logged exception to AGENTS.md rule 3; the node refuses it unless `/clock` is published (a sim is running) | `cage_localization_plan.md` M1–M4 |
+| Look and refine | The model point moved by the pose; `not_found` and `gap` never happen | Perception at each crossing (W3) |
+| Welding pose and motion | `ctrl_weld.planning.weld_pose` / `weld_motion`: torch tilted 30° in the bisector plane, 10 mm above the top bar, numerical IK on the cell URDF, joint-space moves at the robot config's 25 % velocity scaling. **No collision checking**: the sim's contact abort is the only guard. Not for the real robot | Phase 6 cone sampler + MoveIt |
+
+**Differences from this plan:**
+- **Server:** the Python standard library (`http.server`, server-sent events, MJPEG) instead of FastAPI, so no new pinned dependency and no image rebuild. `python/ctrl_weld/ui/server.py`; the routes are those of §7 (`/api/view` instead of `/api/job` for reading, plus `/api/hand_over`). Switching to FastAPI later changes only that file.
+- **One ROS node:** `ctrl_weld_job/job_node` runs the executor, the robot I/O and the UI server in one process, so the ROS services and the `RunJob` action of §7 are not needed yet. The single-writer rule still holds: only the executor writes the job file. The node publishes `job.view` (`/ctrl_weld/job_view`, crossings per status in the world frame) for the twin.
+- **Code layout:** `ctrl_weld/job/executor.py` (state machine, per-crossing loop, `FakeCell`), `ctrl_weld/job/motion_cell.py` (the cell on a joint-trajectory robot; the node only implements its `RobotIO`), `ctrl_weld/ui/` (`backend.py`, `server.py`, `static/`, `i18n/`), `configs/ui/default.yaml`, `configs/job/default.yaml` (`motion:`).
+- **Not built yet:** `relocalizing` (needs real refinement), region selection in the page (the API takes `region` ids), the crossing overlay on the camera image, the robot status from RWS (only joint-state freshness), `make real` support.
+

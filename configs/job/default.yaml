@@ -34,3 +34,14 @@ relocalize_shift: 0.010  # [m] consistent shift of found crossings that triggers
 demo_mode: false         # true: cage is fully wired; "already tied" is never a skip reason
 
 jobs_dir: data/jobs      # repo-relative; one JSON per job (gitignored)
+
+# Weld motion of the test executor (ctrl_weld.planning.weld_motion; stand-in
+# for the Phase 6 planner: numerical IK, joint-space moves, NO collision
+# checking; the sim's contact abort is the only guard). Speeds are the robot
+# config's motion.velocity_scaling times the URDF limits, never higher.
+motion:
+  tilt_deg: 30.0         # [deg] torch axis from the crossing normal, in the bisector plane
+  standoff: 0.010        # [m] TCP above the top of the upper bar (no contact)
+  approach: 0.100        # [m] approach / retract distance along the torch axis
+  approach_slowdown: 0.3 # fraction of the transit speed for approach and retract
+  min_segment: 0.5       # [s] shortest move

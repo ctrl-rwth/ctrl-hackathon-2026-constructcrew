@@ -20,7 +20,6 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 
-import numpy as np
 import rerun as rr
 
 from ctrl_weld.cage.generator import generate_from_config
@@ -38,46 +37,23 @@ def log_job(cage: Cage, job: Job, recording: rr.RecordingStream | None = None) -
         rr.log(f"{scene.CAGE}/{sub}", rr.Clear(recursive=False), recording=recording)
     by_id = {c.id: c for c in cage.crossings}
     counts = {}
+    groups: dict[str, dict] = {}
     for status in Status:
         ids = job.in_status(status)
         counts[status.value] = len(ids)
-        path = f"{scene.JOB}/{status.value}"
-        if not ids:
-            rr.log(path, rr.Clear(recursive=True), recording=recording)
-            continue
-        pts = np.array([by_id[i].point for i in ids], dtype=np.float32)
         labels = []
         for i in ids:
             cj = job.crossings[i]
-            g = cj.grid
-            text = f"c{i} {g.label} ({g.i},{g.j})"
+            text = f"c{i} {cj.grid.label} ({cj.grid.i},{cj.grid.j})"
             if cj.reason is not None and cj.reason.value != "plan":
                 text += f" {cj.reason.value}"
             labels.append(text)
-        color = scene.JOB_STATUS_COLORS[status.value]
-        rr.log(
-            path,
-            rr.Points3D(
-                pts,
-                radii=scene.CROSSING_RADIUS,
-                colors=color,
-                labels=labels,
-                show_labels=False,
-            ),
-            recording=recording,
-        )
-        if status in (Status.PLANNED, Status.WELDED):
-            normals = np.array([by_id[i].normal for i in ids], dtype=np.float32)
-            rr.log(
-                f"{path}/normals",
-                rr.Arrows3D(
-                    origins=pts,
-                    vectors=normals * scene.NORMAL_LENGTH,
-                    colors=color,
-                    radii=0.002,
-                ),
-                recording=recording,
-            )
+        groups[status.value] = {
+            "points": [by_id[i].point for i in ids],
+            "normals": [by_id[i].normal for i in ids],
+            "labels": labels,
+        }
+    scene.log_job_groups(groups, scene.JOB, recording=recording)
     rep = job.report()
     summary = (
         f"## Job {job.name}\n\nScenario **{job.scenario}**: tie {job.rule['tie']}, "

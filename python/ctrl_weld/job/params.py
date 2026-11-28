@@ -25,6 +25,15 @@ class JobParams:
     relocalize_shift: float = 0.010  # [m] consistent shift -> re-localize
     demo_mode: bool = False  # cage fully wired: "already tied" is not a skip reason
     jobs_dir: str = "data/jobs"  # repo-relative
+    motion: dict[str, float] = field(
+        default_factory=lambda: {
+            "tilt_deg": 30.0,  # [deg]
+            "standoff": 0.010,  # [m]
+            "approach": 0.100,  # [m]
+            "approach_slowdown": 0.3,
+            "min_segment": 0.5,  # [s]
+        }
+    )
 
     def rule(self, scenario: str | None = None) -> SplitRule:
         name = scenario or self.scenario
@@ -53,6 +62,13 @@ class JobParams:
         unknown = set(d) - known
         if unknown:
             raise ValueError(f"job config: unknown keys {sorted(unknown)}")
+        if "motion" in d:
+            m = d.pop("motion") or {}
+            base = cls().motion
+            bad = set(m) - set(base)
+            if bad:
+                raise ValueError(f"job config motion: unknown keys {sorted(bad)}")
+            kw["motion"] = {**base, **{k: float(v) for k, v in m.items()}}
         kw.update(d)
         p = cls(**kw)
         p.rule()  # the default scenario must exist
@@ -77,6 +93,7 @@ class JobParams:
             "relocalize_shift": self.relocalize_shift,
             "demo_mode": self.demo_mode,
             "jobs_dir": self.jobs_dir,
+            "motion": dict(self.motion),
         }
 
 

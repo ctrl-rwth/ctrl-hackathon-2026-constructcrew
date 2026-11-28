@@ -1,0 +1,16 @@
+# Worker workflow web UI (docs/web_ui.md). Local demo: the browser runs on the
+# same PC, so the server binds to localhost only.
+host: 127.0.0.1             # bind address (host networking: the host's loopback)
+port: 8080                  # HTTP port: http://localhost:8080
+language: en                # en | de (switchable on the page)
+camera_fps: 5.0             # [Hz] MJPEG rate to the browser
+camera_width: 640           # [px] frames are scaled to this width
+events_min_interval: 0.2    # [s] min time between two state pushes (coalescing)
+twin_url: http://localhost:9090/?url=ws://localhost:9877   # Rerun web viewer; null = no 3D tab
+default_cage: st1000_ifc    # cage config of the "ST1000" option in the load dialog
+confirm_start: false        # ask before Start (forced on with robot:=real)
+fake:                       # make ui-fake (no ROS): FakeCell timings
+  move_time: 1.5            # [s] per crossing (look + weld + retract)
+  localize_time: 2.0        # [s]
+  reach: 1.25               # [m] crossings farther from the robot base are out of reach
+  contact_every: 9          # every n-th crossing "touches" (skip unreachable); 0 = never

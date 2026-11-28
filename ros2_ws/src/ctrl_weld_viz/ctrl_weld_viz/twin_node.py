@@ -17,6 +17,7 @@ timed (CPU and wall); the summary is logged at debug level every
 
 from __future__ import annotations
 
+import json
 import signal
 import threading
 from typing import Any
@@ -258,6 +259,15 @@ class TwinNode(Node):
                 TRANSIENT_LOCAL,
                 "gt_cage",
                 self._on_gt_cage,
+                g_other,
+            ),
+            (
+                String,
+                "job.view",
+                "/ctrl_weld/job_view",
+                TRANSIENT_LOCAL,
+                "job_view",
+                self._on_job_view,
                 g_other,
             ),
             (
@@ -567,6 +577,26 @@ class TwinNode(Node):
             links,
             f"{scene.GT}/contact_links",
             radius=0.03,
+            recording=self.rec,
+        )
+
+    # ------------------------------------------------------------ job layer
+
+    def _on_job_view(self, msg: String) -> None:
+        """Worker workflow job: crossings per status (world frame), see ctrl_weld_job."""
+        d = json.loads(msg.data)
+        groups = d.get("groups", {})
+        cur = None
+        if d.get("current") is not None:
+            for g in groups.values():
+                for p, label in zip(g["points"], g.get("labels", []), strict=False):
+                    if label.startswith(f"c{d['current']} "):
+                        cur = np.asarray(p)
+        scene.log_job_groups(
+            groups,
+            scene.JOB_WORLD,
+            current_point=cur,
+            time=self._now(),
             recording=self.rec,
         )
 

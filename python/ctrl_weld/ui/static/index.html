@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ctrl_weld job</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header id="statusbar">
+    <div class="job"><span id="job-name" data-i18n="job.none">No job</span> <span id="job-meta" class="muted"></span></div>
+    <div class="robot">
+      <span id="mode" class="badge"></span>
+      <span class="dot" id="robot-dot"></span><span id="robot-text"></span>
+      <span id="state" class="badge state"></span>
+      <span id="action" class="muted"></span>
+    </div>
+    <div class="lang"><button data-lang="en">EN</button><button data-lang="de">DE</button></div>
+  </header>
+
+  <main>
+    <section id="views">
+      <div class="tabs">
+        <button class="tab active" data-view="map" data-i18n="view.map">Plan map</button>
+        <button class="tab" data-view="twin" data-i18n="view.twin">3D twin</button>
+      </div>
+      <div id="view-map" class="view active">
+        <div id="maps"></div>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div id="view-twin" class="view">
+        <iframe id="twin" title="3D twin"></iframe>
+        <p id="twin-missing" class="muted" data-i18n="twin.missing" hidden>3D twin not running.</p>
+      </div>
+    </section>
+
+    <aside id="side">
+      <h2 data-i18n="camera.title">Camera</h2>
+      <img id="camera" alt="" src="/camera.mjpg">
+      <h2 data-i18n="progress.title">Progress</h2>
+      <div class="bar"><div id="bar-welded"></div><div id="bar-tied"></div></div>
+      <p id="progress-text"></p>
+      <ul id="counts"></ul>
+      <p id="message" class="message"></p>
+    </aside>
+  </main>
+
+  <nav id="actions">
+    <button id="btn-load" data-i18n="button.load">Load IFC</button>
+    <button id="btn-localize" data-i18n="button.localize">Localize</button>
+    <button id="btn-start" class="primary" data-i18n="button.start">Start</button>
+    <button id="btn-pause" data-i18n="button.pause">Pause</button>
+    <button id="btn-stop" class="danger" data-i18n="button.stop">Stop</button>
+    <button id="btn-hand-over" data-i18n="button.hand_over">Hand over to workers</button>
+    <span id="banner" class="banner" hidden></span>
+  </nav>
+
+  <section id="list">
+    <div class="filters">
+      <h2 data-i18n="list.title">Crossings</h2>
+      <button class="filter active" data-filter="to_tie" data-i18n="filter.to_tie">To tie</button>
+      <button class="filter" data-filter="skipped" data-i18n="filter.skipped">Skipped</button>
+      <button class="filter" data-filter="planned" data-i18n="filter.planned">Robot to do</button>
+      <button class="filter" data-filter="welded" data-i18n="filter.welded">Welded</button>
+      <button class="filter" data-filter="all" data-i18n="filter.all">All</button>
+      <span id="list-count" class="muted"></span>
+    </div>
+    <table>
+      <thead><tr>
+        <th>#</th><th data-i18n="col.face">Face</th><th>i</th><th>j</th>
+        <th data-i18n="col.status">Status</th><th data-i18n="col.reason">Reason</th><th></th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+
+  <footer class="muted" data-i18n="footer.safety">The buttons are not a safety function. Keep a hand on the pendant emergency stop.</footer>
+
+  <dialog id="dlg-load">
+    <form method="dialog" id="form-load">
+      <h2 data-i18n="load.title">Load a job</h2>
+      <label><input type="radio" name="src" value="cage" checked> <span data-i18n="load.builtin">ST1000 (assets/cages/ST1000.ifc)</span></label>
+      <label><input type="radio" name="src" value="file"> <span data-i18n="load.file">IFC file</span>
+        <input type="file" id="ifc-file" accept=".ifc"></label>
+      <label><input type="checkbox" id="top-only" checked> <span data-i18n="load.top_only">Top face only (the robot reaches one layer)</span></label>
+      <table id="preview"><thead><tr><th data-i18n="load.scenario">Scenario</th><th data-i18n="role.tie_hand">Tie by hand</th><th data-i18n="role.robot_weld">Robot welds</th><th data-i18n="role.untouched">Untouched</th></tr></thead><tbody></tbody></table>
+      <p id="load-error" class="message"></p>
+      <div class="dlg-buttons">
+        <button value="cancel" formnovalidate data-i18n="button.cancel">Cancel</button>
+        <button id="btn-load-ok" class="primary" value="ok" data-i18n="button.load_ok">Load</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

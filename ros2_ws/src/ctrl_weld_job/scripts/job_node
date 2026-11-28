@@ -1,0 +1,6 @@
+#!/usr/bin/env python3
+"""Entry point: `ros2 run ctrl_weld_job job_node` (venv python, see AGENTS.md)."""
+
+from ctrl_weld_job.node import main
+
+main()
