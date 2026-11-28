@@ -36,7 +36,7 @@ real:
   controller_rate: 250           # Hz, ros2_control update rate (EGM cycle 4 ms)
   # MoveIt caps on the real robot (real.launch.py moveit:=true), every joint.
   # Keep below RAPID egm_max_speed_dev (20 deg/s).
-  max_joint_velocity: 0.2793     # rad/s (16 deg/s)
+  max_joint_velocity: 0.3142     # rad/s (18 deg/s, operator 2026-11-28)
   max_joint_acceleration: 0.35   # rad/s^2 (20 deg/s^2)
 
 # Pose of base_link in world (robot base mounting face = stand top, under the base centre) [m, rad].
