@@ -125,7 +125,7 @@ PARAMS: dict[str, Any] = {
     "approach": 0.05,  # m, pre / retreat pose above the hover pose
     "line_speed": 0.35,  # m/s, all straight moves (lift, approach into the hover / weld pose, retreats); capped by the joint limits
     "approach_speed": 0.0,  # m/s, the last straight move (pre-pose -> hover / weld pose, ends touching at weld_standoff 0); 0 = line_speed
-    "lin_acc_scaling": 0.3,  # Pilz LIN acceleration scaling (of max_trans_acc 1 m/s^2; plans under the real joint caps 35 deg/s, 60 deg/s^2)
+    "lin_acc_scaling": 0.07,  # Pilz LIN acceleration scaling (of max_trans_acc 1 m/s^2): 0.07 plans under 20 deg/s^2 joint caps, 0.3 under 60 deg/s^2
     "lin_max_trans_vel": 0.5,  # m/s, pilz_cartesian_limits max_trans_vel (LIN speed = line_speed / this as scaling), TCP speed of the straight moves near the bars
     "transit": 0.12,  # m, travel height above the hover poses between crossings (moves near the bars are vertical only)
     "dwell": 1.0,  # s (node time) at each hover pose
