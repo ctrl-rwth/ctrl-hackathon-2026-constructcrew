@@ -1,6 +1,6 @@
 # Worker workflow and demo plan
 
-Status: plan (agreed 2026-11-28), nothing implemented yet. Phase 8 in [`PLAN.md`](../PLAN.md). Background: [`challenge.md`](challenge.md) (the industrial problem, ST1000 counts) and [`cage_localization_plan.md`](cage_localization_plan.md) (how the robot finds the cage). Units: mm and s in prose, m and s in code and config.
+Status: plan (agreed 2026-11-28). Done: steps 3.1 (IFC reader/writer, `assets/cages/ST1000.ifc`, ADR-009) and 3.2 (tie/weld planner and job file, `ctrl_weld.job`, `make job`) of §8; the rest is not implemented yet. Phase 8 in [`PLAN.md`](../PLAN.md). Background: [`challenge.md`](challenge.md) (the industrial problem, ST1000 counts) and [`cage_localization_plan.md`](cage_localization_plan.md) (how the robot finds the cage). Units: mm and s in prose, m and s in code and config.
 
 ## 1. The idea in one paragraph
 Workers load the cage's IFC file in a web UI. The program splits the crossings: workers tie the ones that hold the shape, the robot welds the others. After the workers tie, they roll the robot in front of the cage. The robot finds the cage, goes to each crossing it has to weld, finds the real crossing near where the model says it is, and welds it (in the demo: moves to the welding pose, waits, retracts). Crossings it cannot weld are shown in the UI with a reason, and the workers tie them by hand. The UI shows the robot, the camera and the progress the whole time.
@@ -65,8 +65,8 @@ One JSON file per job under `data/jobs/` (gitignored): the IFC path and hash, th
 1. **Cage localization** (`cage_localization_plan.md`, M0–M6). For this step the robot moves top-down to each crossing it finds.
 2. **Weld pose planner** (finish Phase 6: cone sampler, tilted welding pose, sequencing).
 3. **Worker workflow** (Phase 8):
-   1. IFC reader/writer and `ST1000.ifc`.
-   2. Tie/weld planner and job file.
+   1. IFC reader/writer and `ST1000.ifc`. **Done:** `ctrl_weld.cage.ifc`, crossings inferred from the bars (`cage/contacts_from_bars.py`), `configs/cage/st1000_ifc.yaml`.
+   2. Tie/weld planner and job file. **Done:** `ctrl_weld.job` (`grid`: face, i, j, edge; `split`: scenarios A–D in `configs/job/default.yaml`; `job`: states, skip reasons, atomic save, model check, report). Executor (3) and UI (4) use `Job.mark_welded / mark_skipped / mark_tied / set_pose`.
    3. Look-and-refine at each crossing and the living pose (§3).
    4. Web UI.
    5. L-shaped cage IFC and the sim robot move.

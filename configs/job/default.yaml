@@ -1,0 +1,36 @@
+# Worker workflow job settings (docs/worker_workflow.md, ctrl_weld.job).
+# Units: metres, seconds, degrees where noted. Frames: crossing positions in the
+# job file are in the cage frame of the imported model; T_world_cage is the
+# latest cage pose estimate in the world (robot base) frame.
+
+# Tie/weld split: which crossings the workers tie and which the robot welds.
+# Groups per face (layer), with grid indices i, j from 1 (docs/challenge.md 5.2):
+#   edge  = one of the two bars is an outermost bar of the face (i or j at an end)
+#   inner = all other crossings
+#   *_even / *_odd = checkerboard by (i + j) parity; even lines up with the corners
+#   all   = every crossing of the face
+# A crossing in a `tie` group is "tie by hand", else in a `weld` group it is
+# "robot welds", else "untouched". Tie and weld groups must not overlap.
+scenario: A
+scenarios:
+  A: {tie: [edge], weld: [inner_even]}                 # wire practice split: 104 / 136 on ST1000
+  B: {tie: [edge], weld: [inner]}                      # 104 / 270
+  C: {tie: [edge_even], weld: [edge_odd, inner]}       # 52 / 322
+  D: {tie: [edge_even], weld: [edge_odd, inner_even]}  # 52 / 188
+# Faces the plan covers, by label (top, bottom, +x, -x, +y, -y); [] = all faces.
+# Crossings on other faces are "untouched".
+faces: []
+
+# Face detection from the crossing frames (cage frame).
+grid:
+  normal_tol_deg: 20.0   # [deg] crossings with normals within this angle share a face
+  plane_tol: 0.03        # [m] max spread of n . p within one face
+
+# Per-crossing execution (read by the executor, W3; stored in the job file).
+search_radius: 0.05      # [m] find the real crossing within this distance of the model
+gap_limit: 0.002         # [m] max bar surface gap the robot welds; placeholder (ISO 5817 ~1-2 mm), real value open with nesseler (docs/challenge.md)
+dwell: 1.0               # [s] demo "weld": wait at the welding pose
+relocalize_shift: 0.010  # [m] consistent shift of found crossings that triggers re-localization
+demo_mode: false         # true: cage is fully wired; "already tied" is never a skip reason
+
+jobs_dir: data/jobs      # repo-relative; one JSON per job (gitignored)

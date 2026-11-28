@@ -129,6 +129,7 @@ Background and plans: [`docs/challenge.md`](docs/challenge.md) (nesseler's probl
 ## Progress (2026-11-28)
 - First EGM test on the GoFa: EGM option 3124-1, UDP device `ROB_1` and `CtrlWeldEGM` were all present. **Incident:** the unpatched driver drove the robot to all-zero joints on activation. Root cause found and reproduced offline. Fixed with a driver patch, the hold-measured setting, an RWS activation gate and session/divergence guards (ADR-008). `make egm-safety-test` passes 4/4. EGM has since run on the robot.
 - Hand-eye calibration s1 applied; s2 (board moved) agrees within 3.6 mm / 0.34 deg.
+- P8 steps 1–2 (branch `feature/ifc-job`): IFC rebar reader/writer (ifcopenshell 0.9.0.post1, ADR-009) and `assets/cages/ST1000.ifc` from the bar STL; crossings inferred from bar centrelines give 374 (187 per layer, max gap 0.035 mm). Tie/weld planner and job file (`ctrl_weld.job`, `make job`): scenario A gives 104 tie by hand / 136 robot welds (B 104/270, C 52/322, D 52/188), top layer only 52/68, all as in `docs/challenge.md`.
 
 ## Open items (verify)
 - The `abb_crb15000_support` xacro is ROS 1 era. Check that it processes cleanly under Jazzy xacro and that its joint limits match ABB's datasheet.
