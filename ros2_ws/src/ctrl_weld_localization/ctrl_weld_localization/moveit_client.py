@@ -262,12 +262,15 @@ class MoveItClient:
         T_world_tip: np.ndarray,
         label: str = "",
         velocity_scaling: float = 0.1,
+        acceleration_scaling: float = 0.05,
         timeout: float = 60.0,
     ) -> None:
         """Pilz LIN: straight TCP line from the current pose to ``T_world_tip``
         (trajectory collision-checked by the pipeline's ValidateSolution).
         ``velocity_scaling`` is the fraction of pilz_cartesian_limits
-        max_trans_vel. Raises (``planning_failed`` if nothing moved)."""
+        max_trans_vel, ``acceleration_scaling`` of max_trans_acc (keep it small:
+        the real robot caps joint acceleration). Raises; any planning failure
+        is reported as PLANNING_FAILED (nothing moved)."""
         goal = MoveGroup.Goal()
         req = goal.request
         req.pipeline_id = "pilz_industrial_motion_planner"
@@ -276,7 +279,7 @@ class MoveItClient:
         req.num_planning_attempts = 1
         req.allowed_planning_time = 5.0
         req.max_velocity_scaling_factor = float(velocity_scaling)
-        req.max_acceleration_scaling_factor = self.acc
+        req.max_acceleration_scaling_factor = float(acceleration_scaling)
         req.start_state.is_diff = True
         pose = pose_msg(T_world_tip)
         hdr = Header(frame_id=self.frame)
@@ -315,7 +318,10 @@ class MoveItClient:
         result = _wait(handle.get_result_async(), 30.0, "move_action result")
         code = result.result.error_code.val
         if code != MoveItErrorCodes.SUCCESS:
-            raise MoveItError(f"LIN {label!r} failed: MoveItErrorCodes {code}", code)
+            raise MoveItError(
+                f"LIN {label!r} planning failed: MoveItErrorCodes {code}",
+                MoveItErrorCodes.PLANNING_FAILED,
+            )
         self.execute_planned(result.result.planned_trajectory, label, timeout)
 
     def _cartesian(

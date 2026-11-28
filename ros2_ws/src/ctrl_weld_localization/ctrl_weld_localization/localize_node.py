@@ -124,6 +124,7 @@ PARAMS: dict[str, Any] = {
     "hover_clearance": 0.010,  # m, TCP above the top of the upper bar
     "approach": 0.05,  # m, pre / retreat pose above the hover pose
     "line_speed": 0.04,  # m/s
+    "lin_acc_scaling": 0.05,  # Pilz LIN acceleration scaling (of max_trans_acc 1 m/s^2; real joint accel cap 0.35 rad/s^2)
     "lin_max_trans_vel": 0.5,  # m/s, pilz_cartesian_limits max_trans_vel (LIN speed = line_speed / this as scaling), TCP speed of the straight moves near the bars
     "transit": 0.12,  # m, travel height above the hover poses between crossings (moves near the bars are vertical only)
     "dwell": 1.0,  # s (node time) at each hover pose
@@ -524,7 +525,12 @@ class LocalizeNode(Node):
         p = self.p
         scale = min(1.0, float(p["line_speed"]) / float(p["lin_max_trans_vel"]))
         try:
-            self.moveit.move_lin(T_world_tcp, label, velocity_scaling=scale)
+            self.moveit.move_lin(
+                T_world_tcp,
+                label,
+                velocity_scaling=scale,
+                acceleration_scaling=float(p["lin_acc_scaling"]),
+            )
             return True
         except MoveItError as exc:
             if not exc.planning_failed:
