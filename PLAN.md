@@ -103,9 +103,15 @@ Hard rules taken over from `ctrl_insulation/AGENTS.md`:
 - Recorder (MCAP) plus a converter to the HF dataset layout: per view, RGB PNG, 16-bit depth PNG, intrinsics, `T_base_cam` and joints; per cage, labels.
 - Draft the dataset card.
 
+**P8 – Worker workflow** ([`docs/worker_workflow.md`](docs/worker_workflow.md))
+- After cage localization (M0–M6) and P6. Web UI (computer and tablet; English, German switchable) with robot state, live D405 feed, 3D twin and progress.
+- IFC reader/writer (ifcopenshell; `ST1000.ifc` and an L-shaped cage made by us); tie/weld planner (workers tie the edges, the robot welds the inner checkerboard); job file in `data/jobs/`.
+- Per crossing: look, find the real crossing near the model position, welding pose, dwell 1 s, retract; otherwise "tie by hand" with a reason (not found, gap, unreachable, already tied). The cage pose is a living estimate: automatic re-localization after a bump, "move the robot" when nothing reachable is left.
+- Done when: the demo runs on the real ST1000 (top layer, demo mode) and on the L cage in sim with the same UI.
+
 P1–P4 deliver the "visual" and the sim the team develops against. P5–P6 deliver the pipeline. P7 is insurance.
 
-Background and plans: [`docs/challenge.md`](docs/challenge.md) (nesseler's problem, ST1000 counts, metrics) and [`docs/cage_localization_plan.md`](docs/cage_localization_plan.md) (cage pose detection for the demo, milestones M0–M6).
+Background and plans: [`docs/challenge.md`](docs/challenge.md) (nesseler's problem, ST1000 counts, metrics) and [`docs/cage_localization_plan.md`](docs/cage_localization_plan.md) (cage pose detection for the demo, milestones M0–M6) and [`docs/worker_workflow.md`](docs/worker_workflow.md) (worker UI, IFC, tie/weld split, demo).
 
 ## Progress (2026-11-26)
 - P1–P4 merged. Sim: RTF 1.0 with the D405 at 30 Hz full res, FJT tracking error ≤ 0.3 mrad (see `data/runs/RUNS.md`).
