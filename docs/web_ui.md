@@ -3,24 +3,26 @@
 Status: plan (2026-11-28), not implemented. Part of [`worker_workflow.md`](worker_workflow.md) §5 and Phase 8 in [`PLAN.md`](../PLAN.md). It builds on the job file (`ctrl_weld.job`) and the job view (`ctrl_weld.viz.job_view`, `make job-view`), which exist. Units: mm and s in prose and on screen, m and s in code and config.
 
 ## 1. Purpose and scope
-One web page that takes a worker through a job: load the cage's IFC, see the tie/weld split, localize, weld, and tie what the robot could not do. It runs in a browser on a PC or a tablet in the cell. It shows the robot, the camera and the progress the whole time.
+One web page that takes a worker through a job: load the cage's IFC, see the tie/weld split, localize, weld, and tie what the robot could not do. It is a demo UI: it runs **locally on the cell PC**, in a desktop browser (Chrome or Firefox) at `http://localhost:8080`, usually shown on a projector. There is no tablet and no second device. It shows the robot, the camera and the progress the whole time.
 
 In scope: the screens, the server, its API, the ROS interfaces it needs, and the fake backend for development. Out of scope: the executor's logic (W3), localization (`cage_localization_plan.md`) and the weld pose planner (Phase 6). The UI only calls them.
 
 The UI is **not a safety system** (§9). It never moves the robot by itself and never weakens a limit.
 
 ## 2. Users and devices
-| User | Device | Uses it for |
-|---|---|---|
-| Worker | Tablet at the cage (10–12", touch, gloves possible) | See which crossings to tie, mark them tied, see progress |
-| Operator | PC next to the robot (also holds the FlexPendant) | Load the job, localize, start / pause / stop, watch robot and camera |
-| Demo audience | Projector from the PC | 3D twin and progress |
+One device: the cell PC, with a mouse and keyboard, a desktop screen of at least 1280 × 800, and often a projector. One person drives it (the operator, who also holds the FlexPendant). In the demo story the same page stands for both roles:
+
+| Role in the story | Uses the page for |
+|---|---|
+| Operator | Load the job, localize, start / pause / stop, watch robot and camera |
+| Worker | See which crossings to tie, mark them tied (clicked by the operator in the demo) |
+| Audience | 3D twin and progress, on the projector |
 
 Languages: English by default, German switchable at any time (§8).
 
 ## 3. Architecture
 ```
- Browser (PC / tablet)
+ Browser on the cell PC (localhost)
    ├── index.html + app.js  ──HTTP/JSON──►  ui server (FastAPI, uvicorn)     port 8080
    │        ▲                 ◄──SSE────   │  python/ctrl_weld/ui  (pure, no ROS)
    │        │ <img> MJPEG     ◄──────────   │      app factory + Backend protocol
@@ -53,17 +55,16 @@ Design rules:
 | `python/ctrl_weld/ui/__main__.py` | `python -m ctrl_weld.ui --fake` (no ROS) |
 | `ros2_ws/src/ctrl_weld_ui/` | ament_python package: `RosBackend` (rclpy, runs in a background thread) and `ui_node`. Installed as a plain `#!/usr/bin/env python3` script via `data_files` (AGENTS.md, venv packages) |
 | `ros2_ws/src/ctrl_weld_bringup/launch/ui.launch.py` | ui_node + twin; included by `sim.launch.py` and `real.launch.py` with `ui:=true` |
-| `configs/ui/default.yaml` | Port, camera frame rate and size, language default, fake-backend timings, tablet layout breakpoint |
+| `configs/ui/default.yaml` | Host (`127.0.0.1`) and port (8080), camera frame rate and size, language default, fake-backend timings |
 | `configs/topics.yaml` | New `ui:` and `job:` names (§7) |
 | `tests/unit/test_ui_*.py` | API, fake backend, i18n, state rules |
 | `Makefile` | `make ui-fake` (no ROS), `make ui` (ROS backend, sim or real) |
 | `docker/ros2.Dockerfile`, `docs/VERSIONS.md` | `fastapi`, `uvicorn` pinned, in their own layer like ifcopenshell. Needs an ADR (rule 6) |
 
 ## 5. Screens
-One page, no navigation. On a PC it has four panes, and on a tablet the panes stack and the progress list comes first.
+One page, no navigation, laid out for a desktop browser (at least 1280 × 800; it also has to read well on a projector, so text is at least 16 px and the status colours are the twin's).
 
 ```
-PC (≥ 1100 px)
 ┌────────────────────────────────────────────────────────────────────────────────┐
 │ ST1000_demo · scenario A · top      ROBOT ● ready  AUTO 100%  motors on   [EN|DE] │  status bar
 ├──────────────────────────────────────────────┬─────────────────────────────────┤
@@ -78,9 +79,6 @@ PC (≥ 1100 px)
 ├────────────────────────────────────────────────────────────────────────────────┤
 │ Crossings  [all|to tie|skipped|welded]   c88 top (3,5) gap 2.4 mm  [Mark tied]  │  list
 └────────────────────────────────────────────────────────────────────────────────┘
-
-Tablet (< 1100 px): status bar · progress + "to tie" list (large rows, Mark tied) ·
-camera · 3D twin · action bar (operator buttons hidden unless "operator mode")
 ```
 
 **Status bar:** job name, scenario and faces; robot connection (`ready`, `moving`, `paused`, `error`, `offline`); controller mode, speed override and motor state from RWS (read-only); the current action; the language switch.
@@ -91,7 +89,7 @@ camera · 3D twin · action bar (operator buttons hidden unless "operator mode")
 
 **Progress:** counts by status (`Job.report()`), a bar for the robot's share, the robot's s/crossing, and the estimated time left (remaining planned × s/crossing).
 
-**Crossing list:** filters *to tie* (default on the tablet), *skipped* (tie_hand with a robot reason), *welded*, *all*. A row shows id, face, grid position, status and reason (with the measured value, e.g. "gap 2.4 mm"). A row in *to tie* has a large **Mark tied** button. Rows sort by face, then j, then i, so a worker can walk along a row of the cage.
+**Crossing list:** filters *to tie* (default), *skipped* (tie_hand with a robot reason), *welded*, *all*. A row shows id, face, grid position, status and reason (with the measured value, e.g. "gap 2.4 mm"). A row in *to tie* has a **Mark tied** button. Rows sort by face, then j, then i, so a worker can walk along a row of the cage.
 
 **Dialogs:** Load IFC (file upload, scenario A–D with the counts shown before confirming, faces); Select region (rectangle in i/j per face, or a list of ids; the count is shown); Stop (confirm). "Move the robot" (§6) is a banner, not a dialog.
 
@@ -174,17 +172,17 @@ Robot status sources (all read-only):
 - The UI cannot bypass rule 4: the real robot only moves when the stack was launched with `robot:=real`. The UI shows `SIM`, `MOCK` or `REAL` in the status bar, red for `REAL`.
 - Start on the real robot needs a confirm dialog ("cell clear, pendant in hand").
 - Workers stay out of reach while the robot moves. *Mark tied* is allowed while welding, because the worker ties on the far side of the cage. The executor never sends the robot to a crossing that was just marked tied.
-- Network: the server binds to the cell PC's LAN interface only (`configs/ui/default.yaml`, default `0.0.0.0` with host networking, since the tablet must reach it). There is no login for the hackathon. Operator buttons on the tablet are hidden behind an "operator mode" toggle with a PIN from the config. This is a convenience, not security.
+- Network: the server binds to `127.0.0.1` only (`configs/ui/default.yaml`). The container uses host networking, so the browser on the same PC reaches it, and nothing else on the network can. There is no login, since it is a local demo. The Rerun web viewer (ports 9090 / 9877) is started by `rr.serve_web`, which may listen on all interfaces (check at UI1); that is acceptable for a demo, but don't put the cell PC on an open network.
 
 ## 10. Milestones
 | | Content | Done when |
 |---|---|---|
-| **UI0** | `ctrl_weld.ui` skeleton, `FakeBackend`, `create_app`, static page with status bar, progress and list; `make ui-fake`; fastapi/uvicorn pinned + ADR | `make ui-fake`, open on a PC and a tablet: a fake job runs, counts tick, Mark tied works; unit tests green |
+| **UI0** | `ctrl_weld.ui` skeleton, `FakeBackend`, `create_app`, static page with status bar, progress and list; `make ui-fake`; fastapi/uvicorn pinned + ADR | `make ui-fake`, open `http://localhost:8080`: a fake job runs, counts tick, Mark tied works; unit tests green |
 | **UI1** | Load IFC dialog with scenario preview; embedded twin with the job layer (twin_node subscribes `job_state` and calls `job_view.log_job`) | Upload `assets/cages/ST1000.ifc`, choose A + top: the dialog shows 52 / 68 before confirming, and the twin colours match |
-| **UI2** | i18n en/de complete; tablet layout; operator mode | Every visible label switches; a 10" tablet in portrait shows the to-tie list with ≥ 48 px rows |
+| **UI2** | i18n en/de complete; projector check | Every visible label switches; the page reads well at 1280 × 800 on the projector |
 | **UI3** | `ctrl_weld_ui` ROS package with `RosBackend`; camera MJPEG; robot status (joint_states, controllers, RWS on real) | `make sim … SIM_ARGS="ui:=true"` shows the sim camera and joint state; `make real-mock` shows MOCK |
 | **UI4** | Wire to the executor (W3): load, localize, run, pause, stop, mark tied, move-robot banner, crossing overlay on the camera | `make job-smoke` in sim driven from the UI: all planned crossings end welded or tie_hand with a reason |
-| **UI5** | Demo hardening: reconnect after a server restart (resume from the job file), long-run test, projector layout | 30 min sim run without a reload; kill and restart `ui_node` mid-run and the page recovers |
+| **UI5** | Demo hardening: reconnect after a server restart (resume from the job file), long-run test | 30 min sim run without a reload; kill and restart `ui_node` mid-run and the page recovers |
 
 UI0–UI2 need nothing else from the stack and can start now. UI3 needs only the sim. UI4 needs W3.
 
@@ -197,6 +195,5 @@ UI0–UI2 need nothing else from the stack and can start now. UI3 needs only the
 
 ## 12. Open questions
 1. **Region selection:** an i/j rectangle per face is enough for ST1000. For the L cage, is a list of ids from the 3D view needed? Decide at UI4.
-2. **Camera bandwidth on the tablet:** MJPEG at 5 fps × 640 px is about 0.5–1 Mbit/s. Check the cell Wi-Fi; fall back to 2 fps.
-3. **Who loads the IFC in the real flow:** the operator on the PC, or also the worker on the tablet? Default: operator mode only.
-4. **Rerun in the iframe on the tablet:** the 0.22 web viewer is WebGPU/WebGL2 and heavy. If a tablet cannot render it smoothly, show a static top view (PNG from the job layer, rendered by the server) on the tablet and keep the live twin on the PC.
+2. **Rerun in an iframe:** the 0.22 web viewer is served from another port (9090). Check at UI1 that it loads inside the page's iframe in Chrome and Firefox. If not, open it in a second browser window next to the page.
+3. **Beyond the demo** (not planned now): a tablet for the worker at the cage would need a touch layout, LAN access with a login, and a check of the camera bandwidth over Wi-Fi.

@@ -103,7 +103,7 @@ Hard rules taken over from `ctrl_insulation/AGENTS.md`:
 - Draft the dataset card.
 
 **P8 – Worker workflow** ([`docs/worker_workflow.md`](docs/worker_workflow.md))
-- After cage localization (M0–M6) and P6. Web UI (computer and tablet; English, German switchable) with robot state, live D405 feed, 3D twin and progress; plan in [`docs/web_ui.md`](docs/web_ui.md) (UI0–UI2 need nothing else and can start now).
+- After cage localization (M0–M6) and P6. Web UI (local browser on the cell PC, demo only; English, German switchable) with robot state, live D405 feed, 3D twin and progress; plan in [`docs/web_ui.md`](docs/web_ui.md) (UI0–UI2 need nothing else and can start now).
 - IFC reader/writer (ifcopenshell; `ST1000.ifc` and an L-shaped cage made by us); tie/weld planner (workers tie the edges, the robot welds the inner checkerboard); job file in `data/jobs/`.
 - Per crossing: look, find the real crossing near the model position, welding pose, dwell 1 s, retract; otherwise "tie by hand" with a reason (not found, gap, unreachable, already tied). The cage pose is a living estimate: automatic re-localization after a bump, "move the robot" when nothing reachable is left.
 - Done when: the demo runs on the real ST1000 (top layer, demo mode) and on the L cage in sim with the same UI.

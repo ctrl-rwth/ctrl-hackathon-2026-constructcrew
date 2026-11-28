@@ -6,7 +6,7 @@ Status: plan (agreed 2026-11-28). Done: steps 3.1 (IFC reader/writer, `assets/ca
 Workers load the cage's IFC file in a web UI. The program splits the crossings: workers tie the ones that hold the shape, the robot welds the others. After the workers tie, they roll the robot in front of the cage. The robot finds the cage, goes to each crossing it has to weld, finds the real crossing near where the model says it is, and welds it (in the demo: moves to the welding pose, waits, retracts). Crossings it cannot weld are shown in the UI with a reason, and the workers tie them by hand. The UI shows the robot, the camera and the progress the whole time.
 
 ## 2. Workflow
-1. **Load the job.** The worker opens the UI (browser on a computer or a tablet) and loads an IFC file. The program reads the rebar and computes all crossings (`Cage` model, `ctrl_weld.cage.model`).
+1. **Load the job.** The worker opens the UI (a browser on the cell PC) and loads an IFC file. The program reads the rebar and computes all crossings (`Cage` model, `ctrl_weld.cage.model`).
 2. **Plan the split** (tie/weld planner, config):
    - Workers tie **all edge crossings**.
    - The robot welds the **inner checkerboard** (every other inner crossing, *i* + *j* even, so it lines up with the corners).
@@ -40,7 +40,7 @@ One JSON file per job under `data/jobs/` (gitignored): the IFC path and hash, th
 ## 5. UI
 Detailed plan (architecture, screens, API, ROS interfaces, milestones UI0–UI5): [`web_ui.md`](web_ui.md).
 
-- **Web app** served from the container, usable in a browser on a computer and on a tablet (layout adapts to the screen). Small server (FastAPI) and plain HTML; the Rerun web viewer is embedded for the 3D twin.
+- **Web app** served from the container to a browser on the same PC (`http://localhost:8080`, demo only; no tablet). Small server (FastAPI) and plain HTML; the Rerun web viewer is embedded for the 3D twin.
 - **Shows:** robot state (connection, mode, joints, current action), the live D405 feed, the 3D cage with crossings coloured by state, and progress (counts and a list of crossings with their state and reason).
 - **Buttons:** load IFC, localize, start / pause / stop welding, select a region to weld, mark a crossing as tied by hand.
 - **Language:** English by default, German switchable; all labels in one translation file.
