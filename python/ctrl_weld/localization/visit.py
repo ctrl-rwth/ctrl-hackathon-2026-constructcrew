@@ -74,6 +74,7 @@ def weld_targets(
     standoff: float = 0.025,
     approach: float = 0.05,
     base_xyz: Sequence[float] = (0.0, 0.0, 0.0),
+    prefer: str = "back",
 ) -> list[HoverTarget]:
     """Tilted weld poses at ``r``, one per quadrant, best first (demo version
     of the weld pose planner).
@@ -83,8 +84,9 @@ def weld_targets(
     with ``q`` the quadrant bisector in the crossing plane (``point`` is the
     contact of the two bars, i.e. the top of bar a). The torch leans out over that
     quadrant: tool z = ``-n cos(tilt) - q sin(tilt)`` (into the corner), the
-    TCP ``standoff`` back along it. Quadrants facing the robot base come
-    first (shorter reach, the torch leans away from the robot). Roll about
+    TCP ``standoff`` back along it. ``prefer="back"``: quadrants on the far
+    side of the crossing first, the tool tip pointing back toward the robot
+    base; ``"forward"``: quadrants facing the robot first (tip pointing away). Roll about
     the tool axis is left to the caller (try several).
     """
     if r.point is None or r.normal is None:
@@ -96,7 +98,8 @@ def weld_targets(
     to_base = np.asarray(base_xyz, float) - r.point
     to_base = to_base - (to_base @ n) * n
     quads = [unit(sa * a + sb * b) for sa in (1.0, -1.0) for sb in (1.0, -1.0)]
-    quads.sort(key=lambda q: -float(q @ to_base))
+    sign = 1.0 if prefer == "back" else -1.0
+    quads.sort(key=lambda q: sign * float(q @ to_base))
     t = np.radians(tilt_deg)
     out = []
     for q in quads:

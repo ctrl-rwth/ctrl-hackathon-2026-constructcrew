@@ -129,6 +129,7 @@ PARAMS: dict[str, Any] = {
     "dwell": 1.0,  # s (node time) at each hover pose
     "pose": "hover",  # hover: top-down, hover_clearance above the bar | weld: tilted weld pose (weld_tilt_deg, weld_standoff)
     "weld_tilt_deg": 35.0,  # deg, torch axis from -normal, leaning out over a quadrant
+    "weld_prefer": "back",  # back: tool tip points back toward the robot base (torch over the far quadrants) | forward
     "weld_standoff": 0.025,  # m, wire tip -> inside corner of the crossing, along the torch axis (nozzle collision shape is inflated 10 mm)
     "closeup": True,  # before each visit: one camera frame right above the crossing, refine it again (OK and REVIEW crossings are tried)
     "closeup_standoff": 0.45,  # m, camera above the crossing point for the close-up (TCP ~0.17 m above it)
@@ -865,6 +866,7 @@ class LocalizeNode(Node):
                     float(p["weld_tilt_deg"]),
                     float(p["weld_standoff"]),
                     float(p["approach"]),
+                    prefer=str(p["weld_prefer"]),
                 )
             else:
                 cands = [target(r_use)]
