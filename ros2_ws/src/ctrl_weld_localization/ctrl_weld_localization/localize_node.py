@@ -124,6 +124,7 @@ PARAMS: dict[str, Any] = {
     "hover_clearance": 0.010,  # m, TCP above the top of the upper bar
     "approach": 0.05,  # m, pre / retreat pose above the hover pose
     "line_speed": 0.35,  # m/s, all straight moves (lift, approach into the hover / weld pose, retreats); capped by the joint limits
+    "approach_speed": 0.0,  # m/s, the last straight move (pre-pose -> hover / weld pose, ends touching at weld_standoff 0); 0 = line_speed
     "lin_acc_scaling": 0.3,  # Pilz LIN acceleration scaling (of max_trans_acc 1 m/s^2; plans under the real joint caps 35 deg/s, 60 deg/s^2)
     "lin_max_trans_vel": 0.5,  # m/s, pilz_cartesian_limits max_trans_vel (LIN speed = line_speed / this as scaling), TCP speed of the straight moves near the bars
     "transit": 0.12,  # m, travel height above the hover poses between crossings (moves near the bars are vertical only)
@@ -133,7 +134,8 @@ PARAMS: dict[str, Any] = {
     "weld_prefer": "back",  # back: tool tip points back toward the robot base (torch over the far quadrants) | forward
     "weld_quadrant": 1,  # fixed quadrant, top view with the robot on the left (world +x right = away from the robot, +y up): 1 = (+x,+y), 2 = (-x,+y), 3 = (-x,-y), 4 = (+x,-y); the torch stands over it, 1 and 4 = tool pointing back. 0 = choose (weld_prefer, weld_quadrants)
     "weld_quadrants": 2,  # use only the first N quadrants in weld_prefer order (2 = far side only; 4 = all)
-    "weld_standoff": 0.025,  # m, wire tip -> inside corner of the crossing, along the torch axis (nozzle collision shape is inflated 10 mm)
+    "weld_standoff": 0.0,  # m, wire tip -> inside corner of the crossing, along the torch axis (0 = touching)
+    "touch_links": "torch_nozzle",  # comma list: links allowed to touch the two bars of the crossing being welded (MoveIt ACM); all other bars and links stay checked with their margins
     "closeup": True,  # before each visit: one camera frame right above the crossing, refine it again (OK and REVIEW crossings are tried)
     "closeup_standoff": 0.45,  # m, camera above the crossing point for the close-up (TCP ~0.17 m above it)
     "bar_margin": 0.005,  # m, collision inflation of the measured bars
@@ -603,10 +605,14 @@ class LocalizeNode(Node):
         )
         return [box([*size, z1 - z0], T)]
 
-    def _bars(self, loc: Any) -> list:
+    def _bars(self, loc: Any, only: Any = None, skip: Any = ()) -> list:
         """As-built bars (measured placement, world) as inflated cylinders."""
         shapes = []
-        bars = loc.as_built_bars(self.model)
+        bars = [
+            b
+            for b in loc.as_built_bars(self.model)
+            if (only is None or b.id in only) and b.id not in skip
+        ]
         for b in bars:
             P = b.points
             margin = float(
@@ -853,6 +859,10 @@ class LocalizeNode(Node):
             targets = targets[: int(p["max_visits"])]
         out = []
         weld = str(p["pose"]) == "weld"
+        touch_links = [x.strip() for x in str(p["touch_links"]).split(",") if x.strip()]
+        touch = weld and bool(touch_links)
+        if touch:
+            self.moveit.allow_collisions(touch_links, "target_bars", True)
         for k, t in enumerate(targets):
             rec: dict[str, Any] = {
                 "id": t.model_id,
@@ -863,6 +873,12 @@ class LocalizeNode(Node):
             # along the tool axis through the pre-pose to the hover / weld pose
             # (same arm configuration); back out the same lines.
             r_use = meas[t.model_id]
+            if touch:
+                # The two bars of this crossing: own object that the nozzle may
+                # touch; every other bar stays in "cage".
+                ab = set(r_use.bar_ids)
+                self.moveit.set_objects("cage", self._bars(loc, skip=ab))
+                self.moveit.set_objects("target_bars", self._bars(loc, only=ab))
 
             def candidates(r: RefinedCrossing) -> list:
                 if not weld:
@@ -937,7 +953,11 @@ class LocalizeNode(Node):
                 rec["target"] = t.T_world_tcp[:3, 3].tolist()
             down = self._straight(
                 t.T_world_pre, f"pre {t.model_id}"
-            ) and self._straight(t.T_world_tcp, f"hover {t.model_id}")
+            ) and self._straight(
+                t.T_world_tcp,
+                f"hover {t.model_id}",
+                float(p["approach_speed"]) or None,
+            )
             if down:
                 self._wait_node_time(float(p["dwell"]))
                 T_now = self._tf(p["world_frame"], p["tcp_frame"])
@@ -967,6 +987,9 @@ class LocalizeNode(Node):
             log.info(
                 f"visit {k + 1}/{len(targets)}: crossing {t.model_id} {rec['result']}"
             )
+        if touch:
+            self.moveit.remove("target_bars")
+            self.moveit.set_objects("cage", self._bars(loc))
         return out
 
     def _closeup(

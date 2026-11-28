@@ -43,6 +43,10 @@ ARGS = {
         "ground truth only: JSON AsBuiltParams to move the placed cage ('' = off)",
     ),
     "as_built_seed": ("-1", "as-built perturbation seed (< 0: seed)"),
+    "no_cage_contact_bodies": (
+        "",
+        "comma list of robot bodies that do not collide with the cage (torch_nozzle: weld by touch)",
+    ),
     "rtf": ("1.0", "target real-time factor (<= 0: as fast as possible)"),
     "camera_rate": (
         "0.0",
@@ -91,6 +95,7 @@ def _setup(context: LaunchContext) -> list:
         "seed": int(a["seed"]),
         "as_built": a["as_built"],
         "as_built_seed": int(a["as_built_seed"]),
+        "no_cage_contact_bodies": a["no_cage_contact_bodies"],
     }
     actions: list = [
         Node(

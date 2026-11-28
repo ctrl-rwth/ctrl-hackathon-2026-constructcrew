@@ -86,6 +86,7 @@ PARAMS: dict[str, Any] = {
     "contacts_rate": 10.0,  # Hz (sim time), /sim/gt/contacts
     "abort_on_contact": True,  # abort the active trajectory on robot contact
     "contact_abort_depth": 0.0,  # m, penetration that triggers the abort
+    "no_cage_contact_bodies": "",  # comma list of robot bodies that do not collide with the cage (e.g. torch_nozzle: welding by touch)
     "path_tolerance": 0.1,  # rad, default per-joint path tolerance (0 = off)
     "goal_tolerance": 0.01,  # rad, default per-joint goal tolerance (0 = off)
     "goal_time_tolerance": 1.0,  # s after the trajectory end
@@ -131,7 +132,17 @@ class SimNode(Node):
                 f"{np.degrees(np.arctan2(T_off[1, 0], T_off[0, 0])):.2f} deg"
             )
         self.scene = build_cell_scene(
-            p["robot"], p["camera"], p["weld_head"], p["cell"], cage, place=place
+            p["robot"],
+            p["camera"],
+            p["weld_head"],
+            p["cell"],
+            cage,
+            place=place,
+            no_cage_contact_bodies=tuple(
+                x.strip()
+                for x in str(p["no_cage_contact_bodies"]).split(",")
+                if x.strip()
+            ),
         )
         self.runner = SimRunner(
             self.scene,

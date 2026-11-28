@@ -21,6 +21,7 @@ import numpy as np
 from geometry_msgs.msg import Pose
 from moveit_msgs.action import ExecuteTrajectory, MoveGroup
 from moveit_msgs.msg import (
+    AllowedCollisionEntry,
     BoundingVolume,
     CollisionObject,
     Constraints,
@@ -28,6 +29,7 @@ from moveit_msgs.msg import (
     MoveItErrorCodes,
     OrientationConstraint,
     PlanningScene,
+    PlanningSceneComponents,
     PlanningSceneWorld,
     PositionConstraint,
     RobotState,
@@ -35,6 +37,7 @@ from moveit_msgs.msg import (
 from moveit_msgs.srv import (
     ApplyPlanningScene,
     GetCartesianPath,
+    GetPlanningScene,
     GetPositionIK,
     GetStateValidity,
 )
@@ -113,6 +116,9 @@ class MoveItClient:
         )
         self.validity = node.create_client(
             GetStateValidity, "/check_state_validity", callback_group=cb
+        )
+        self.get_scene = node.create_client(
+            GetPlanningScene, "/get_planning_scene", callback_group=cb
         )
 
     def wait_ready(self, timeout: float = 60.0) -> None:
@@ -417,6 +423,33 @@ class MoveItClient:
         obj.primitive_poses = [p for _, p in shapes]
         obj.operation = CollisionObject.ADD
         self._apply([obj])
+
+    def allow_collisions(self, links: Sequence[str], oid: str, allowed: bool) -> None:
+        """Allowed-collision matrix: let ``links`` touch object ``oid`` (or not).
+        The ACM diff replaces the whole matrix, so read, change, write back."""
+        req = GetPlanningScene.Request()
+        req.components.components = PlanningSceneComponents.ALLOWED_COLLISION_MATRIX
+        res = _wait(self.get_scene.call_async(req), 10.0, "get_planning_scene")
+        acm = res.scene.allowed_collision_matrix
+        names = list(acm.entry_names)
+        rows = [list(e.enabled) for e in acm.entry_values]
+        for n in [*links, oid]:
+            if n not in names:
+                names.append(n)
+                for r in rows:
+                    r.append(False)
+                rows.append([False] * len(names))
+        for link in links:
+            i, j = names.index(link), names.index(oid)
+            rows[i][j] = rows[j][i] = bool(allowed)
+        acm.entry_names = names
+        acm.entry_values = [AllowedCollisionEntry(enabled=r) for r in rows]
+        req2 = ApplyPlanningScene.Request(
+            scene=PlanningScene(is_diff=True, allowed_collision_matrix=acm)
+        )
+        res2 = _wait(self.scene.call_async(req2), 10.0, "apply_planning_scene")
+        if not res2.success:
+            raise MoveItError("apply_planning_scene (ACM) failed")
 
     def remove(self, oid: str) -> None:
         obj = CollisionObject(id=oid, header=Header(frame_id=self.frame))

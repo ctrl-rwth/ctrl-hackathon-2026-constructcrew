@@ -359,6 +359,7 @@ def build_cell_scene(
     tie_max_segment: float = 0.003,
     znear: float = 0.01,
     zfar: float = 10.0,
+    no_cage_contact_bodies: tuple[str, ...] = (),
 ) -> SimScene:
     """Build the full cell scene.
 
@@ -381,6 +382,13 @@ def build_cell_scene(
     _set_wrist_camera_intrinsics(spec, rm, cam_cfg)
     cage_labels = _add_cage(spec, cage, tie_tolerance, tie_max_segment) if cage else {}
     model = spec.compile()
+    # Bodies (e.g. the weld nozzle, which touches the crossing it welds) that
+    # do not collide with the cage: contype 0 -> no contact with cage geoms
+    # (contype 2, conaffinity 1); still with the stand and the robot.
+    for g in range(model.ngeom):
+        body = model.body(int(model.geom_bodyid[g])).name
+        if body in no_cage_contact_bodies and model.geom_contype[g]:
+            model.geom_contype[g] = 0
 
     # Metric clip planes (MuJoCo stores them relative to the model extent).
     extent = float(model.stat.extent)

@@ -61,6 +61,8 @@ def _setup(context: LaunchContext) -> list:
                 "seed": a["seed"],
                 "as_built": a["as_built"],
                 "as_built_seed": a["as_built_seed"],
+                # the nozzle touches the crossing it welds (weld_standoff 0)
+                "no_cage_contact_bodies": "torch_nozzle",
                 "camera_decimation": a["camera_decimation"],
                 "rtf": a["rtf"],
                 "rviz": a["rviz"],
