@@ -1,4 +1,4 @@
-# ABB GoFa CRB 15000-12/1.27 (the hackathon robot, confirmed on site; ADR-006).
+# ABB GoFa CRB 15000-12/1.27 (the hackathon robot; ADR-006).
 # 12 kg payload, 1.27 m reach, OmniCore C30 controller.
 # Units: m, rad, kg, s. Frames follow ROS-Industrial (REP-199):
 #   base_link  robot base, z up;                       mounted in `world` via `mount`

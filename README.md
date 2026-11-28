@@ -45,11 +45,11 @@ make calib-capture SESSION=s1          # live board detection + capture views wi
 make calib-solve SESSION=s1 APPLY=1    # tool0 -> camera, written into configs/camera/d405.yaml
 ```
 
-## Hardware assumptions (all configurable)
-| Thing | Default | Where to change |
+## Hardware
+| Thing | Model | Config |
 |---|---|---|
-| Robot | ABB GoFa CRB 15000-12/1.27, confirmed on site (`ros-industrial/abb` description, `abb_ros2` EGM driver) | `configs/robot/gofa_crb15000_12_127.yaml` |
-| Camera | Intel RealSense D405, confirmed on site (librealsense 2.59.1, `realsense2_camera`) | `configs/camera/d405.yaml` |
+| Robot | ABB GoFa CRB 15000-12/1.27 (OmniCore, RobotWare 7.21.6; `ros-industrial/abb` description, `abb_ros2` EGM driver) | `configs/robot/gofa_crb15000_12_127.yaml` |
+| Camera | Intel RealSense D405 (librealsense 2.59.1, `realsense2_camera`) | `configs/camera/d405.yaml` |
 | Weld head | parametric primitives on `tool0` | `ctrl_weld_description` |
 | ROS names | `configs/topics.yaml` | remap at launch |
 

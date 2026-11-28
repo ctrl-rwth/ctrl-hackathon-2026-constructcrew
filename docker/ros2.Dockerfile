@@ -106,7 +106,7 @@ RUN set -e; cd /tmp \
               --packages-select abb_libegm abb_librws abb_egm_rws_managers abb_hardware_interface' \
     && rm -rf /opt/abb_ws/build /opt/abb_ws/log
 
-# Intel RealSense D405 (confirmed wrist camera, ADR-007): librealsense 2.59.1 with
+# Intel RealSense D405 (wrist camera, ADR-007): librealsense 2.59.1 with
 # tools (rs-enumerate-devices, realsense-viewer) and the realsense2_camera ROS 2
 # node from the ROS apt repo, plus the matching pyrealsense2 wheel in the venv.
 # This librealsense uses the kernel V4L2 backend (/dev/video*) plus raw USB; the

@@ -37,7 +37,7 @@ CAMERA_LINKS = ["camera_link", "camera_color_frame", "camera_color_optical_frame
 
 def test_configs_present() -> None:
     assert ROBOTS == ["gofa_crb15000_12_127"]
-    assert {"d405", "d435i", "zivid2_plus_m60"} <= set(CAMERAS)
+    assert CAMERAS == ["d405"]
     assert "dummy_torch" in WELD_HEADS
 
 

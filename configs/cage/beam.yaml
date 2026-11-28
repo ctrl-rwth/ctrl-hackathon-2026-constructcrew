@@ -7,7 +7,7 @@ type: beam
 # Cage frame -> world (robot base) frame. Robot base at the world origin, both
 # on the same table top (z = 0). yaw = 90 deg turns the beam across the front
 # of the robot: centre 0.50 m in front, ends at world y = +-0.55 m, so every
-# crossing is within ~0.85 m of the base axis (sized for the 0.95 m GoFa; the CRB 15000-12/1.27 reaches 1.27 m).
+# crossing is within ~0.85 m of the base axis (sized for 0.95 m reach; the CRB 15000-12/1.27 reaches 1.27 m).
 placement:
   xyz: [0.50, 0.0, 0.0]        # [m]
   rpy: [0.0, 0.0, 1.5708]      # [rad] roll, pitch, yaw (URDF convention)

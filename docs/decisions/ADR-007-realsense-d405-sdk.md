@@ -4,7 +4,7 @@
 Accepted — 2026-11-27
 
 ## Context
-The wrist camera is confirmed as an Intel RealSense D405, the default preset since ADR-003. We need to test it quickly (RGB, depth, intrinsics) and run it under ROS with the same topics the sim publishes (`configs/topics.yaml`, ADR-004). Everything runs in Docker as the host UID.
+The wrist camera is an Intel RealSense D405 (ADR-003). We need to test it quickly (RGB, depth, intrinsics) and run it under ROS with the same topics the sim publishes (`configs/topics.yaml`, ADR-004). Everything runs in Docker as the host UID.
 
 ## Decision
 - Install `ros-jazzy-librealsense2` 2.59.1 (SDK + tools: `rs-enumerate-devices`, `realsense-viewer`) and `ros-jazzy-realsense2-camera` 4.59.1 from the ROS apt repo, plus the matching `pyrealsense2==2.59.1.11053` wheel in the venv.

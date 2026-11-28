@@ -1,6 +1,6 @@
 # ctrl_weld_description
 
-Cell description: world + table + robot (selected by config) + parametric weld head
+Cell description: world + table + robot (from config) + parametric weld head
 + wrist camera. Frames, margins and inertia assumptions: `docs/decisions/ADR-005`.
 
 | File | Contents |
@@ -14,13 +14,13 @@ Cell description: world + table + robot (selected by config) + parametric weld h
 
 ## Usage (inside the Docker image)
 ```bash
-make urdf ROBOT=gofa_crb15000_12_127 CAMERA=d435i     # -> data/urdf/cell.urdf
-python3 -m ctrl_weld.description --camera zivid2_plus_m60 --out /tmp/cell.urdf
+make urdf ROBOT=gofa_crb15000_12_127 CAMERA=d405     # -> data/urdf/cell.urdf
+python3 -m ctrl_weld.description --camera d405 --out /tmp/cell.urdf
 ros2 launch ctrl_weld_description view.launch.py robot:=gofa_crb15000_12_127 camera:=d405 weld_head:=dummy_torch rviz:=true
 ```
 Always generate the URDF through `ctrl_weld.description.build_cell_urdf()` (the
 launch file does): it also adds the robot link inertials, which the ABB macro lacks.
 Bare `xacro urdf/cell.urdf.xacro` gives the default cell without robot inertials.
 
-Tests: `make test-ros` (every robot × camera config processes, expected links and
+Tests: `make test-ros` (the robot and camera configs process, expected links and
 joints exist, all moving links have inertials, tool chain hangs off `tool0`).

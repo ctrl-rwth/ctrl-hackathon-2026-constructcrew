@@ -82,7 +82,7 @@ def test_default_cell() -> None:
 @needs_xacro
 def test_cli_writes_file(tmp_path) -> None:
     out = tmp_path / "cell.urdf"
-    assert main(["--camera", "d435i", "--out", str(out)]) == 0
+    assert main(["--camera", "d405", "--out", str(out)]) == 0
     assert "camera_color_optical_frame" in out.read_text()
 
 

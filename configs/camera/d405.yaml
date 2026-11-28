@@ -1,4 +1,4 @@
-# Intel RealSense D405 (the hackathon wrist camera, confirmed on site; ADR-007). Short-range stereo,
+# Intel RealSense D405 (the hackathon wrist camera; ADR-007). Short-range stereo,
 # 18 mm baseline, global-shutter OV9782 imagers; colour comes from the left
 # imager, so colour and depth share one viewpoint.
 # Sources: intelrealsense.com/depth-camera-d405 and the D400 series datasheet

@@ -98,13 +98,3 @@ def test_home_is_collision_free_and_servo_holds(d405_model) -> None:
     for _ in range(500):  # 1 s
         mujoco.mj_step(m, data)
     np.testing.assert_allclose(data.qpos, home, atol=1e-3)
-
-
-@pytest.mark.parametrize("camera", ["d435i", "zivid2_plus_m60"])
-def test_other_cameras(camera: str) -> None:
-    rm = build_robot_spec("gofa_crb15000_12_127", camera)
-    data = mujoco.MjData(rm.model)
-    _fk_check(rm, data, np.random.default_rng(1), 2)
-    mujoco.mj_resetDataKeyframe(rm.model, data, rm.model.key(rm.home_key).id)
-    mujoco.mj_forward(rm.model, data)
-    assert data.ncon == 0

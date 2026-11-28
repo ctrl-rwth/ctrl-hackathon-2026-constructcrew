@@ -3,20 +3,20 @@
 ## Context
 nesseler's challenge: a 6-axis ABB cobot with a wrist-mounted 3D camera and a dummy weld head has to find every **open** crossing on a partly tied rebar cage and reach each one at a good torch angle without collisions. The jury scores four things: open crossings found, accuracy at the crossing, safe motion, and time per crossing.
 
-We don't know the base repo, the exact ABB model or the camera yet. So the goal now is a **Docker-first ROS 2 Jazzy repo** with two properties:
+The hardware is an ABB GoFa CRB 15000-12/1.27 (OmniCore) on a stand, an Intel RealSense D405 wrist camera and a dummy MIG torch on the flange. We don't know the base repo yet. So the goal now is a **Docker-first ROS 2 Jazzy repo** with two properties:
 1. It runs the **whole pipeline in simulation**: scan, find crossings, classify them, plan, execute, and measure the result.
 2. It has a **live digital twin view** for the pitch.
 
-Everything robot- and camera-specific sits behind YAML config and standard ROS interfaces. Swapping in the real hardware, or merging into the base repo, then means config and remapping, not rewrites.
+Everything robot- and camera-specific sits behind YAML config and standard ROS interfaces. Merging into the base repo then means config and remapping, not rewrites.
 
 Structure, Docker pattern and conventions are copied from the sibling repo `../ctrl_insulation`: `docker/ros2.Dockerfile`, compose, Makefile, `docker/doctor.sh`, `docs/VERSIONS.md`, ADRs, and pure-Python core plus thin ROS nodes. That pattern is already proven on this machine: Ubuntu 24.04, RTX 5070, Docker 29, `gpus: all`, X11 forwarding.
 
 ## Design decisions
 | Topic | Decision | Why |
 |---|---|---|
-| Robot model unknown | `configs/robot/<name>.yaml` selects the description package, xacro args, joint names, controller names and TCP. Default is **GoFa CRB 15000-5/0.95**, from `ros-industrial/abb` (`ros2` branch, `abb_crb15000_support`, which also has the 12/1.27 variant). | It is ABB's main 6-DOF cobot, and a description already exists. A different arm (SWIFTI CRB 1100, CRB 1300) needs only one new YAML file and its description. |
-| Camera unknown | `configs/camera/<name>.yaml` holds resolution, intrinsics, depth range, noise model and mount offset. Presets: **RealSense D405** (default, best at 7–50 cm), D435i, Zivid 2+ M60. | The sim renders with these values. Topic names follow `realsense2_camera` conventions (`/camera/color/image_raw`, `/camera/depth/image_rect_raw`, `/camera/camera_info`) and can be remapped. |
-| Weld head unknown | `ctrl_weld_description/urdf/weld_head.xacro`, built from cylinders and boxes with all sizes as parameters, attached to `tool0`, with a `weld_tcp` link and a `camera_link`. | Plan section 7b. Real measurements go in on day 1. |
+| Robot | `configs/robot/gofa_crb15000_12_127.yaml` selects the description package, xacro args, joint names, controller names and TCP for the **GoFa CRB 15000-12/1.27**, from `ros-industrial/abb` (`ros2` branch, `abb_crb15000_support`). | A description already exists; the YAML keeps robot details out of code. |
+| Camera | `configs/camera/d405.yaml` holds resolution, intrinsics, depth range, noise model and mount offset of the **RealSense D405** (best at 7–50 cm). | The sim renders with these values. Topic names follow `realsense2_camera` conventions (`/camera/color/image_raw`, `/camera/depth/image_rect_raw`, `/camera/camera_info`) and can be remapped. |
+| Weld head | `ctrl_weld_description/urdf/weld_head.xacro`, built from cylinders and boxes with all sizes as parameters, attached to `tool0`, with a `weld_tcp` link and a `camera_link`. | Plan section 7b. Real measurements go in on day 1. |
 | Sim | **MuJoCo 4.0.1** (same pin as the sibling). The scene is built with `MjSpec`: robot (URDF → MJCF), weld head, wrist camera, table, generated cage. | Light and headless (EGL), with fast depth rendering. Isaac Sim is too heavy for the payoff. |
 | Robot control boundary | Sim and real expose the **same interface**: `/joint_states` plus the `FollowJointTrajectory` action on `/joint_trajectory_controller/follow_joint_trajectory`. | `abb_ros2` uses `joint_trajectory_controller` through ros2_control, so MoveIt and the executor don't care which side they talk to. |
 | Motion planning | **MoveIt 2** (apt `ros-jazzy-moveit`), with `pick_ik` for IK and Pilz for straight approach/retreat moves. The MoveIt config is generated per robot YAML. | Standard tooling, and the base repo will likely use it too. |
@@ -42,7 +42,7 @@ python/ctrl_weld/  pure Python, no ROS imports, unit-tested
 ros2_ws/src/
   ctrl_weld_interfaces   msg: Crossing, CrossingArray (pose, bar dirs, state, confidence)
   ctrl_weld_description  weld_head.xacro, cell.xacro (robot + head + table), robot YAML → xacro args
-  ctrl_weld_moveit_config generated for the default robot; regeneration documented
+  ctrl_weld_moveit_config generated for the robot config; regeneration documented
   ctrl_weld_sim          MuJoCo node: joint_states, FJT action, RGB-D + camera_info, /sim/gt/*
   ctrl_weld_perception   scan → crossings node (wraps python/ctrl_weld/perception)
   ctrl_weld_planner      crossings → weld poses → MoveIt plans → execute, per-crossing timing
@@ -110,9 +110,9 @@ P1–P4 deliver the "visual" and the sim the team develops against. P5–P6 deli
 - Known issue: the robot's home pose puts the torch inside the 0.4 m beam cage; the sim lifts the start pose 0.30 m. P5/P6 need a proper scan start pose / beam placement.
 
 ## Progress (2026-11-27, at the hackathon)
-- Robot confirmed: **CRB 15000-12/1.27**. The 5/0.95 config is removed; the 12/1.27 home pose was re-solved by IK so the camera has the same view as before (ADR-006).
+- Robot: **CRB 15000-12/1.27** (ADR-006). The home pose was re-solved by IK so the camera has the same view as before.
 - Real-robot path: `abb_ros2`'s `abb_hardware_interface` (EGM only, `configure_via_rws=false`) built into the image; `real.launch.py` (ros2_control, joint trajectory controller, `robot:=real` interlock, `hardware:=mock`); RAPID module `CtrlWeldEGM.mod`; `jog_joint`; fake EGM controller. Tested end to end against the fake controller: about 250 Hz EGM, jog of 5 deg reached to 0.001 deg. Runbook: `docs/real_robot.md`.
-- Camera confirmed: **RealSense D405**. librealsense 2.59.1, realsense2_camera 4.59.1 and pyrealsense2 are in the image, with USB passthrough. `make camera-snap` / `camera-view` (pyrealsense2) and `make camera` (ROS, the same topics as the sim); `camera_snapshot` was tested against the sim. Not yet run on the real camera (none attached). Runbook: `docs/camera.md` (ADR-007).
+- Camera: **RealSense D405**. librealsense 2.59.1, realsense2_camera 4.59.1 and pyrealsense2 are in the image, with USB passthrough. `make camera-snap` / `camera-view` (pyrealsense2) and `make camera` (ROS, the same topics as the sim); `camera_snapshot` was tested against the sim. Not yet run on the real camera (none attached). Runbook: `docs/camera.md` (ADR-007).
 - Organizer README (`data/hackathon/challenges/weld-the-cage/`): control is via RobotStudio/RAPID, "ROS 2 control of the arm is not available"; control strategy deferred. Example cage ST1000 (1.80 x 1.20 x 0.40 m, 28 bars Ø12, 374 crossings) with PXML, STL and GLB.
 - Hand-eye calibration (`ctrl_weld.calib`, `make calib-capture` / `calib-solve`): checkerboard detection, FlexPendant pose input (robtarget and/or joints), corner-order flip resolution, closed-form + joint reprojection refinement, mount written to `configs/camera/d405.yaml`. Synthetic test: < 1 mm / 0.1 deg at 0.2 px noise. Board: 7 x 8 squares of 30 mm (6 x 7 inner corners).
 - Next on the robot: EGM option + Transmission Protocol on the controller, then a read-only joint check, then jog.

@@ -4,7 +4,8 @@
 Accepted — 2026-11-26
 
 ## Context
-The robot, camera and weld head are unknown until the hackathon (ADR-003). Planning,
+The robot is a GoFa CRB 15000-12/1.27, the camera a RealSense D405 (ADR-003) and the
+weld head a dummy MIG torch whose dimensions are measured on day 1. Planning,
 the MuJoCo sim and the Rerun twin still need one consistent cell model now: a TCP,
 a camera optical frame, collision geometry with a safety margin, and inertials
 (the ABB description has none, and MuJoCo needs them). On day 1 the nominal
@@ -52,7 +53,7 @@ neck.angle_deg about y) → torch_nozzle → weld_tcp`, plus `torch_cable_box` a
 - Margins are a safety feature: never reduce them to make a plan succeed (AGENTS.md rule 4).
 
 ### Inertia estimates
-- Robot: total mass from ABB's nominal weight (28 kg for 5/0.95, 48 kg for 12/1.27),
+- Robot: total mass from ABB's nominal weight (48 kg for the 12/1.27),
   split over the links by judgement. COM = centre of each visual mesh bounding box;
   inertia = solid box of that bounding box. Good enough for a position-servoed sim
   with gravity compensation, not for torque control or payload identification.
@@ -62,14 +63,13 @@ neck.angle_deg about y) → torch_nozzle → weld_tcp`, plus `torch_cable_box` a
   (`kp`, `kv`) from the robot YAML, gravity compensation on all moving bodies
   (the real controller compensates gravity too).
 
-### Camera models
-Presets `d405` (default), `d435i`, `zivid2_plus_m60`, from datasheets (cited in each
-YAML). Intrinsics default to square pixels from the horizontal FOV with a centred
-principal point; explicit `fx, fy, cx, cy` override them. Axial depth noise is
-`sigma(z) = a + b z^2`; for stereo cameras `b = subpixel / (fx * baseline)` with
+### Camera model
+`configs/camera/d405.yaml`, from the datasheet (cited in the YAML). Intrinsics
+default to square pixels from the horizontal FOV with a centred principal point; explicit `fx, fy, cx, cy` override them. Axial depth noise is
+`sigma(z) = a + b z^2`; for the stereo D405 `b = subpixel / (fx * baseline)` with
 subpixel ≈ 0.08 px (Intel depth-tuning white paper). Edge (dropout, flying pixels),
 random and thin-structure dropout parameters are assumptions to tune against real
-captures. The Zivid precision value is an assumption (datasheet not checked).
+captures.
 
 ## Day-1 procedure (replace nominal with measured)
 1. **Weld head dimensions**: measure adapter, body, neck angle/length, nozzle,
@@ -91,12 +91,10 @@ captures. The Zivid precision value is an assumption (datasheet not checked).
 
 ## What to verify
 - Description kinematics vs the real robot: same joint values → same tool0 pose on
-  the FlexPendant and in our FK (the CRB 15000-5/0.95 description is an early CAD
-  conversion). Joint limits vs the ABB datasheet.
+  the FlexPendant and in our FK. Joint limits vs the ABB datasheet.
 - Home pose is collision-free with the real head and camera, and the camera sees the
   work area at a depth inside its optimal range.
-- The camera bracket in the weld-head YAML fits the chosen camera mount (it is sized
-  for the D405).
+- The camera bracket in the weld-head YAML fits the D405 mount.
 - Payload: weld head + camera mass and COM are within the robot's load diagram.
 
 ## Consequences

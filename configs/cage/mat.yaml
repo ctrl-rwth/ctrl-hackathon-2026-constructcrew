@@ -7,7 +7,7 @@ type: mat
 # Cage frame -> world (robot base) frame. Robot base at the world origin on the
 # same table (z = 0). yaw = 90 deg: the 0.8 m side runs along world y (+-0.4 m),
 # the 0.6 m side spans world x 0.20..0.80 m; the farthest bar end is ~0.89 m
-# from the base axis (sized for the 0.95 m GoFa; the CRB 15000-12/1.27 reaches 1.27 m). A 1.0 x 0.8 m mat
+# from the base axis (sized for 0.95 m reach; the CRB 15000-12/1.27 reaches 1.27 m). A 1.0 x 0.8 m mat
 # would not fit in reach from one base position.
 placement:
   xyz: [0.50, 0.0, 0.0]        # [m]

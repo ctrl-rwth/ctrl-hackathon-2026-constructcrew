@@ -3,7 +3,7 @@
 Instructions for coding agents (and humans) working in this repo. The roadmap is [`PLAN.md`](PLAN.md); read it before starting a task.
 
 ## What this is
-Hackathon prep for the nesseler challenge. An ABB 6-axis cobot with a wrist-mounted 3D camera and a dummy weld head has to find every **open** crossing on a partly tied rebar cage and reach each one at a good torch angle, without collisions. The robot is an ABB GoFa **CRB 15000-12/1.27** (confirmed, ADR-006); the camera is a RealSense **D405** (confirmed, ADR-007); the hackathon base repo is still **unknown**, so everything hardware-specific is config (`configs/robot`, `configs/camera`) behind standard ROS interfaces. Simulation is MuJoCo; the digital twin is Rerun.
+Hackathon prep for the nesseler challenge. An ABB 6-axis cobot with a wrist-mounted 3D camera and a dummy weld head has to find every **open** crossing on a partly tied rebar cage and reach each one at a good torch angle, without collisions. The robot is an ABB GoFa **CRB 15000-12/1.27** on a stand (ADR-006); the camera is a RealSense **D405** (ADR-007). The hackathon base repo is still **unknown**, so everything hardware-specific is config (`configs/robot`, `configs/camera`) behind standard ROS interfaces. Simulation is MuJoCo; the digital twin is Rerun.
 
 ## Repo map
 | Path | Contents |

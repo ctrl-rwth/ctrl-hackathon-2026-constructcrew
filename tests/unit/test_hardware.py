@@ -82,7 +82,7 @@ def test_explicit_intrinsics_override_fov(tmp_path: Path) -> None:
 
 
 def test_camera_link_pose_from_optical_round_trip() -> None:
-    cam = load_camera_config("d435i")
+    cam = load_camera_config("d405")
     pose = camera_link_pose_from_optical(cam.optical_in_parent(), cam.color_offset)
     np.testing.assert_allclose(pose.matrix(), cam.mount.matrix(), atol=1e-12)
 
