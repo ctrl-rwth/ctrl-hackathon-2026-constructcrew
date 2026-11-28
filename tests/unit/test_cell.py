@@ -1,4 +1,4 @@
-"""Cell fixtures (floor, stand, sawhorses) and cage placement on the sawhorses."""
+"""Cell fixtures (stand, sawhorses) and cage placement on the sawhorses."""
 
 import dataclasses
 import math
@@ -19,10 +19,9 @@ from ctrl_weld.hardware import ConfigError, load_cell_config
 
 PRESETS = ("default", "test_stand_short", "test_stand_long")
 URDF = """<?xml version="1.0"?>
-<robot name="t"><link name="world"/><link name="table"><visual><geometry>
-<box size="0.24 0.24 0.83"/></geometry></visual></link>
-<joint name="world-table" type="fixed"><parent link="world"/><child link="table"/>
-<origin xyz="0 0 -0.415" rpy="0 0 0"/></joint></robot>"""
+<robot name="t"><link name="world"/><link name="stand"/>
+<joint name="world-stand" type="fixed"><parent link="world"/><child link="stand"/>
+<origin xyz="0 0 -0.83" rpy="0 0 0"/></joint></robot>"""
 
 
 def _box_corners(part) -> np.ndarray:
@@ -36,33 +35,90 @@ def _box_corners(part) -> np.ndarray:
 @pytest.mark.parametrize("name", PRESETS)
 def test_presets_load(name) -> None:
     cell = load_cell_config(name)
-    assert cell.table_top_z == pytest.approx(0.0)
+    assert cell.stand.height == pytest.approx(0.83)
     assert cell.floor_z == pytest.approx(-0.83)
-    assert cell.stand is not None
-    names = [p.name for p in cell_parts(cell)]
+    assert cell.stand_xyz == pytest.approx((0.0, 0.0, -0.83))
+    assert cell.stand.base is not None and cell.stand.base.brace is not None
+    parts = cell_parts(cell)
+    names = [p.name for p in parts]
     assert len(names) == len(set(names))
+    assert {p.group for p in parts} <= {"stand", "cage_support"}
+    assert not any("floor" in n for n in names)  # no floor geometry
 
 
 def test_stand_geometry() -> None:
     cell = load_cell_config("default")
+    s, b = cell.stand, cell.stand.base
     parts = {p.name: p for p in stand_parts(cell)}
-    plate = parts["stand_top_plate"]
-    assert _box_corners(plate)[:, 2].max() == pytest.approx(0.0)
-    for foot in ("px", "nx", "py", "ny"):
-        assert f"stand_foot_{foot}" in parts
-        caster = parts[f"stand_caster_{foot}"]
-        # Wheel touches the floor.
-        assert caster.xyz[2] - caster.size[0] == pytest.approx(cell.floor_z)
-    # Diagonal braces end on the foot top and at the column face.
-    brace = parts["stand_brace_px"]
-    corners = _box_corners(brace)
-    s = cell.stand
-    foot_top = cell.floor_z + s.base_height + s.profile[1]
-    assert corners[:, 2].min() == pytest.approx(foot_top, abs=0.03)
-    assert corners[:, 0].min() == pytest.approx(cell.table_size[0] / 2, abs=0.03)
-    # The +x foot reaches its configured length.
-    foot = _box_corners(parts["stand_foot_px"])
-    assert foot[:, 0].max() == pytest.approx(s.feet[0])
+    floor = cell.floor_z
+    # Top plate flush with the robot base mounting face (world z = 0).
+    plate = _box_corners(parts["stand_top_plate"])
+    assert plate[:, 2].max() == pytest.approx(0.0)
+    # Column: centred under the base, from the top of the H base to the plate.
+    col = _box_corners(parts["stand_column"])
+    assert col[:, 2].min() == pytest.approx(floor + b.height + b.profile[1])
+    assert col[:, 2].max() == pytest.approx(plate[:, 2].min())
+    np.testing.assert_allclose(col[:, :2].max(axis=0), np.array(s.column) / 2)
+    # H base: two rails along x at +-spacing/2, a crossbar along y between them.
+    for side, sy in (("py", 1), ("ny", -1)):
+        rail = _box_corners(parts[f"stand_rail_{side}"])
+        assert rail[:, 0].max() == pytest.approx(b.rail_front)
+        assert rail[:, 0].min() == pytest.approx(-b.rail_back)
+        assert rail[:, 1].mean() == pytest.approx(sy * b.rail_spacing / 2)
+        assert rail[:, 2].min() == pytest.approx(floor + b.height)
+        for end in ("front", "back"):
+            caster = parts[f"stand_caster_{side}_{end}"]
+            assert caster.xyz[2] - caster.size[0] == pytest.approx(floor)  # on floor
+            assert caster.xyz[1] == pytest.approx(sy * b.rail_spacing / 2)
+    bar = _box_corners(parts["stand_crossbar"])
+    assert bar[:, 1].max() == pytest.approx(b.rail_spacing / 2 - b.profile[0] / 2)
+    assert bar[:, 0].max() == pytest.approx(b.profile[0] / 2)
+    # The column stands on the crossbar.
+    assert col[:, 2].min() == pytest.approx(bar[:, 2].max())
+    # Braces run from the crossbar top up to the column faces (+-y).
+    corners = _box_corners(parts["stand_brace_py"])
+    assert corners[:, 2].min() == pytest.approx(bar[:, 2].max(), abs=0.03)
+    assert corners[:, 1].min() == pytest.approx(s.column[1] / 2, abs=0.03)
+    assert corners[:, 1].max() <= b.rail_spacing / 2 - b.profile[0] / 2
+    # Nothing below the floor.
+    for p in parts.values():
+        if p.kind == "box":
+            assert _box_corners(p)[:, 2].min() >= floor - 1e-9, p.name
+
+
+def test_stand_options(tmp_path) -> None:
+    """Braces, base and top plate are optional; without a base the column
+    reaches the floor."""
+    data = yaml.safe_load(load_cell_config("default").source.read_text())
+    data["stand"]["base"].pop("brace")
+    path = tmp_path / "nobrace.yaml"
+    path.write_text(yaml.safe_dump(data))
+    names = {p.name for p in stand_parts(load_cell_config(path))}
+    assert "stand_crossbar" in names and not any("brace" in n for n in names)
+    data["stand"].pop("base")
+    data["stand"].pop("top_plate")
+    path.write_text(yaml.safe_dump(data))
+    cell = load_cell_config(path)
+    (col,) = stand_parts(cell)
+    z = _box_corners(col)[:, 2]
+    assert z.min() == pytest.approx(cell.floor_z) and z.max() == pytest.approx(0.0)
+
+
+@pytest.mark.parametrize(
+    ("mutate", "match"),
+    [
+        (lambda s: s["base"]["rails"].update(spacing=0.25), "spacing"),
+        (lambda s: s["base"]["brace"].update(run=0.5), "run"),
+        (lambda s: s.update(height=0.15), "height"),
+    ],
+)
+def test_stand_validation(tmp_path, mutate, match) -> None:
+    data = yaml.safe_load(load_cell_config("default").source.read_text())
+    mutate(data["stand"])
+    path = tmp_path / "bad.yaml"
+    path.write_text(yaml.safe_dump(data))
+    with pytest.raises(ConfigError, match=match):
+        load_cell_config(path)
 
 
 def test_default_has_no_cage_support() -> None:
@@ -115,20 +171,25 @@ def test_add_cell_parts_to_urdf() -> None:
     cell = load_cell_config("test_stand_short")
     xml = add_cell_parts(URDF, cell)
     root = ET.fromstring(xml)
-    table = next(e for e in root.findall("link") if e.get("name") == "table")
+    stand = next(e for e in root.findall("link") if e.get("name") == "stand")
     n = len(cell_parts(cell))
-    assert len(table.findall("visual")) == n + 1  # + the column
-    assert len(table.findall("collision")) == n
+    assert len(stand.findall("visual")) == n
+    assert len(stand.findall("collision")) == n
     names = {m.get("name") for m in root.findall("material")}
-    assert {"cell_floor", "cell_sawhorse_wood", "cell_profile_blue"} <= names
-    # Origins are relative to the link frame (column centre at z = -0.415).
+    assert {"cell_sawhorse_wood", "cell_profile_black", "cell_plate_wood"} <= names
+    # Origins are relative to the stand frame (on the floor, z = -0.83 in world).
     plate = next(
-        v for v in table.findall("visual") if v.get("name") == "stand_top_plate"
+        v for v in stand.findall("visual") if v.get("name") == "stand_top_plate"
     )
     z = float(plate.find("origin").get("xyz").split()[2])
-    assert z == pytest.approx(0.415 - 0.0125)
+    assert z == pytest.approx(0.83 - 0.0125)
+    caster = next(
+        v for v in stand.findall("visual") if v.get("name") == "stand_caster_py_front"
+    )
+    z = float(caster.find("origin").get("xyz").split()[2])
+    assert z == pytest.approx(cell.stand.base.caster_diameter / 2)
     with pytest.raises(KeyError):
-        add_cell_parts(URDF.replace('"table"', '"desk"'), cell)
+        add_cell_parts(URDF.replace('"stand"', '"desk"'), cell)
 
 
 def test_cage_support_validation(tmp_path) -> None:
@@ -145,14 +206,15 @@ def test_cage_support_validation(tmp_path) -> None:
         load_cell_config(path)
 
 
-def test_cell_config_without_stand(tmp_path) -> None:
+def test_cell_config_minimal(tmp_path) -> None:
     path = tmp_path / "bare.yaml"
     path.write_text(
         yaml.safe_dump(
-            {"name": "bare", "table": {"size": [0.2, 0.2, 0.8], "xyz": [0, 0, -0.4]}}
+            {"name": "bare", "stand": {"height": 0.8, "column": {"size": [0.2, 0.2]}}}
         )
     )
     cell = load_cell_config(path)
-    assert cell.stand is None and cell.cage_support is None
-    assert [p.name for p in cell_parts(cell)] == ["floor_slab"]
-    assert dataclasses.replace(cell, name="x").floor == cell.floor
+    assert cell.stand.base is None and cell.cage_support is None
+    assert [p.name for p in cell_parts(cell)] == ["stand_column"]
+    assert cell.floor_z == pytest.approx(-0.8)
+    assert dataclasses.replace(cell, name="x").stand == cell.stand

@@ -1,9 +1,10 @@
-"""Full MuJoCo cell scene: robot + weld head + wrist camera + table + lights + cage.
+"""Full MuJoCo cell scene: robot + weld head + wrist camera + stand + lights + cage.
 
 :func:`build_cell_scene` starts from :func:`ctrl_weld.sim.robot_mjcf.build_robot_spec`
 and adds
 
-- lights (key + fill + headlight ambient), a floor and table materials,
+- lights (key + fill + headlight ambient) and a visual floor plane at the stand
+  origin (sim only: rendering; the URDF has no floor geometry),
 - the wrist camera re-defined from the camera YAML intrinsics (``fx, fy, cx, cy``
   exactly, ROS pixel-centre convention), so the published ``camera_info`` K is
   exactly what the renderer produces,
@@ -14,14 +15,14 @@ and adds
   ellipsoids.
 
 Geom groups: 1 = robot / cell visual (no collision), 2 = cage (rendered and
-colliding), 3 = robot / table collision (hidden). Collision bits: robot and
-table geoms have ``contype = conaffinity = 1``; cage geoms ``contype = 2,
+colliding), 3 = robot / stand collision (hidden). Collision bits: robot and
+stand geoms have ``contype = conaffinity = 1``; cage geoms ``contype = 2,
 conaffinity = 1``, so robot-cage contacts are generated and cage-cage pairs are
-not (``2 & 1 == 0``). Cage and table are both static, which MuJoCo never collides.
+not (``2 & 1 == 0``). Cage and stand are both static, which MuJoCo never collides.
 
 ``SimScene.geom_labels`` maps every geom id to a :class:`GeomLabel` (kind +
 bar / crossing id) for contact reports and ground-truth segmentation.
-Frames: everything in ``world`` (table top, z up, see ADR-005), units m.
+Frames: everything in ``world`` (robot base mounting face, z up, see ADR-005), units m.
 """
 
 from __future__ import annotations
@@ -61,14 +62,13 @@ CAGE_CONAFFINITY = 1
 BAR_RGBA = (0.46, 0.27, 0.16, 1.0)
 TIE_RGBA = (0.22, 0.22, 0.23, 1.0)
 BEAD_RGBA = (0.33, 0.30, 0.29, 1.0)
-TABLE_RGBA = (0.62, 0.63, 0.65, 1.0)
 
 # Kinds in GeomLabel.kind
 BAR = "bar"
 TIE_WIRE = "tie_wire"
 WELD_BEAD = "weld_bead"
-TABLE = "table"
-FLOOR = "floor"
+STAND = "stand"  # stand + sawhorses (URDF link `stand`)
+FLOOR = "floor"  # visual floor plane
 ROBOT = "robot"  # robot links, weld head, camera (anything moving + the base)
 
 
@@ -76,7 +76,7 @@ ROBOT = "robot"  # robot links, weld head, camera (anything moving + the base)
 class GeomLabel:
     """What a MuJoCo geom represents (contact reports, segmentation)."""
 
-    kind: str  # BAR | TIE_WIRE | WELD_BEAD | TABLE | FLOOR | ROBOT
+    kind: str  # BAR | TIE_WIRE | WELD_BEAD | STAND | FLOOR | ROBOT
     element_id: int  # bar id (BAR), crossing id (TIE_WIRE, WELD_BEAD), else -1
     body: str  # MuJoCo body name
     geom: str  # MuJoCo geom name
@@ -230,7 +230,7 @@ def _add_lights_and_materials(spec: mujoco.MjSpec, cell: CellConfig) -> None:
     spec.visual.quality.shadowsize = 2048
 
     world = spec.worldbody
-    cx, cy = cell.table_xyz[0], cell.table_xyz[1]
+    cx, cy, floor_z = cell.stand_xyz
     # Key: high, in front and to the side of the robot, casts shadows.
     world.add_light(
         name="key_light",
@@ -265,16 +265,14 @@ def _add_lights_and_materials(spec: mujoco.MjSpec, cell: CellConfig) -> None:
     )
     floor_mat = spec.add_material(name="floor_mat", texrepeat=[8, 8], reflectance=0.05)
     floor_mat.textures[mujoco.mjtTextureRole.mjTEXROLE_RGB] = "floor_tex"
-    spec.add_material(
-        name="table_mat", rgba=list(TABLE_RGBA), specular=0.2, shininess=0.3
-    )
     spec.add_material(name="bar_mat", rgba=list(BAR_RGBA), specular=0.15, shininess=0.1)
     spec.add_material(name="tie_mat", rgba=list(TIE_RGBA), specular=0.5, shininess=0.5)
     spec.add_material(
         name="bead_mat", rgba=list(BEAD_RGBA), specular=0.4, shininess=0.4
     )
 
-    floor_z = cell.table_top_z - cell.table_size[2]
+    # Visual-only floor plane at the stand origin (no collision; the URDF has no
+    # floor geometry). Stand and sawhorses keep their URDF colours (ctrl_weld.cell).
     world.add_geom(
         name="floor",
         type=mujoco.mjtGeom.mjGEOM_PLANE,
@@ -285,16 +283,6 @@ def _add_lights_and_materials(spec: mujoco.MjSpec, cell: CellConfig) -> None:
         conaffinity=0,
         group=VISUAL_GROUP,
     )
-    # Stand, floor slab and sawhorses keep their URDF colours (ctrl_weld.cell);
-    # only geoms the importer left at MuJoCo's default grey get the table material.
-    for geom in spec.geoms:
-        if (
-            geom.parent.name == "table"
-            and geom.group == VISUAL_GROUP
-            and np.allclose(geom.rgba, [0.5, 0.5, 0.5, 1.0])
-        ):
-            geom.material = "table_mat"
-            geom.rgba = list(TABLE_RGBA)
 
 
 def _set_wrist_camera_intrinsics(
@@ -404,8 +392,8 @@ def build_cell_scene(
             kind, element = cage_labels[name]
         elif name == "floor":
             kind, element = FLOOR, -1
-        elif body == "table":
-            kind, element = TABLE, -1
+        elif body == "stand":
+            kind, element = STAND, -1
         elif body == "world":
             kind, element = FLOOR, -1
         else:
@@ -443,7 +431,7 @@ def load_cage(cage: str | None, seed: int = 0) -> Cage | None:
 def scene_summary(scene: SimScene) -> dict[str, int | float]:
     """Counts for logs: geoms per kind."""
     out: dict[str, int | float] = {"ngeom": scene.model.ngeom}
-    for kind in (BAR, TIE_WIRE, WELD_BEAD, ROBOT, TABLE):
+    for kind in (BAR, TIE_WIRE, WELD_BEAD, ROBOT, STAND):
         out[kind] = len(scene.geoms_of(kind))
     out["timestep"] = float(scene.model.opt.timestep)
     return out
@@ -459,7 +447,7 @@ __all__ = [
     "FLOOR",
     "ROBOT",
     "ROBOT_CONTYPE",
-    "TABLE",
+    "STAND",
     "TIE_WIRE",
     "VISUAL_GROUP",
     "WELD_BEAD",

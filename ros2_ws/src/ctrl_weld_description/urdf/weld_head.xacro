@@ -12,18 +12,19 @@
     torch_nozzle     gas nozzle, z along the nozzle axis (neck_angle about the neck y)
     weld_tcp         TCP at the wire tip; +z along the nozzle axis out of the nozzle
                      (toward the workpiece), +x in the bend plane, y = tool0 y
-    torch_cable_box  hose connector box (+ hose stub), torch_bracket: clamp bracket
-                     (base plate, arm, jaw), camera_bracket: block behind the wrist
-                     camera; all three posed in tool0
+    torch_cable_box  hose connector box, torch_bracket: clamp bracket (base plate,
+                     arm, jaw), camera_bracket: block behind the wrist camera; all
+                     three posed in tool0
   Visual = nominal primitives. Collision = the same primitives inflated by
   `margin` (radius / half-size); the nozzle is inflated by `nozzle_tip_margin`
   only past its tip so the wire tip can reach the work. The torch body collision
   is one cylinder of body_diameter (the largest part) over the whole body.
   Box sizes / centres are passed as "x y z" strings.
+  No <inertial> here: build_cell_urdf() puts the whole tooldata load (head incl.
+  camera, configs/weld_head `load`) on weld_adapter (frame = tool0); every other
+  tool link is massless.
 -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
-  <xacro:include filename="inertia.xacro"/>
-
   <material name="ctrl_weld_torch_dark"><color rgba="0.12 0.12 0.13 1.0"/></material>
   <material name="ctrl_weld_torch_chrome"><color rgba="0.78 0.78 0.80 1.0"/></material>
   <material name="ctrl_weld_torch_alu"><color rgba="0.70 0.72 0.75 1.0"/></material>
@@ -79,20 +80,18 @@
   <xacro:macro name="ctrl_weld_weld_head"
                params="parent prefix:=''
                        adapter_diameter adapter_thickness adapter_ring_diameter
-                       adapter_ring_thickness adapter_mass
-                       body_diameter body_length body_mass body_xy
+                       adapter_ring_thickness
+                       body_diameter body_length body_xy
                        body_rear_diameter body_connector_length
                        body_front_diameter body_front_length
                        neck_rpy neck_angle neck_lead_length neck_bend_radius neck_bend_segments
-                       neck_length neck_diameter neck_mass
-                       nozzle_length nozzle_diameter nozzle_mass
+                       neck_length neck_diameter
+                       nozzle_length nozzle_diameter
                        wire_stickout tcp_rpy
-                       cable_box_size cable_box_xyz cable_box_mass
-                       hose_diameter hose_length hose_angle
+                       cable_box_size cable_box_xyz
                        tb_base_size tb_base_xyz tb_arm_size tb_arm_xyz
-                       tb_clamp_size tb_clamp_xyz tb_mass
-                       tb_inertial_xyz tb_inertial_size
-                       bracket_size bracket_xyz bracket_mass
+                       tb_clamp_size tb_clamp_xyz
+                       bracket_size bracket_xyz
                        margin nozzle_tip_margin:=0.0">
 
     <!-- Flange adapter: steel ring on the flange, aluminium disc on top -->
@@ -108,8 +107,6 @@
           length="${adapter_thickness - adapter_ring_thickness}"
           xyz="0 0 ${(adapter_thickness + adapter_ring_thickness) / 2.0}" margin="${margin}"
           material="ctrl_weld_torch_alu"/>
-      <xacro:ctrl_weld_cylinder_inertial mass="${adapter_mass}" radius="${adapter_diameter / 2.0}"
-          length="${adapter_thickness}" xyz="0 0 ${adapter_thickness / 2.0}"/>
     </link>
 
     <!-- Straight torch body: rear part, knurled connector nut, front taper -->
@@ -143,8 +140,6 @@
         <origin xyz="0 0 ${body_length / 2.0}" rpy="0 0 0"/>
         <geometry><cylinder radius="${body_diameter / 2.0 + margin}" length="${body_length + 2 * margin}"/></geometry>
       </collision>
-      <xacro:ctrl_weld_cylinder_inertial mass="${body_mass}" radius="${body_diameter / 2.0}"
-          length="${body_length}" xyz="0 0 ${body_length / 2.0}"/>
     </link>
 
     <!-- Swan neck: lead along z, arc chords bending by neck_angle about +y, straight part -->
@@ -170,8 +165,6 @@
       <xacro:ctrl_weld_cyl_geom radius="${nr}" length="${neck_length}"
           xyz="${ex + neck_length / 2.0 * sa} 0 ${ez + neck_length / 2.0 * ca}"
           rpy="0 ${neck_angle} 0" margin="${margin}" material="ctrl_weld_torch_dark"/>
-      <xacro:ctrl_weld_cylinder_inertial mass="${neck_mass}" radius="${nr}"
-          length="${neck_length}" xyz="${ex / 2.0 + neck_length / 2.0 * sa} 0 ${ez}"/>
     </link>
 
     <!-- Gas nozzle + wire stick-out (visual only) -->
@@ -195,8 +188,6 @@
         <origin xyz="0 0 ${(nozzle_length + nozzle_tip_margin - margin) / 2.0}" rpy="0 0 0"/>
         <geometry><cylinder radius="${nozzle_diameter / 2.0 + margin}" length="${nozzle_length + margin + nozzle_tip_margin}"/></geometry>
       </collision>
-      <xacro:ctrl_weld_cylinder_inertial mass="${nozzle_mass}" radius="${nozzle_diameter / 2.0}"
-          length="${nozzle_length}" xyz="0 0 ${nozzle_length / 2.0}"/>
     </link>
 
     <!-- TCP at the wire tip -->
@@ -207,28 +198,19 @@
     </joint>
     <link name="${prefix}weld_tcp"/>
 
-    <!-- Hose connector box on the torch rear + stiff hose stub (link frame = box centre, tool0 axes) -->
+    <!-- Hose connector box on the torch rear (link frame = box centre, tool0 axes) -->
     <joint name="${prefix}torch_cable_box_joint" type="fixed">
       <parent link="${parent}"/>
       <child link="${prefix}torch_cable_box"/>
       <origin xyz="${cable_box_xyz}" rpy="0 0 0"/>
     </joint>
     <link name="${prefix}torch_cable_box">
-      <xacro:property name="cb" value="${[float(v) for v in str(cable_box_size).split()]}"/>
       <xacro:ctrl_weld_box_geom size="${cable_box_size}" xyz="0 0 0" margin="${margin}"
           material="ctrl_weld_torch_dark"/>
-      <xacro:if value="${hose_length > 0}">
-        <!-- from the box rear face centre, tilted hose_angle from -z toward -x -->
-        <xacro:ctrl_weld_cyl_geom radius="${hose_diameter / 2.0}" length="${hose_length}"
-            xyz="${-hose_length / 2.0 * sin(hose_angle)} 0 ${-cb[2] / 2.0 - hose_length / 2.0 * cos(hose_angle)}"
-            rpy="0 ${pi + hose_angle} 0" margin="${margin}" material="ctrl_weld_torch_dark"/>
-      </xacro:if>
-      <xacro:ctrl_weld_box_inertial mass="${cable_box_mass}" sx="${cb[0]}" sy="${cb[1]}" sz="${cb[2]}"/>
     </link>
 
     <!-- Aluminium clamp bracket: base plate on the adapter, arm, jaw around the torch
-         (link frame = tool0; inertial = solid box tb_inertial_size at tb_inertial_xyz,
-         see TorchBracketPart.inertial_box) -->
+         (link frame = tool0) -->
     <joint name="${prefix}torch_bracket_joint" type="fixed">
       <parent link="${parent}"/>
       <child link="${prefix}torch_bracket"/>
@@ -241,9 +223,6 @@
           material="ctrl_weld_torch_alu"/>
       <xacro:ctrl_weld_box_geom size="${tb_clamp_size}" xyz="${tb_clamp_xyz}" margin="${margin}"
           material="ctrl_weld_torch_alu"/>
-      <xacro:property name="tbe" value="${[float(v) for v in str(tb_inertial_size).split()]}"/>
-      <xacro:ctrl_weld_box_inertial mass="${tb_mass}" sx="${tbe[0]}" sy="${tbe[1]}" sz="${tbe[2]}"
-          xyz="${tb_inertial_xyz}"/>
     </link>
 
     <!-- Camera block between the adapter and the wrist camera (link frame = box centre) -->
@@ -253,10 +232,8 @@
       <origin xyz="${bracket_xyz}" rpy="0 0 0"/>
     </joint>
     <link name="${prefix}camera_bracket">
-      <xacro:property name="bs" value="${[float(v) for v in str(bracket_size).split()]}"/>
       <xacro:ctrl_weld_box_geom size="${bracket_size}" xyz="0 0 0" margin="${margin}"
           material="ctrl_weld_torch_alu"/>
-      <xacro:ctrl_weld_box_inertial mass="${bracket_mass}" sx="${bs[0]}" sy="${bs[1]}" sz="${bs[2]}"/>
     </link>
   </xacro:macro>
 </robot>

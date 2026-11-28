@@ -83,4 +83,5 @@ optical:
 body:
   size: [0.023, 0.042, 0.042]      # m, box along camera_link x (depth), y (width), z (height)
   center: [-0.0115, -0.009, 0.0]   # m, box centre in camera_link (origin at the left imager, front glass)
-  mass: 0.060                      # kg
+  # No mass here: the camera is part of the weld head's tooldata load
+  # (configs/weld_head/*.yaml `load`), the camera links are massless.

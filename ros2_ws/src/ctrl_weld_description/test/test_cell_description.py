@@ -45,7 +45,7 @@ def test_installed_xacro_defaults_process() -> None:
     share = Path(get_package_share_directory(PACKAGE))
     urdf = run_xacro(share / "urdf" / "cell.urdf.xacro")
     model = UrdfModel(urdf)
-    assert {"world", "table", "weld_tcp", "camera_color_optical_frame"} <= set(
+    assert {"world", "stand", "weld_tcp", "camera_color_optical_frame"} <= set(
         model.links
     )
     assert (share / "launch" / "view.launch.py").exists()
@@ -62,7 +62,7 @@ def test_cell_urdf(robot: str, camera: str) -> None:
     for joint in robot_cfg.joint_names:
         assert joint in model.joints and model.joints[joint].movable, joint
     assert [j.name for j in model.movable_joints] == list(robot_cfg.joint_names)
-    for link in [*TOOL_LINKS, *CAMERA_LINKS, "table", robot_cfg.base_frame]:
+    for link in [*TOOL_LINKS, *CAMERA_LINKS, "stand", robot_cfg.base_frame]:
         assert link in model.links, link
 
     # Tool chain and camera hang off the robot's tool mount.
@@ -77,7 +77,8 @@ def test_cell_urdf(robot: str, camera: str) -> None:
     chain = [j.name for j in model.chain("weld_tcp")]
     assert all(j in chain for j in robot_cfg.joint_names)
 
-    # Every moving link with geometry has an inertial; the arm links all do.
+    # Every moving link with geometry has mass (its own inertial or one it is
+    # fixed to: the tool links hang off weld_adapter); the arm links all do.
     assert missing_inertials(urdf) == []
     for link in ["link_1", "link_2", "link_3", "link_4", "link_5", "link_6"]:
         assert model.links[link].find("inertial") is not None, link

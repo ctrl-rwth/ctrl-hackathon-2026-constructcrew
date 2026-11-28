@@ -24,8 +24,11 @@ values must be replaceable with measured ones by editing YAML only.
   `build_cell_urdf()` inserts them afterwards from `robot.sim.inertials`. Use
   `build_cell_urdf()` (or `make urdf`, or `view.launch.py`), not bare xacro, when
   you need dynamics. The xacro arg defaults equal the default configs (unit test).
-- Frame `world`: on the table top, directly under the robot base centre, z up,
-  x into the work area. The robot `mount` pose is given in `world`.
+- Frame `world`: on the robot base mounting face (top of the stand), directly under
+  the robot base centre, z up, x into the work area. The robot `mount` pose is given
+  in `world`. The static link `stand` has its origin on the floor directly below
+  (`world-stand` at z = −`stand.height`, configs/cell); stand and sawhorse
+  primitives are expressed in it (`docs/test_stand.md`).
 
 ### Frames
 | Frame | Convention |
@@ -39,7 +42,7 @@ values must be replaceable with measured ones by editing YAML only.
 
 The weld head chain is `tool0 → weld_adapter → torch_body → torch_neck (lead, arc
 of neck.bend_radius bending by the nozzle angle about y, straight part) →
-torch_nozzle → weld_tcp`, plus `torch_cable_box` (+ hose stub), `torch_bracket`
+torch_nozzle → weld_tcp`, plus `torch_cable_box`, `torch_bracket`
 (clamp bracket) and `camera_bracket` fixed to `tool0`. With a `tcp:` block (the
 robot's tooldata) the TCP is authoritative and the torch body offset / length are
 derived from it. `WeldHeadConfig.tcp_in_mount()` gives `tool0 → weld_tcp`
@@ -60,8 +63,12 @@ analytically; a test checks it against the URDF.
   split over the links by judgement. COM = centre of each visual mesh bounding box;
   inertia = solid box of that bounding box. Good enough for a position-servoed sim
   with gravity compensation, not for torque control or payload identification.
-- Weld head: solid cylinders / boxes with the YAML masses (computed in xacro from the
-  nominal dimensions). Camera: solid box with the datasheet mass.
+- Weld head + camera: the robot tooldata load is authoritative (`load:` in the
+  weld-head YAML: 2.2 kg, CoG (−0.059, −0.0017, 0.1973) m in tool0). It is the one
+  inertial of `weld_adapter` (frame = tool0, added by `build_cell_urdf()`); all other
+  weld-head and camera links are massless (MuJoCo `inertiafromgeom` off, so geoms
+  add no mass). The tooldata gives only iz = 0.03 kg m²; the sim uses 0.03 kg m²
+  for all three principal moments (estimate).
 - MuJoCo: `balanceinertia` on, joint armature/damping and position servo gains
   (`kp`, `kv`) from the robot YAML, gravity compensation on all moving bodies
   (the real controller compensates gravity too).
@@ -77,7 +84,8 @@ captures.
 ## Day-1 procedure (replace nominal with measured)
 1. **Weld head dimensions**: measure adapter, body, neck angle/length, nozzle,
    stick-out, cable box; copy `configs/weld_head/dummy_torch.yaml` to
-   `configs/weld_head/<real>.yaml` and edit. Weigh the head; put the masses in.
+   `configs/weld_head/<real>.yaml` and edit. Put the controller's tooldata load
+   (mass, CoG) into `load:`.
 2. **TCP**: teach the TCP on the FlexPendant with the 4-point method (plus TCP&Z for
    the torch axis). Compare the result with `WeldHeadConfig.tcp_in_mount()`
    (`python -c "from ctrl_weld.hardware import load_weld_head_config as l; print(l('<real>').tcp_in_mount())"`).

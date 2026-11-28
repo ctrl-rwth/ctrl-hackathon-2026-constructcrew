@@ -8,16 +8,15 @@
     ${name}_color_frame           colour sensor, offset color_xyz from ${name}_link
     ${name}_color_optical_frame   REP-103 optical: z forward, x right, y down
     ${name}_depth_frame / _depth_optical_frame  at ${name}_link (depth origin)
-  Collision = body box inflated by `margin` on every side.
+  Collision = body box inflated by `margin` on every side. No <inertial>: the
+  camera mass is part of the weld head's tooldata load (on weld_adapter).
 -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
-  <xacro:include filename="inertia.xacro"/>
-
   <material name="ctrl_weld_camera_body"><color rgba="0.25 0.25 0.28 1.0"/></material>
 
   <xacro:macro name="ctrl_weld_wrist_camera"
                params="parent name:=camera xyz rpy
-                       body_sx body_sy body_sz body_center body_mass
+                       body_sx body_sy body_sz body_center
                        color_xyz:='0 0 0' margin:=0.0">
     <joint name="${name}_mount_joint" type="fixed">
       <parent link="${parent}"/>
@@ -34,7 +33,6 @@
         <origin xyz="${body_center}" rpy="0 0 0"/>
         <geometry><box size="${body_sx + 2 * margin} ${body_sy + 2 * margin} ${body_sz + 2 * margin}"/></geometry>
       </collision>
-      <xacro:ctrl_weld_box_inertial mass="${body_mass}" sx="${body_sx}" sy="${body_sy}" sz="${body_sz}" xyz="${body_center}"/>
     </link>
 
     <joint name="${name}_color_joint" type="fixed">

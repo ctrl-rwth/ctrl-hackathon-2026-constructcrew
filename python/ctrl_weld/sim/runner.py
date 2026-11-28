@@ -10,7 +10,7 @@
 - :meth:`SimRunner.set_trajectory` validates and starts a FollowJointTrajectory
   goal (raises :class:`~ctrl_weld.sim.trajectory.TrajectoryError` with the FJT
   error code). A new goal preempts the active one (aborted, "preempted").
-- Contacts involving the robot (robot-cage, robot-table, robot-self) are
+- Contacts involving the robot (robot-cage, robot-stand, robot-self) are
   reported with bodies, geoms, cage element ids and penetration depth [m];
   ``abort_on_contact`` aborts the active trajectory (``PATH_TOLERANCE_VIOLATED``)
   and holds position, like a robot controller's collision supervision.
@@ -33,7 +33,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from ctrl_weld.sim.robot_mjcf import site_pose
-from ctrl_weld.sim.scene import BAR, ROBOT, TABLE, TIE_WIRE, WELD_BEAD, SimScene
+from ctrl_weld.sim.scene import BAR, ROBOT, STAND, TIE_WIRE, WELD_BEAD, SimScene
 from ctrl_weld.sim.trajectory import (
     FJTErrorCode,
     JointLimits,
@@ -99,7 +99,7 @@ class TrajectoryStatus:
 class ContactInfo:
     """One contact pair involving the robot (worst sample since the last drain)."""
 
-    kind: str  # "robot_cage" | "robot_table" | "robot_self" | "robot_other"
+    kind: str  # "robot_cage" | "robot_stand" | "robot_self" | "robot_other"
     geom1: str
     geom2: str
     body1: str
@@ -439,8 +439,8 @@ class SimRunner:
                     "kind": l2.kind,
                     "id": l2.element_id,
                 }
-            elif l2.kind == TABLE:
-                kind, element = "robot_table", None
+            elif l2.kind == STAND:
+                kind, element = "robot_stand", None
             elif l2.kind == ROBOT:
                 kind, element = "robot_self", None
             else:
@@ -587,7 +587,7 @@ def find_clear_start(
 ) -> tuple[dict[str, float], float]:
     """Contact-free start pose near ``positions`` (default: robot home).
 
-    If the pose touches the cage/table, the TCP is lifted straight up (world z,
+    If the pose touches the cage/stand, the TCP is lifted straight up (world z,
     orientation kept, damped least squares IK) in ``lift_step`` [m] increments up
     to ``max_lift``; the first contact-free lift plus ``clearance_steps`` more
     steps is returned with the lift [m]. Raises ``RuntimeError`` if none is free.

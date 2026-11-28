@@ -474,7 +474,6 @@ class CameraConfig:
     color_offset: Vec3  # camera_link -> camera_color_frame [m]
     body_size: Vec3  # m, along camera_link x, y, z
     body_center: Vec3  # m, in camera_link
-    body_mass: float  # kg
     source: Path | None = field(default=None, compare=False)
 
     @property
@@ -538,7 +537,6 @@ def load_camera_config(name_or_path: str | Path = "d405") -> CameraConfig:
         color_offset=r.sub("optical").vec3("color_xyz"),
         body_size=body.vec3("size", positive=True),
         body_center=body.vec3("center"),
-        body_mass=body.number("mass", positive=True),
         source=path,
     )
 
@@ -550,14 +548,12 @@ def load_camera_config(name_or_path: str | Path = "d405") -> CameraConfig:
 class CylinderPart:
     diameter: float  # m
     length: float  # m (along the part's z axis)
-    mass: float  # kg
 
     @classmethod
     def read(cls, r: _Reader, length_key: str = "length") -> CylinderPart:
         return cls(
             diameter=r.number("diameter", positive=True),
             length=r.number(length_key, positive=True),
-            mass=r.number("mass", positive=True),
         )
 
 
@@ -565,15 +561,10 @@ class CylinderPart:
 class BoxPart:
     size: Vec3  # m, edge lengths along the parent axes
     xyz: Vec3  # m, centre in the parent (tool0)
-    mass: float  # kg (0 for a part whose mass is counted elsewhere)
 
     @classmethod
-    def read(cls, r: _Reader, *, with_mass: bool = True) -> BoxPart:
-        return cls(
-            size=r.vec3("size", positive=True),
-            xyz=r.vec3("xyz"),
-            mass=r.number("mass", positive=True) if with_mass else 0.0,
-        )
+    def read(cls, r: _Reader) -> BoxPart:
+        return cls(size=r.vec3("size", positive=True), xyz=r.vec3("xyz"))
 
 
 @dataclass(frozen=True)
@@ -584,7 +575,6 @@ class AdapterPart:
     thickness: float  # m, ring + disc along tool0 z
     ring_diameter: float  # m
     ring_thickness: float  # m
-    mass: float  # kg
 
     @property
     def length(self) -> float:
@@ -602,7 +592,6 @@ class AdapterPart:
             thickness=thickness,
             ring_diameter=r.number("ring_diameter", diameter, positive=True),
             ring_thickness=ring_t,
-            mass=r.number("mass", positive=True),
         )
 
 
@@ -614,7 +603,6 @@ class TorchBodyPart:
 
     diameter: float  # m, knurled connector (largest)
     length: float  # m, adapter face -> neck start
-    mass: float  # kg
     rear_diameter: float  # m
     connector_length: float  # m
     front_diameter: float  # m
@@ -630,7 +618,6 @@ class TorchBodyPart:
         return cls(
             diameter=diameter,
             length=r.number("length", positive=True) if length is None else length,
-            mass=r.number("mass", positive=True),
             rear_diameter=r.number("rear_diameter", diameter, positive=True),
             connector_length=r.number("connector_length", 0.0, nonnegative=True),
             front_diameter=r.number("front_diameter", diameter, positive=True),
@@ -645,7 +632,6 @@ class NeckPart:
 
     diameter: float  # m
     straight_length: float  # m, after the bend
-    mass: float  # kg
     lead_length: float = 0.0  # m, before the bend
     bend_radius: float = 0.0  # m, centre line; 0 = sharp kink
     bend_segments: int = 4  # cylinder chords for the arc
@@ -655,7 +641,6 @@ class NeckPart:
         return cls(
             diameter=r.number("diameter", positive=True),
             straight_length=r.number("straight_length", positive=True),
-            mass=r.number("mass", positive=True),
             lead_length=r.number("lead_length", 0.0, nonnegative=True),
             bend_radius=r.number("bend_radius", 0.0, nonnegative=True),
             bend_segments=r.integer("bend_segments", 4, positive=True),
@@ -670,53 +655,23 @@ class NeckPart:
 
 
 @dataclass(frozen=True)
-class HosePart:
-    diameter: float  # m
-    length: float  # m
-    angle: float  # rad, tilt from -tool0 z toward -tool0 x
-
-    @classmethod
-    def read(cls, r: _Reader) -> HosePart:
-        return cls(
-            diameter=r.number("diameter", positive=True),
-            length=r.number("length", positive=True),
-            angle=math.radians(r.number("angle_deg", lo=0.0, hi=90.0)),
-        )
-
-
-@dataclass(frozen=True)
 class TorchBracketPart:
     """Aluminium clamp bracket (adapter -> torch): three boxes in tool0."""
 
     base: BoxPart
     arm: BoxPart
     clamp: BoxPart
-    mass: float  # kg, whole bracket
 
     @property
     def boxes(self) -> tuple[BoxPart, BoxPart, BoxPart]:
         return (self.base, self.arm, self.clamp)
 
-    def inertial_box(self) -> tuple[Vec3, Vec3]:
-        """(centre, size) of the solid box used for the bracket inertia: the
-        volume centroid of the three boxes and their combined extent [m]."""
-        sizes = np.array([b.size for b in self.boxes])
-        centres = np.array([b.xyz for b in self.boxes])
-        vol = sizes.prod(axis=1)
-        com = (vol[:, None] * centres).sum(axis=0) / vol.sum()
-        extent = (centres + sizes / 2).max(axis=0) - (centres - sizes / 2).min(axis=0)
-        return (
-            tuple(float(v) for v in com),  # type: ignore[return-value]
-            tuple(float(v) for v in extent),  # type: ignore[return-value]
-        )
-
     @classmethod
     def read(cls, r: _Reader) -> TorchBracketPart:
         return cls(
-            base=BoxPart.read(r.sub("base"), with_mass=False),
-            arm=BoxPart.read(r.sub("arm"), with_mass=False),
-            clamp=BoxPart.read(r.sub("clamp"), with_mass=False),
-            mass=r.number("mass", positive=True),
+            base=BoxPart.read(r.sub("base")),
+            arm=BoxPart.read(r.sub("arm")),
+            clamp=BoxPart.read(r.sub("clamp")),
         )
 
 
@@ -734,13 +689,13 @@ class WeldHeadConfig:
     torch_bracket: TorchBracketPart
     collision_margin: float  # m
     nozzle_tip_margin: float  # m
-    hose: HosePart | None = None  # stub on the cable box rear
+    # Whole payload (head incl. camera) in tool0 axes: tooldata tload. The only
+    # mass of the tool links in URDF / MuJoCo (on ``weld_adapter``, frame = tool0).
+    load: Inertial
     body_xy: tuple[float, float] = (0.0, 0.0)  # m, torch body axis in tool0
     neck_rpy: Vec3 = (0.0, 0.0, 0.0)  # rad, neck base frame in tool0 (z = tool0 z)
     tcp_rpy: Vec3 = (0.0, 0.0, 0.0)  # rad, weld_tcp in the torch_nozzle frame
     tcp: np.ndarray | None = field(default=None, compare=False)  # tooldata, 4x4
-    load_mass: float | None = None  # kg, tooldata tload (whole head incl. camera)
-    load_cog: Vec3 | None = None  # m, in tool0
     source: Path | None = field(default=None, compare=False)
 
     def neck_base_in_mount(self) -> np.ndarray:
@@ -764,19 +719,6 @@ class WeldHeadConfig:
         along = self.nozzle.length + self.wire_stickout
         return self.nozzle_base_in_mount() @ transform((0.0, 0.0, along), self.tcp_rpy)
 
-    @property
-    def total_mass(self) -> float:
-        parts = (
-            self.adapter,
-            self.body,
-            self.neck,
-            self.nozzle,
-            self.cable_box,
-            self.camera_bracket,
-            self.torch_bracket,
-        )
-        return sum(p.mass for p in parts)
-
 
 def _quat_matrix(q: Sequence[float]) -> np.ndarray:
     w, x, y, z = np.asarray(q, dtype=float) / np.linalg.norm(q)
@@ -799,12 +741,12 @@ def load_weld_head_config(name_or_path: str | Path = "dummy_torch") -> WeldHeadC
     stickout = r.number("wire_stickout", nonnegative=True)
     body_r = r.sub("body")
     cable_r = r.sub("cable_box")
-    hose = HosePart.read(cable_r.sub("hose")) if cable_r.has("hose") else None
-    load_mass = load_cog = None
-    if r.has("load"):
-        load = r.sub("load")
-        load_mass = load.number("mass", positive=True)
-        load_cog = load.vec3("cog")
+    load_r = r.sub("load")
+    load = Inertial(
+        load_r.number("mass", positive=True),
+        load_r.vec3("cog"),
+        (*load_r.vec3("inertia", positive=True), 0.0, 0.0, 0.0),  # type: ignore[arg-type]
+    )
     tcp = None
     neck_rpy: Vec3 = (0.0, 0.0, 0.0)
     tcp_rpy: Vec3 = (0.0, 0.0, 0.0)
@@ -858,13 +800,11 @@ def load_weld_head_config(name_or_path: str | Path = "dummy_torch") -> WeldHeadC
         torch_bracket=TorchBracketPart.read(r.sub("torch_bracket")),
         collision_margin=collision.number("margin", nonnegative=True),
         nozzle_tip_margin=collision.number("nozzle_tip_margin", 0.0, nonnegative=True),
-        hose=hose,
+        load=load,
         body_xy=body_xy,
         neck_rpy=tuple(float(v) for v in neck_rpy),  # type: ignore[arg-type]
         tcp_rpy=tuple(float(v) for v in tcp_rpy),  # type: ignore[arg-type]
         tcp=tcp,
-        load_mass=load_mass,
-        load_cog=load_cog,
         source=path,
     )
 
@@ -873,33 +813,54 @@ def load_weld_head_config(name_or_path: str | Path = "dummy_torch") -> WeldHeadC
 # Cell (static environment)
 # --------------------------------------------------------------------------- #
 @dataclass(frozen=True)
-class FloorConfig:
-    """Floor slab (URDF visual + collision; MuJoCo also draws a plane)."""
+class StandBraceConfig:
+    """Diagonal brace from a column face (+-y) down onto the H crossbar [m]."""
 
-    size: tuple[float, float] = (4.0, 4.0)  # m, along world x, y
-    xy: tuple[float, float] = (0.8, 0.0)  # m, slab centre in world
-    thickness: float = 0.02  # m
+    run: float  # horizontal run from the column face along the crossbar
+    rise: float  # height above the crossbar top
+    profile: float  # square section
+
+
+@dataclass(frozen=True)
+class StandBaseConfig:
+    """H-shaped base on casters: two rails along x (at +-y), one crossbar along y.
+
+    All sizes in m, in the stand frame (origin on the floor under base_link).
+    """
+
+    profile: tuple[float, float]  # rail / crossbar cross-section: width, height
+    height: float  # underside of the rails above the floor (caster height)
+    rail_front: float  # rail end in +x from the column axis
+    rail_back: float  # rail end in -x from the column axis
+    rail_spacing: float  # y distance between the rail centre lines
+    caster_diameter: float
+    caster_width: float
+    brace: StandBraceConfig | None = None  # None = no braces
+
+    @property
+    def top_z(self) -> float:
+        """Top of the rails / crossbar above the floor [m]."""
+        return self.height + self.profile[1]
 
 
 @dataclass(frozen=True)
 class StandConfig:
-    """Movable robot stand around the column (``table``): top plate, base, casters.
+    """Movable robot stand (URDF link ``stand``, see :mod:`ctrl_weld.cell`).
 
-    All sizes in m. The column is ``CellConfig.table_*``; these parts are added
-    to the same URDF link ``table`` (see :mod:`ctrl_weld.cell`).
+    Stand frame: origin on the floor directly under ``base_link``, axes parallel
+    to ``world``; ``world`` (robot base mounting face = stand top) is at
+    z = ``height`` in it. All sizes in m.
     """
 
-    plate_size: Vec3  # top plate x, y, z; centred on the column, top at the column top
-    profile: tuple[float, float]  # base feet cross-section: width, height
-    base_height: float  # underside of the feet above the floor (caster height)
-    feet: tuple[
-        float, float, float, float
-    ]  # foot length from column axis: +x, -x, +y, -y
-    brace_run: float  # diagonal brace: horizontal run from the column face (0 = none)
-    brace_rise: float  # diagonal brace: vertical rise above the feet
-    brace_profile: float  # brace square section
-    caster_diameter: float
-    caster_width: float
+    height: float  # floor -> stand top (robot base mounting face)
+    column: tuple[float, float]  # square column along x, y
+    top_plate: Vec3 | None = None  # plate x, y, z; top flush with the stand top
+    base: StandBaseConfig | None = None  # None = column down to the floor
+
+    @property
+    def column_bottom(self) -> float:
+        """Column bottom above the floor: top of the H base, else 0 [m]."""
+        return self.base.top_z if self.base is not None else 0.0
 
 
 @dataclass(frozen=True)
@@ -929,39 +890,78 @@ class CageSupportConfig:
 @dataclass(frozen=True)
 class CellConfig:
     name: str
-    table_size: Vec3  # m, stand column along world x, y, z
-    table_xyz: Vec3  # m, column box centre in world
+    stand: StandConfig
     source: Path | None = field(default=None, compare=False)
-    floor: FloorConfig = field(default_factory=FloorConfig)
-    stand: StandConfig | None = None  # None = bare column
     cage_support: CageSupportConfig | None = None  # None = cage at its own placement
 
     @property
-    def table_top_z(self) -> float:
-        return self.table_xyz[2] + self.table_size[2] / 2.0
+    def floor_z(self) -> float:
+        """World z of the floor = stand origin [m]."""
+        return -self.stand.height
 
     @property
-    def floor_z(self) -> float:
-        """World z of the floor = bottom of the stand column [m]."""
-        return self.table_xyz[2] - self.table_size[2] / 2.0
+    def stand_xyz(self) -> Vec3:
+        """Stand frame origin in ``world`` (``world-stand`` joint) [m]."""
+        return (0.0, 0.0, self.floor_z)
 
 
 def _read_stand(r: _Reader) -> StandConfig:
-    base = r.sub("base")
-    feet = base.sub("feet")
-    brace = base.sub("brace") if base.has("brace") else None
-    caster = base.sub("caster")
-    return StandConfig(
-        plate_size=r.sub("top_plate").vec3("size", positive=True),
-        profile=base.vec("profile", 2, positive=True),  # type: ignore[arg-type]
-        base_height=base.number("height", nonnegative=True),
-        feet=tuple(feet.number(k, nonnegative=True) for k in ("px", "nx", "py", "ny")),  # type: ignore[arg-type]
-        brace_run=brace.number("run", nonnegative=True) if brace else 0.0,
-        brace_rise=brace.number("rise", positive=True) if brace else 1.0,
-        brace_profile=brace.number("profile", positive=True) if brace else 0.04,
-        caster_diameter=caster.number("diameter", positive=True),
-        caster_width=caster.number("width", positive=True),
+    height = r.number("height", positive=True)
+    base = None
+    if r.has("base"):
+        b = r.sub("base")
+        rails, caster = b.sub("rails"), b.sub("caster")
+        brace = None
+        if b.has("brace"):
+            br = b.sub("brace")
+            brace = StandBraceConfig(
+                run=br.number("run", positive=True),
+                rise=br.number("rise", positive=True),
+                profile=br.number("profile", positive=True),
+            )
+        base = StandBaseConfig(
+            profile=b.vec("profile", 2, positive=True),  # type: ignore[arg-type]
+            height=b.number("height", nonnegative=True),
+            rail_front=rails.number("front", positive=True),
+            rail_back=rails.number("back", positive=True),
+            rail_spacing=rails.number("spacing", positive=True),
+            caster_diameter=caster.number("diameter", positive=True),
+            caster_width=caster.number("width", positive=True),
+            brace=brace,
+        )
+    out = StandConfig(
+        height=height,
+        column=r.sub("column").vec("size", 2, positive=True),  # type: ignore[arg-type]
+        top_plate=(
+            r.sub("top_plate").vec3("size", positive=True)
+            if r.has("top_plate")
+            else None
+        ),
+        base=base,
     )
+    plate_t = out.top_plate[2] if out.top_plate is not None else 0.0
+    if out.column_bottom + plate_t >= height:
+        raise r._fail("height", "must be above the H base + top plate")
+    if base is not None and base.rail_spacing <= out.column[1] + base.profile[0]:
+        raise (
+            r.sub("base")
+            .sub("rails")
+            ._fail(
+                "spacing", "rails must clear the column (spacing > column + profile)"
+            )
+        )
+    if base is not None and base.brace is not None:
+        free = (base.rail_spacing - base.profile[0] - out.column[1]) / 2.0
+        if base.brace.run > free:
+            raise (
+                r.sub("base")
+                .sub("brace")
+                ._fail(
+                    "run",
+                    f"must fit on the crossbar beside the column (<= {free:.3f} m)",
+                )
+            )
+    return out
 
 
 def _read_cage_support(r: _Reader, floor_z: float) -> CageSupportConfig:
@@ -988,27 +988,13 @@ def _read_cage_support(r: _Reader, floor_z: float) -> CageSupportConfig:
 
 def load_cell_config(name_or_path: str | Path = "default") -> CellConfig:
     r, path = _reader("cell", name_or_path)
-    table = r.sub("table")
-    size = table.vec3("size", positive=True)
-    xyz = table.vec3("xyz")
-    floor_z = xyz[2] - size[2] / 2.0
-    floor = FloorConfig()
-    if r.has("floor"):
-        f = r.sub("floor")
-        floor = FloorConfig(
-            size=f.vec("size", 2, positive=True),  # type: ignore[arg-type]
-            xy=f.vec("xy", 2),  # type: ignore[arg-type]
-            thickness=f.number("thickness", 0.02, positive=True),
-        )
+    stand = _read_stand(r.sub("stand"))
     return CellConfig(
         name=r.text("name"),
-        table_size=size,
-        table_xyz=xyz,
+        stand=stand,
         source=path,
-        floor=floor,
-        stand=_read_stand(r.sub("stand")) if r.has("stand") else None,
         cage_support=(
-            _read_cage_support(r.sub("cage_support"), floor_z)
+            _read_cage_support(r.sub("cage_support"), -stand.height)
             if r.has("cage_support")
             else None
         ),
@@ -1025,13 +1011,13 @@ __all__ = [
     "ConfigError",
     "CylinderPart",
     "DepthNoiseModel",
-    "FloorConfig",
-    "HosePart",
     "Inertial",
     "NeckPart",
     "Pose",
     "RobotConfig",
     "RobotSimConfig",
+    "StandBaseConfig",
+    "StandBraceConfig",
     "StandConfig",
     "StreamIntrinsics",
     "TorchBodyPart",
