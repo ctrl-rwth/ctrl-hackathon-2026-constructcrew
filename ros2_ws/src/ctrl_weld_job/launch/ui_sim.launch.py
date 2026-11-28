@@ -1,9 +1,10 @@
-"""Worker workflow test setup: MuJoCo sim + Rerun twin + job node with the web UI.
+"""Worker workflow test setup: MuJoCo sim + job node with the web UI (+ Rerun twin).
 
     ros2 launch ctrl_weld_job ui_sim.launch.py [cage:=st1000_ifc] [cell:=test_stand_short]
 
-Then open http://localhost:8080 (UI) and, inside it, the 3D twin tab
-(http://localhost:9090/?url=ws://localhost:9877). Localization is the
+Then open http://localhost:8080 (UI, with its own 3D view of the IFC cage).
+``twin:=true`` also starts the Rerun twin, separately at
+http://localhost:9090/?url=ws://localhost:9877. Localization is the
 simulator's ground-truth cage pose (test only; ctrl_weld.job.motion_cell).
 """
 
@@ -28,7 +29,7 @@ ARGS = {
     "seed": ("0", "sim seed"),
     "params": ("default", "configs/job/<name>.yaml"),
     "ui_config": ("default", "configs/ui/<name>.yaml"),
-    "twin": ("true", "start the Rerun twin and show its tab in the UI"),
+    "twin": ("false", "also start the Rerun twin (own page, not in the UI)"),
     "rtf": ("1.0", "sim real-time factor"),
     "viewer": ("false", "MuJoCo viewer window (X11 on the host)"),
 }
@@ -71,7 +72,6 @@ def _setup(context: LaunchContext) -> list:
                     )
                 },
                 "localizer": "sim_gt",
-                "twin": a["twin"].lower() in ("1", "true", "yes", "on"),
             }
         ],
         output="screen",

@@ -6,7 +6,6 @@ language: en                # en | de (switchable on the page)
 camera_fps: 5.0             # [Hz] MJPEG rate to the browser
 camera_width: 640           # [px] frames are scaled to this width
 events_min_interval: 0.2    # [s] min time between two state pushes (coalescing)
-twin_url: http://localhost:9090/?url=ws://localhost:9877   # Rerun web viewer; null = no 3D tab
 default_cage: st1000_ifc    # cage config of the "ST1000" option in the load dialog
 confirm_start: false        # ask before Start (forced on with robot:=real)
 fake:                       # make ui-fake (no ROS): FakeCell timings

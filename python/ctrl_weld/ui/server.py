@@ -8,12 +8,13 @@ Routes (``docs/web_ui.md`` §7). JSON in and out; errors are
     GET  /api/status            state + robot status
     GET  /api/view              full compact view (state, report, crossings)
     GET  /api/events            server-sent events: "view" on every change
+    GET  /api/geometry          bars + crossing points of the loaded cage (cage frame, m)
     POST /api/job/preview       IFC body (?filename=) or JSON {"cage": ...}; ?faces=top
     POST /api/job               same + ?scenario=A
     POST /api/localize | /api/start | /api/pause | /api/stop | /api/hand_over
     POST /api/crossings/<id>/tied
     GET  /camera.mjpg           MJPEG stream of the wrist camera
-    GET  /config.json           twin URL and UI settings
+    GET  /config.json           UI settings
 
 Binds to 127.0.0.1 by default: the browser runs on the same PC (demo only).
 """
@@ -114,6 +115,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(b.status())
         elif p == "/api/view":
             self._json(b.view())
+        elif p == "/api/geometry":
+            self._json(b.geometry())
         elif p == "/api/events":
             self._events()
         elif p == "/camera.mjpg":

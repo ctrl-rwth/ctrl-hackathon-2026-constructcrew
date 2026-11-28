@@ -22,13 +22,12 @@ from ctrl_weld.ui.backend import Backend
 from ctrl_weld.ui.server import serve
 
 
-def settings(cfg: dict, params: JobParams, *, twin: bool, mode: str) -> dict:
+def settings(cfg: dict, params: JobParams, *, mode: str) -> dict:
     return {
         "allowed": {s.value: sorted(c) for s, c in ALLOWED.items()},
         "language": cfg.get("language", "en"),
         "camera_fps": cfg.get("camera_fps", 5.0),
         "events_min_interval": cfg.get("events_min_interval", 0.2),
-        "twin_url": cfg.get("twin_url") if twin else None,
         "default_cage": cfg.get("default_cage", "st1000_ifc"),
         "default_scenario": params.scenario,
         "confirm_start": bool(cfg.get("confirm_start")) or mode == "REAL",
@@ -44,7 +43,6 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--config", default="default", help="configs/ui/<name>.yaml")
     ap.add_argument("--params", default="default", help="configs/job/<name>.yaml")
     ap.add_argument("--port", type=int, default=None)
-    ap.add_argument("--twin", action="store_true", help="show the 3D twin tab")
     args = ap.parse_args(argv)
     cfg = load_config("ui", args.config)
     params = JobParams.load(args.params)
@@ -72,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
         backend,
         host=cfg.get("host", "127.0.0.1"),
         port=port,
-        settings=settings(cfg, params, twin=args.twin, mode="FAKE"),
+        settings=settings(cfg, params, mode="FAKE"),
     )
     print(f"[ctrl_weld.ui] FAKE robot. Open http://localhost:{port}", flush=True)
     stop = threading.Event()

@@ -14,6 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import yaml
 
 from ctrl_weld.cage.generator import generate_from_config
@@ -64,6 +65,28 @@ def compact_view(snap: Snapshot) -> dict[str, Any]:
     return out
 
 
+def cage_geometry(cage: Cage) -> dict[str, Any]:
+    """Bars and crossing points in the **cage frame** [m] for the UI's 3D view.
+
+    Straight from the imported model (IFC), not from the sim: the view shows
+    the cage as planned, with the job status on each crossing.
+    """
+    return {
+        "bars": [
+            {
+                "id": b.id,
+                "r": round(float(b.radius), 4),
+                "pts": np.round(np.asarray(b.points, float), 4).tolist(),
+            }
+            for b in cage.bars
+        ],
+        "crossings": {
+            str(c.id): np.round(np.asarray(c.point, float), 4).tolist()
+            for c in cage.crossings
+        },
+    }
+
+
 class Backend:
     """Executor + job planning + camera, for :mod:`ctrl_weld.ui.server`."""
 
@@ -89,6 +112,7 @@ class Backend:
         self._cond = threading.Condition()
         self._version = 0
         self._view: dict[str, Any] = compact_view(executor.snapshot())
+        self._geometry: tuple[int, dict[str, Any]] | None = None  # (id(cage), geometry)
         prev = executor.on_change
         executor.on_change = lambda s: (prev(s), self._publish(s))
 
@@ -120,6 +144,16 @@ class Backend:
             "current": v["current"],
             "robot": self._robot(),
         }
+
+    def geometry(self) -> dict[str, Any]:
+        """3D geometry of the loaded cage (cached per cage), or empty lists."""
+        cage = self.ex.cage
+        if cage is None:
+            return {"job": None, "bars": [], "crossings": {}}
+        if self._geometry is None or self._geometry[0] != id(cage):
+            self._geometry = (id(cage), cage_geometry(cage))
+        job = self.ex.job
+        return {"job": job.name if job else None, **self._geometry[1]}
 
     def camera_jpeg(self) -> bytes | None:
         return self._camera()
@@ -209,4 +243,4 @@ class Backend:
         self.ex.submit(cmd, **kw)
 
 
-__all__ = ["Backend", "BadRequest", "CommandRejected", "compact_view"]
+__all__ = ["Backend", "BadRequest", "CommandRejected", "cage_geometry", "compact_view"]

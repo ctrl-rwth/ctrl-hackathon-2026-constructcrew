@@ -20,18 +20,18 @@
 
   <main>
     <section id="views">
-      <div class="tabs">
-        <button class="tab active" data-view="map" data-i18n="view.map">Plan map</button>
-        <button class="tab" data-view="twin" data-i18n="view.twin">3D twin</button>
+      <div class="view-bar">
+        <h2 data-i18n="view.title">Cage (IFC model)</h2>
+        <span class="muted hint" data-i18n="view.hint">Drag: rotate · right drag: pan · wheel: zoom</span>
+        <button id="btn-view-top" data-i18n="view.top">Top</button>
+        <button id="btn-view-reset" data-i18n="view.reset">Reset view</button>
       </div>
-      <div id="view-map" class="view active">
-        <div id="maps"></div>
-        <div class="legend" id="legend"></div>
+      <div id="view3d-box">
+        <canvas id="view3d"></canvas>
+        <div id="tip" hidden></div>
+        <p id="view3d-empty" class="muted"></p>
       </div>
-      <div id="view-twin" class="view">
-        <iframe id="twin" title="3D twin"></iframe>
-        <p id="twin-missing" class="muted" data-i18n="twin.missing" hidden>3D twin not running.</p>
-      </div>
+      <div class="legend" id="legend"></div>
     </section>
 
     <aside id="side">

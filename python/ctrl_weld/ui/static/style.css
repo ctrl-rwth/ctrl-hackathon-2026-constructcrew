@@ -28,13 +28,17 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 
 main { display: grid; grid-template-columns: 1fr 380px; gap: 12px; padding: 12px 16px; }
 #views, #side, #list { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
-.tabs { display: flex; gap: 6px; margin-bottom: 8px; }
-.tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
-.view { display: none; } .view.active { display: block; }
-#twin { width: 100%; height: 520px; border: 0; border-radius: 6px; background: #000; }
-#maps { display: flex; flex-wrap: wrap; gap: 16px; }
-.map h3 { margin: 0 0 4px; font-size: 15px; }
-.map canvas { display: block; cursor: pointer; }
+.view-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.view-bar h2 { margin: 0; } .view-bar .hint { flex: 1; font-size: 14px; }
+#view3d-box { position: relative; }
+#view3d { display: block; width: 100%; height: 560px; border-radius: 6px; touch-action: none; cursor: grab;
+  --view-bg: #eceae6; --bar-near: #4a4a50; --bar-far: #b4b2ad; }
+@media (prefers-color-scheme: dark) { #view3d { --view-bg: #111114; --bar-near: #c8c8cc; --bar-far: #4a4a52; } }
+#view3d-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; pointer-events: none; }
+#tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+  padding: 4px 8px; font-size: 14px; white-space: nowrap; box-shadow: 0 2px 8px rgb(0 0 0 / .15); }
+.legend span.ring::before { background: transparent; border: 3px solid var(--accent); width: 8px; height: 8px; }
+#list tbody tr { cursor: pointer; }
 .legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px; font-size: 14px; }
 .legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; background: var(--c); }
 

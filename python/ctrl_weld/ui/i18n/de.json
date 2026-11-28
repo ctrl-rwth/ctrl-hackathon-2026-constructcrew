@@ -79,9 +79,12 @@
  "status.tied": "Gebunden",
  "status.untouched": "Offen",
  "status.welded": "Geschweißt",
- "twin.missing": "3D-Zwilling läuft nicht (Start mit make ui-sim).",
  "ui.reconnecting": "verbinde neu…",
  "upload.too_large": "Datei zu groß",
- "view.map": "Plan",
- "view.twin": "3D-Zwilling"
+ "view.current": "Aktuell / ausgewählt",
+ "view.hint": "Ziehen: drehen · rechts ziehen: verschieben · Mausrad: zoomen · Doppelklick: zurücksetzen",
+ "view.reset": "Ansicht zurücksetzen",
+ "view.robot": "Roboter",
+ "view.title": "Korb (IFC-Modell)",
+ "view.top": "Von oben"
 }

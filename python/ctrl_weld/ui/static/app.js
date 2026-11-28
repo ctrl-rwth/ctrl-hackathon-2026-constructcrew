@@ -1,6 +1,8 @@
 // Worker workflow UI: one page, state from /api/events (SSE), commands via POST.
 // Button enabling comes from the executor's ALLOWED table (/config.json).
 
+import { View3D } from "./view3d.js";
+
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const STATUSES = ["planned", "welded", "tie_hand", "tied", "untouched"];
@@ -10,7 +12,9 @@ let T = {};            // labels of the current language
 let lang = "en";
 let view = null;       // last view from the server
 let filter = "to_tie";
-let highlight = null;  // crossing id highlighted from the map
+let highlight = null;  // crossing id selected in the 3D view or the list
+let view3d = null;
+let geometryJob;       // job name of the geometry shown in the 3D view
 let preview = null;
 let scenario = null;
 
@@ -81,7 +85,7 @@ function render() {
     ? `· ${t("load.scenario")} ${job.scenario} · ${job.faces.length ? job.faces.join(", ") : t("faces.all")}`
       + (job.localized ? "" : ` · ${t("job.not_localized")}`) : "";
   renderProgress(job);
-  renderMaps(job);
+  render3d(job);
   renderList(job);
 }
 
@@ -106,49 +110,55 @@ function renderProgress(job) {
   $("#progress-text").textContent = txt;
 }
 
-function renderMaps(job) {
-  const box = $("#maps");
-  box.innerHTML = "";
-  $("#legend").innerHTML = STATUSES.map((k) => `<span style="--c: var(--${k})">${t(`status.${k}`)}</span>`).join("");
-  if (!job) { box.innerHTML = `<p class="muted">${t("job.none_hint")}</p>`; return; }
-  const faces = {};
-  for (const c of job.crossings) (faces[c.label] ??= []).push(c);
-  const css = getComputedStyle(document.documentElement);
-  const color = (k) => css.getPropertyValue(`--${k}`).trim();
-  for (const [label, cs] of Object.entries(faces)) {
-    const ni = Math.max(...cs.map((c) => c.i)), nj = Math.max(...cs.map((c) => c.j));
-    const step = Math.max(14, Math.min(34, Math.floor(560 / ni)));
-    const w = (ni + 1) * step, h = (nj + 1) * step;
-    const div = document.createElement("div");
-    div.className = "map";
-    div.innerHTML = `<h3>${t(`face.${label}`) !== `face.${label}` ? t(`face.${label}`) : label}</h3>`;
-    const cv = document.createElement("canvas");
-    const dpr = window.devicePixelRatio || 1;
-    cv.width = w * dpr; cv.height = h * dpr; cv.style.width = `${w}px`; cv.style.height = `${h}px`;
-    const g = cv.getContext("2d");
-    g.scale(dpr, dpr);
-    g.strokeStyle = color("line"); g.lineWidth = 1;
-    for (let i = 1; i <= ni; i++) { g.beginPath(); g.moveTo(i * step, step / 2); g.lineTo(i * step, h - step / 2); g.stroke(); }
-    for (let j = 1; j <= nj; j++) { g.beginPath(); g.moveTo(step / 2, h - j * step); g.lineTo(w - step / 2, h - j * step); g.stroke(); }
-    const r = step * 0.3;
-    for (const c of cs) {
-      const x = c.i * step, y = h - c.j * step;
-      g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI);
-      g.fillStyle = color(c.status); g.fill();
-      if (c.id === view.current || c.id === highlight) {
-        g.lineWidth = 3; g.strokeStyle = color("accent"); g.stroke(); g.lineWidth = 1; g.strokeStyle = color("line");
-      }
-      if (view.out_of_reach.includes(c.id)) { g.lineWidth = 2; g.strokeStyle = color("text"); g.stroke(); g.lineWidth = 1; g.strokeStyle = color("line"); }
-    }
-    cv.addEventListener("click", (ev) => {
-      const rect = cv.getBoundingClientRect();
-      const i = Math.round((ev.clientX - rect.left) / step), j = Math.round((h - (ev.clientY - rect.top)) / step);
-      const hit = cs.find((c) => c.i === i && c.j === j);
-      if (hit) { highlight = hit.id; filter = "all"; $$(".filter").forEach((b) => b.classList.toggle("active", b.dataset.filter === "all")); render(); document.getElementById(`row-${hit.id}`)?.scrollIntoView({ block: "center" }); }
-    });
-    div.append(cv);
-    box.append(div);
+// ------------------------------------------------------------------ 3D view
+async function render3d(job) {
+  $("#legend").innerHTML = STATUSES.map((k) => `<span style="--c: var(--${k})">${t(`status.${k}`)}</span>`).join("")
+    + `<span class="ring">${t("view.current")}</span>`;
+  $("#view3d-empty").textContent = job ? "" : t("job.none_hint");
+  const name = job ? job.name : null;
+  if (name !== geometryJob) {
+    geometryJob = name;
+    const geo = job ? await (await fetch("/api/geometry")).json() : { bars: [], crossings: {} };
+    if (geometryJob !== name) return; // a newer job arrived meanwhile
+    view3d.setGeometry(geo);
   }
+  view3d.setStyle({
+    status: new Map((job ? job.crossings : []).map((c) => [c.id, c.status])),
+    current: view.current,
+    highlight,
+    outOfReach: new Set(view.out_of_reach || []),
+    robot: robotInCage(view.T_world_cage),
+    robotLabel: t("view.robot"),
+  });
+}
+
+// Robot base (world origin) in the cage frame: R^T (0 - t).
+function robotInCage(T) {
+  if (!T) return null;
+  const tr = [T[0][3], T[1][3], T[2][3]];
+  return [0, 1, 2].map((j) => -(T[0][j] * tr[0] + T[1][j] * tr[1] + T[2][j] * tr[2]));
+}
+
+function select(id, scroll = true) {
+  highlight = id;
+  if (id != null && view?.job && !view.job.crossings.filter(keep).some((c) => c.id === id)) {
+    filter = "all";
+    $$(".filter").forEach((b) => b.classList.toggle("active", b.dataset.filter === "all"));
+  }
+  render();
+  if (id != null && scroll) document.getElementById(`row-${id}`)?.scrollIntoView({ block: "nearest" });
+}
+
+function showTip(id, x, y) {
+  const tip = $("#tip");
+  const c = id != null && view?.job?.crossings.find((k) => k.id === id);
+  if (!c) { tip.hidden = true; return; }
+  const face = t(`face.${c.label}`) !== `face.${c.label}` ? t(`face.${c.label}`) : c.label;
+  const reason = reasonText(c);
+  tip.innerHTML = `<b>c${c.id}</b> · ${face} i${c.i} j${c.j}<br><span class="st" style="--c: var(--${c.status})">${t(`status.${c.status}`)}</span>`
+    + (reason ? ` · ${reason}` : "");
+  tip.hidden = false;
+  tip.style.left = `${x + 14}px`; tip.style.top = `${y + 14}px`;
 }
 
 function keep(c) {
@@ -174,6 +184,7 @@ function renderList(job) {
     tr.id = `row-${c.id}`;
     if (c.id === view.current) tr.className = "current";
     if (c.id === highlight) tr.classList.add("hl");
+    tr.onclick = (ev) => { if (ev.target.tagName !== "BUTTON") select(c.id === highlight ? null : c.id, false); };
     tr.innerHTML = `<td>c${c.id}</td><td>${c.label}</td><td>${c.i}</td><td>${c.j}</td>`
       + `<td><span class="st" style="--c: var(--${c.status})">${t(`status.${c.status}`)}</span></td><td>${reasonText(c)}</td><td></td>`;
     if (canTie && (c.status === "tie_hand" || c.status === "planned")) {
@@ -238,12 +249,10 @@ async function main() {
   let saved = null;
   try { saved = localStorage.getItem("lang"); } catch {}
   await setLang(saved || cfg.language || "en");
-  if (cfg.twin_url) $("#twin").src = cfg.twin_url; else { $("#twin").hidden = true; $("#twin-missing").hidden = false; }
+  view3d = new View3D($("#view3d"), { onPick: (id) => select(id), onHover: showTip });
+  $("#btn-view-reset").onclick = () => view3d.reset();
+  $("#btn-view-top").onclick = () => view3d.top();
   $$(".lang button").forEach((b) => (b.onclick = () => setLang(b.dataset.lang)));
-  $$(".tab").forEach((b) => (b.onclick = () => {
-    $$(".tab").forEach((x) => x.classList.toggle("active", x === b));
-    $$(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${b.dataset.view}`));
-  }));
   $$(".filter").forEach((b) => (b.onclick = () => {
     filter = b.dataset.filter;
     $$(".filter").forEach((x) => x.classList.toggle("active", x === b));

@@ -13,8 +13,7 @@ and wires it to the pure executor and UI server.
 - serves the UI at ``http://localhost:<port>`` (``configs/ui/<ui_config>.yaml``)
 
 Parameters: ``robot``, ``weld_head``, ``cell`` (cell URDF for IK), ``params``
-(``configs/job``), ``ui_config`` (``configs/ui``), ``localizer`` (``sim_gt``),
-``twin`` (show the 3D tab).
+(``configs/job``), ``ui_config`` (``configs/ui``), ``localizer`` (``sim_gt``).
 """
 
 from __future__ import annotations
@@ -107,7 +106,6 @@ class JobNode(Node):
             ("params", "default"),
             ("ui_config", "default"),
             ("localizer", "sim_gt"),
-            ("twin", True),
         ):
             self.declare_parameter(name, default)
         g = lambda n: self.get_parameter(n).value
@@ -183,7 +181,7 @@ class JobNode(Node):
             self.backend,
             host=ui.get("host", "127.0.0.1"),
             port=port,
-            settings=ui_settings(ui, self.params, twin=bool(g("twin")), mode="SIM"),
+            settings=ui_settings(ui, self.params, mode="SIM"),
         )
         self.get_logger().info(f"worker workflow UI: http://localhost:{port}")
 

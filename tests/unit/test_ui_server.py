@@ -28,7 +28,7 @@ def ui(tmp_path):
         camera_jpeg=lambda: b"\xff\xd8jpg",
     )
     ex.start_thread()
-    srv = serve(b, port=0, settings=settings({}, params, twin=False, mode="FAKE"))
+    srv = serve(b, port=0, settings=settings({}, params, mode="FAKE"))
     yield f"http://127.0.0.1:{srv.server_address[1]}", ex
     srv.shutdown()
     ex.shutdown()
@@ -85,6 +85,10 @@ def test_full_flow_over_http(ui) -> None:
     assert code == 200 and r["name"] == "ST1000_A_top"
     v = _wait(base, "planned")
     assert len(v["job"]["crossings"]) == 374
+    code, geo = _req(f"{base}/api/geometry")
+    assert code == 200 and geo["job"] == "ST1000_A_top"
+    assert len(geo["bars"]) == 28 and len(geo["crossings"]) == 374
+    assert {str(c["id"]) for c in v["job"]["crossings"]} == geo["crossings"].keys()
     assert _req(f"{base}/api/localize", b"")[0] == 200
     _wait(base, "ready")
     assert _req(f"{base}/api/start", b"{}")[0] == 200
@@ -113,6 +117,34 @@ def test_bad_uploads(ui) -> None:
     assert code == 400 and e["error"] == "job.bad_scenario"
 
 
+def test_geometry_without_job(ui) -> None:
+    base, _ = ui
+    assert _req(f"{base}/api/geometry") == (
+        200,
+        {"job": None, "bars": [], "crossings": {}},
+    )
+
+
+def test_cage_geometry_is_in_the_cage_frame() -> None:
+    from ctrl_weld.cage.model import Bar, Cage, Crossing
+    from ctrl_weld.ui.backend import cage_geometry
+
+    bars = [
+        Bar(0, np.array([[0.0, 0, 0], [1, 0, 0]]), 0.006),
+        Bar(1, np.array([[0.5, -0.5, 0.012], [0.5, 0.5, 0.012]]), 0.006),
+    ]
+    c = Crossing(7, (0, 1), (0.5, 0, 0.006), (1, 0, 0), (0, 1, 0), (0, 0, 1))
+    T = np.eye(4)
+    T[0, 3] = 2.0  # the world placement must not leak into the view
+    g = cage_geometry(Cage(bars, [c], T_world_cage=T))
+    assert g["bars"][1] == {
+        "id": 1,
+        "r": 0.006,
+        "pts": [[0.5, -0.5, 0.012], [0.5, 0.5, 0.012]],
+    }
+    assert g["crossings"] == {"7": [0.5, 0.0, 0.006]}
+
+
 def test_events_stream(ui) -> None:
     base, _ = ui
     with urllib.request.urlopen(base + "/api/events", timeout=10) as f:
@@ -128,7 +160,9 @@ def test_i18n_keys_match_and_cover_the_page() -> None:
     assert en.keys() == de.keys()
     import re
 
-    page = (STATIC / "index.html").read_text() + (STATIC / "app.js").read_text()
+    page = "".join(
+        (STATIC / f).read_text() for f in ("index.html", "app.js", "view3d.js")
+    )
     used = set(re.findall(r'data-i18n="([a-z_.]+)"', page)) | set(
         re.findall(r'\bt\("([a-z_.]+)"', page)
     )

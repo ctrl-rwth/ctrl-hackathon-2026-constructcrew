@@ -26,7 +26,7 @@ Languages: English by default, German switchable at any time (§8).
    ├── index.html + app.js  ──HTTP/JSON──►  ui server (FastAPI, uvicorn)     port 8080
    │        ▲                 ◄──SSE────   │  python/ctrl_weld/ui  (pure, no ROS)
    │        │ <img> MJPEG     ◄──────────   │      app factory + Backend protocol
-   └── <iframe> Rerun web viewer ◄── ws ──  │
+   └── view3d.js (canvas) ◄── /api/geometry │
                                             ▼
                          Backend: FakeBackend (UI0–UI2)  |  RosBackend (ctrl_weld_ui node)
                                                               │ rclpy
@@ -40,7 +40,7 @@ Languages: English by default, German switchable at any time (§8).
 Design rules:
 - **One writer for the job file.** The executor node owns `data/jobs/<name>.json`. The UI never writes the job file itself: it sends commands (load, mark tied, run, …) and shows what the executor publishes. This gives a single source of truth and no races between the UI and the robot loop. Before W3 exists, `FakeBackend` owns the job and simulates the executor.
 - **Pure core, thin node** (AGENTS.md rule 2). The FastAPI app, request validation, translations and the fake backend live in `python/ctrl_weld/ui/` and are unit-tested without ROS. The ROS package only implements the `Backend` protocol with rclpy.
-- **The 3D view is the twin.** The UI embeds the existing Rerun web viewer (`http://localhost:9090/?url=ws://localhost:9877`). The job layer comes from `job_view.log_job`, called by the twin node whenever `job_state` changes. There is no second 3D renderer.
+- **The UI has its own 3D view of the IFC model** (changed 2026-11-28, was the embedded Rerun twin). `static/view3d.js` draws the loaded cage's bars and crossings from `GET /api/geometry` (cage frame, straight from the import, not from the sim) with a canvas, no library, and colours each crossing by its job status. The Rerun twin still exists for debugging on its own page (`make ui-sim TWIN=1`), but the UI no longer embeds it: the iframe was fragile and the twin shows the sim, not the plan.
 - **No build step.** Plain HTML, CSS and one ES module. No npm and no framework, so the Docker image stays as it is apart from two pip packages.
 
 ## 4. Repo layout
@@ -69,7 +69,7 @@ One page, no navigation, laid out for a desktop browser (at least 1280 × 800; i
 │ ST1000_demo · scenario A · top      ROBOT ● ready  AUTO 100%  motors on   [EN|DE] │  status bar
 ├──────────────────────────────────────────────┬─────────────────────────────────┤
 │                                              │  Camera (D405 colour, 5 fps)    │
-│        3D twin (Rerun iframe)                │  ┌───────────────────────────┐  │
+│        3D view of the IFC cage               │  ┌───────────────────────────┐  │
 │   cage: red = robot welds, orange = tie,     │  │                           │  │
 │   grey = untouched, green = welded           │  └───────────────────────────┘  │
 │                                              │  Progress  ███████░░░  41 / 68  │
@@ -83,7 +83,7 @@ One page, no navigation, laid out for a desktop browser (at least 1280 × 800; i
 
 **Status bar:** job name, scenario and faces; robot connection (`ready`, `moving`, `paused`, `error`, `offline`); controller mode, speed override and motor state from RWS (read-only); the current action; the language switch.
 
-**3D twin:** the Rerun viewer with the job layer. Clicking a crossing in the list highlights it in 3D. The viewer's own selection is not wired back to the list in UI1 (Rerun 0.22 has no selection callback to a host page).
+**3D view:** the cage from the IFC model with every crossing drawn as a dot in its status colour; the current crossing has a double ring, crossings out of reach a dark outline. Drag rotates, right drag (or shift + drag) pans, the wheel zooms, double click or *Reset view* goes back to the default view from the robot side; *Top* looks straight down. Hovering a crossing shows id, face, (i, j), status and reason; clicking it selects it in the list, and clicking a row selects it in 3D. After *Localize*, the robot base is drawn as a square (world origin in the cage frame).
 
 **Camera:** D405 colour image as MJPEG, scaled to 640 px wide, 5 fps by default (`configs/ui/default.yaml`). During "look" at a crossing, the detected crossing is drawn on the frame (UI4).
 
@@ -182,13 +182,13 @@ UI0–UI2 need nothing else from the stack and can start now. UI3 needs only the
 
 ## 12. Open questions
 1. **Region selection:** an i/j rectangle per face is enough for ST1000. For the L cage, is a list of ids from the 3D view needed? Decide at UI4.
-2. **Rerun in an iframe:** the 0.22 web viewer is served from another port (9090). Check at UI1 that it loads inside the page's iframe in Chrome and Firefox. If not, open it in a second browser window next to the page.
+2. **Rerun in an iframe:** dropped (2026-11-28); the UI draws its own 3D view of the IFC model.
 3. **Beyond the demo** (not planned now): a tablet for the worker at the cage would need a touch layout, LAN access with a login, and a check of the camera bandwidth over Wi-Fi.
 
 ## 13. Implementation status and the sim test setup (2026-11-28)
 A first version of the whole flow runs on the MuJoCo sim, without the detection stack: `make ui-sim`, then open `http://localhost:8080`. `make ui-fake` runs the same page and executor with a robot-free fake cell (no ROS).
 
-**What runs:** load ST1000 (built in, or upload an IFC) with a scenario preview → plan → **Localize** → **Start** → the robot welds the planned crossings one by one (approach, 1 s dwell, retract) → crossings it cannot reach stay planned → `move_robot` → **Hand over** or **Mark tied** → `done`. Pause, Stop (cancels the trajectory goal) and Resume work mid-run. Progress, the crossing list, a 2D plan map (per face, i × j), the camera (MJPEG) and the 3D twin's job layer update live. English / German.
+**What runs:** load ST1000 (built in, or upload an IFC) with a scenario preview → plan → **Localize** → **Start** → the robot welds the planned crossings one by one (approach, 1 s dwell, retract) → crossings it cannot reach stay planned → `move_robot` → **Hand over** or **Mark tied** → `done`. Pause, Stop (cancels the trajectory goal) and Resume work mid-run. Progress, the crossing list, the 3D view of the IFC cage with each crossing's status, and the camera (MJPEG) update live. English / German.
 
 Measured on 2026-11-28, ST1000 top face, scenario A, `test_stand_short`: 48 of 68 robot crossings welded at 5.5 s each, 20 out of reach from the stand position (`move_robot`), no contact aborts.
 

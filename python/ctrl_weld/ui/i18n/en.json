@@ -79,9 +79,12 @@
  "status.tied": "Tied",
  "status.untouched": "Untouched",
  "status.welded": "Welded",
- "twin.missing": "3D twin not running (start with make ui-sim).",
  "ui.reconnecting": "reconnecting…",
  "upload.too_large": "File too large",
- "view.map": "Plan map",
- "view.twin": "3D twin"
+ "view.current": "Current / selected",
+ "view.hint": "Drag: rotate · right drag: pan · wheel: zoom · double click: reset",
+ "view.reset": "Reset view",
+ "view.robot": "Robot",
+ "view.title": "Cage (IFC model)",
+ "view.top": "Top"
 }
