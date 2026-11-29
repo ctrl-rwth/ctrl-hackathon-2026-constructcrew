@@ -434,8 +434,20 @@ def generate_from_config(name_or_path: str | Path, seed: int) -> Cage:
     """Cage from ``configs/cage/<name>.yaml`` (or a YAML path).
 
     ``type: beam | mat`` -> :func:`generate_cage`; ``type: model`` -> the
-    model importer (:func:`ctrl_weld.cage.importer.import_from_config`).
+    model importer (:func:`ctrl_weld.cage.importer.import_from_config`). A
+    path ending in ``.ifc`` -> :func:`ctrl_weld.cage.ifc.cage_from_ifc`.
     """
+    if str(name_or_path).lower().endswith(".ifc"):
+        from ctrl_weld.cage.ifc import cage_from_ifc
+
+        path = Path(name_or_path)
+        if not path.is_absolute():
+            from ctrl_weld.config import REPO_ROOT
+
+            path = REPO_ROOT / path
+        cage, _ = cage_from_ifc(path, seed=seed)
+        cage.meta["config"] = str(name_or_path)
+        return cage
     data = load_config("cage", name_or_path)
     if data.get("type") == "model":
         from ctrl_weld.cage.importer import import_from_config
