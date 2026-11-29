@@ -352,8 +352,8 @@ class LocalizeNode(Node):
         header.stamp = self.get_clock().now().to_msg()
         self.pub_cloud.publish(convert.cloud_msg(cloud.points, header))
         cid, pc = assist_corner(self.model, T_prior)
-        aid = self._job().get("assist_id")
-        if aid is not None:  # chosen in the operator UI
+        aid = self._job().get("reference_id")
+        if aid is not None:  # reference crossing chosen in the operator UI
             cmap = {c.id: c for c in self.model.crossings}
             if int(aid) in cmap:
                 cid, pc = int(aid), np.asarray(cmap[int(aid)].point, float)
@@ -370,7 +370,7 @@ class LocalizeNode(Node):
         text.scale.z = 0.05
         text.color.r = text.color.g = text.color.b = text.color.a = 1.0
         text.text = (
-            f"click crossing {label} (chosen in the UI)"
+            f"click reference crossing {label} (chosen in the UI)"
             if aid is not None and cid == int(aid)
             else f"click corner crossing {label} (top layer, nearest the robot)"
         )
@@ -536,7 +536,15 @@ class LocalizeNode(Node):
         return self._answer(res, self.run)
 
     def _on_scan(self, _req: Trigger.Request, res: Trigger.Response):
-        return self._answer(res, lambda: self.run(visit=False))
+        def scan() -> dict[str, Any]:
+            # Operator UI: the geometry comes from the uploaded IFC only.
+            if not self._job_cage():
+                raise LocalizeError(
+                    "no cage model in the job file: upload the IFC first"
+                )
+            return self.run(visit=False)
+
+        return self._answer(res, scan)
 
     def _on_weld(self, _req: Trigger.Request, res: Trigger.Response):
         return self._answer(res, self.weld)

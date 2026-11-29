@@ -42,7 +42,6 @@ LATCHED = QoSProfile(
 
 PARAMS: dict[str, Any] = {
     "port": 8090,  # HTTP port of the UI
-    "cage": "st1000",  # configs/cage/<name>: the model (same as the localize node)
     "crossings": "weld",  # weld | top | all (same as the localize node)
     "job_file": "",  # same file as the localize node's job_file ("" = no job file); its `cage` wins over `cage`
     "model_dir": "/ws/data/models",  # uploaded IFC files are saved here
@@ -54,8 +53,9 @@ PARAMS: dict[str, Any] = {
 
 
 class UiNode(Node):
-    """Steps: 1 model (IFC upload), 2 plan (weld crossings + assist crossing,
-    saved in the job file), 3 localize (scan only), 4 weld (visits)."""
+    """Steps: 1 model (IFC upload; no geometry before it), 2 plan (reference
+    crossing for the localization click, then the weld crossings; saved in the
+    job file), 3 localize (scan only), 4 weld (visits)."""
 
     def __init__(self) -> None:
         super().__init__("ui")
@@ -68,7 +68,10 @@ class UiNode(Node):
         pipe = load_topics(p["topics_file"] or None)["pipeline"]
         self._lock = threading.Lock()
         job = self._job() or {}
-        self._set_model(str(job.get("cage") or p["cage"]))
+        self._view: dict[str, Any] | None = None
+        self.cage_ref, self.default_ids, self.top_ids, self.labels = "", [], set(), {}
+        if job.get("cage"):  # the model of an earlier upload
+            self._set_model(str(job["cage"]))
         self._lines: deque[str] = deque(maxlen=2000)
         self._activity = ""
         self._report: dict[str, Any] | None = None
@@ -175,7 +178,7 @@ class UiNode(Node):
                 f"welded crossings for {Path(str(job.get('cage'))).name}: "
                 "use a new job file",
             }
-        keep = ("done", "visits", "plan", "assist_id") if same else ()
+        keep = ("done", "visits", "plan", "reference_id") if same else ()
         new = {
             "cage": str(dst),
             "ifc_sha256": sha,
@@ -198,27 +201,30 @@ class UiNode(Node):
         return {
             "plan": job.get("plan") or self.default_ids,
             "default": self.default_ids,
-            "assist_id": job.get("assist_id"),
+            "reference_id": job.get("reference_id"),
             "saved": bool(job.get("plan")),
             "done": job.get("done", []),
         }
 
     def save_plan(self, body: bytes, _name: str) -> dict[str, Any]:
-        """``{"plan": [ids], "assist_id": id | null}`` into the job file."""
+        """``{"reference_id": id, "plan": [ids]}`` into the job file."""
         if err := self._check_idle():
             return {"ok": False, "message": err}
+        if self._view is None:
+            return {"ok": False, "message": "upload the IFC file first (step 1)"}
         d = json.loads(body)
+        rid = d.get("reference_id")
+        if rid is None:
+            return {"ok": False, "message": "pick the reference crossing first"}
+        if int(rid) not in self.labels:
+            return {"ok": False, "message": f"unknown reference crossing {rid}"}
         ids = [int(i) for i in d.get("plan", [])]
         bad = [i for i in ids if i not in self.top_ids]
         if bad or not ids:
-            return {"ok": False, "message": f"no or unknown crossings: {bad[:5]}"}
-        aid = d.get("assist_id")
-        if aid is not None and int(aid) not in self.labels:
-            return {"ok": False, "message": f"unknown assist crossing {aid}"}
+            return {"ok": False, "message": f"no or unknown weld crossings: {bad[:5]}"}
         job = self._job() or {}
-        job.setdefault("cage", self.cage_ref)
         job["plan"] = ids
-        job["assist_id"] = None if aid is None else int(aid)
+        job["reference_id"] = int(rid)
         self._write_job(job)
         with self._lock:
             self._loc = None  # the plan changed: localize again
@@ -232,6 +238,10 @@ class UiNode(Node):
                 return {"ok": False, "message": f"{self._task} is running"}
             if not self.cli[task].service_is_ready():
                 return {"ok": False, "message": "localize node not running"}
+            if self._view is None:
+                return {"ok": False, "message": "upload the IFC file first (step 1)"}
+            if not (self._job() or {}).get("plan"):
+                return {"ok": False, "message": "save the plan first (step 2)"}
             if task == "weld" and not (self._loc and self._loc["status"] == "OK"):
                 return {"ok": False, "message": "localize first (step 3)"}
             self._task, self._error = task, ""
@@ -301,7 +311,7 @@ class UiNode(Node):
         table.apply_report(report)
         table.apply_lines(lines)
         counts = table.counts()
-        aid = job.get("assist_id")
+        rid = job.get("reference_id")
         return {
             "connected": self.cli["scan"].service_is_ready(),
             "task": task,
@@ -309,15 +319,19 @@ class UiNode(Node):
             "error": error,
             "activity": activity,
             "steps": {
-                "model": bool(job.get("cage")),
+                "model": view is not None,
                 "plan": bool(job.get("plan")),
                 "localize": (loc or {}).get("status", ""),
                 "weld": counts["welded"] == len(ids) and len(ids) > 0,
             },
-            "model": {"source": view["source"], **view["summary"]},
+            "model": None
+            if view is None
+            else {"source": view["source"], **view["summary"]},
             "plan": {
                 "count": len(ids),
-                "assist": None if aid is None else self.labels.get(int(aid), str(aid)),
+                "reference": None
+                if rid is None
+                else self.labels.get(int(rid), str(rid)),
             },
             "localization": loc,
             "counts": counts,

@@ -144,11 +144,11 @@ Terminal 1 can stay open for all rounds. To start with an empty job file, use a 
 
 ### 5.2a Operator web UI (optional)
 
-The web UI guides you through four steps. The step bar at the top shows which steps are done. The 3D twin is on the left.
+The web UI guides you through four steps. The step bar at the top of the side panel shows which steps are done. The 3D twin is on the left.
 
-1. Model: the UI shows the cage model of the job and a top view. To load a cage, select an IFC file and push Upload. The UI saves the file in `/ws/data/models` and writes it into the job file. `docs/ST1000_ctrl_weld.ifc` is the ST1000 cage.
-2. Plan: tap the crossings that the robot must weld. The buttons Default, Other checkerboard, All inner, All, and Clear give a start. Select Assist crossing and tap the crossing that you will click in RViz after the scan. Push Save plan.
-3. Localize: push Scan and localize. The robot scans and finds the cage, but it does not weld. With `assist:=true`, click the assist crossing in RViz when terminal 2 asks for it.
+1. Model: select the IFC file of the cage and push Upload. The program knows the cage geometry only after the upload. Then the UI shows the model and a top view. The UI saves the file in `/ws/data/models` and writes it into the job file. `docs/ST1000_ctrl_weld.ifc` is the ST1000 cage.
+2. Plan: first tap the reference crossing. This is the crossing that you click in RViz after the scan, so that the robot knows which crossing is which. A corner crossing near the robot is the easiest to find. Then tap the crossings that the robot must weld. The buttons Default, Other checkerboard, All inner, All, and Clear give a start. Push Save plan.
+3. Localize: push Scan and localize. The robot scans and finds the cage, but it does not weld. With `assist:=true`, click the reference crossing in RViz when terminal 2 asks for it.
 4. Weld: when step 3 shows OK, push Start welding. The robot welds the planned crossings that are not welded yet. The list shows each crossing as planned, welded, not welded, or unreachable, with the reason.
 
 Stop (top right) stops after the current crossing, as `make loc-abort`.

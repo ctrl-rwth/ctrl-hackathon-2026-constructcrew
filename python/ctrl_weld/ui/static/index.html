@@ -37,19 +37,18 @@
   button.ghost.on { border-color: var(--primary); color: var(--primary); }
   #stop { background: var(--danger); }
 
-  .steps { display: flex; padding: 0 8px; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; }
-  .step { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: transparent; color: var(--muted);
-          border-radius: 0; border-bottom: 3px solid transparent; font-weight: 500; white-space: nowrap; }
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--line); }
+  .step { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px 8px; background: transparent;
+          color: var(--muted); border-radius: 0; border-bottom: 3px solid transparent; font-weight: 500; min-width: 0; }
   .step .num { width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
                border: 2px solid var(--line); font-weight: 700; font-size: 13px; color: var(--muted); }
-  .step .txt { display: flex; flex-direction: column; text-align: left; line-height: 1.2; }
-  .step .txt b { color: var(--text); font-weight: 600; }
-  .step .txt small { font-size: 12px; }
+  .step .txt { display: flex; flex-direction: column; align-items: center; line-height: 1.2; min-width: 0; max-width: 100%; }
+  .step .txt b { color: var(--text); font-weight: 600; font-size: 13px; }
+  .step .txt small { font-size: 11px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .step.done .num { background: var(--welded); border-color: var(--welded); color: #fff; }
   .step.warn .num { border-color: var(--unreachable); color: var(--unreachable); }
   .step.open { border-bottom-color: var(--primary); }
   .step.open:not(.done) .num { border-color: var(--primary); color: var(--primary); }
-  .arrow { align-self: center; color: var(--muted); padding: 0 2px; }
 
   main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 3fr) minmax(340px, 2fr); }
   #twin { border: 0; width: 100%; height: 100%; background: #000; }
@@ -61,6 +60,8 @@
   .card p { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
   .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 13px; }
   .kv span:nth-child(odd) { color: var(--muted); }
+  .locked { padding: 12px 16px; border-bottom: 1px solid var(--line); color: var(--unreachable); font-weight: 600; }
+  .pick-ref { font-weight: 700; color: var(--assist); }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .row input { font: inherit; max-width: 100%; }
   .msg { font-size: 13px; margin-top: 8px; }
@@ -88,7 +89,6 @@
   @media (max-width: 900px) {
     main { grid-template-columns: 1fr; grid-template-rows: 45vh auto; }
     aside { border-left: 0; border-top: 1px solid var(--line); }
-    .step .txt small { display: none; }
   }
 </style>
 </head>
@@ -99,18 +99,15 @@
   <span class="spacer"></span>
   <button id="stop" disabled title="Stop after the current crossing">Stop</button>
 </header>
-<nav class="steps">
-  <button class="step" data-pane="model"><span class="num">1</span><span class="txt"><b>Model</b><small id="st-model">upload IFC</small></span></button>
-  <span class="arrow">›</span>
-  <button class="step" data-pane="plan"><span class="num">2</span><span class="txt"><b>Plan</b><small id="st-plan">choose crossings</small></span></button>
-  <span class="arrow">›</span>
-  <button class="step" data-pane="localize"><span class="num">3</span><span class="txt"><b>Localize</b><small id="st-localize">scan the cage</small></span></button>
-  <span class="arrow">›</span>
-  <button class="step" data-pane="weld"><span class="num">4</span><span class="txt"><b>Weld</b><small id="st-weld">weld the plan</small></span></button>
-</nav>
 <main>
   <iframe id="twin" title="3D twin"></iframe>
   <aside>
+    <nav class="steps">
+      <button class="step" data-pane="model"><span class="num">1</span><span class="txt"><b>Model</b><small id="st-model">upload IFC</small></span></button>
+      <button class="step" data-pane="plan"><span class="num">2</span><span class="txt"><b>Plan</b><small id="st-plan">choose crossings</small></span></button>
+      <button class="step" data-pane="localize"><span class="num">3</span><span class="txt"><b>Localize</b><small id="st-localize">scan the cage</small></span></button>
+      <button class="step" data-pane="weld"><span class="num">4</span><span class="txt"><b>Weld</b><small id="st-weld">weld the plan</small></span></button>
+    </nav>
     <section id="pane-model" class="pane">
       <div class="card">
         <h2>Cage model</h2>
@@ -124,22 +121,27 @@
         </div>
         <div id="uploadMsg" class="msg" hidden></div>
       </div>
-      <div class="legend">
+      <div class="legend" id="modelLegend">
         <span><span class="dot" style="background: var(--weld)"></span>robot welds (default)</span>
         <span><span class="dot" style="background: var(--tie)"></span>workers tie</span>
         <span><span class="dot" style="background: var(--none)"></span>untouched</span>
       </div>
-      <div class="view"><svg id="modelView" role="img" aria-label="Top view of the cage"></svg></div>
+      <div class="view" id="modelViewBox"><svg id="modelView" role="img" aria-label="Top view of the cage"></svg></div>
     </section>
 
     <section id="pane-plan" class="pane" hidden>
+      <div class="locked" data-lock>Upload the IFC file first (step 1).</div>
       <div class="card">
-        <h2>What a tap does</h2>
+        <h2>a. Reference crossing</h2>
+        <p>Tap the crossing that you will click in RViz after the scan. It tells the robot which crossing is which. A corner crossing near the robot is the easiest to find.</p>
         <div class="row">
-          <button class="ghost on" id="modeWeld">Weld crossings</button>
-          <button class="ghost" id="modeAssist">Assist crossing</button>
+          <span>Reference: <span id="refLabel" class="pick-ref">not picked</span></span>
+          <button class="ghost" id="modeRef">Pick again</button>
         </div>
-        <p id="modeHelp" style="margin-top:8px"></p>
+      </div>
+      <div class="card">
+        <h2>b. Weld crossings</h2>
+        <p id="weldHelp">Pick the reference crossing first.</p>
         <div class="row" id="presets">
           <button class="ghost" data-p="default">Default</button>
           <button class="ghost" data-p="other">Other checkerboard</button>
@@ -149,10 +151,10 @@
         </div>
       </div>
       <div class="legend">
+        <span><span class="dot" style="border: 2px solid var(--assist)"></span>reference crossing</span>
         <span><span class="dot" style="background: var(--weld)"></span>weld</span>
         <span><span class="dot" style="background: var(--none)"></span>skip</span>
         <span><span class="dot" style="background: var(--welded)"></span>welded already</span>
-        <span><span class="dot" style="border: 2px solid var(--assist)"></span>assist crossing</span>
       </div>
       <div class="view"><svg id="planView" role="img" aria-label="Plan: tap crossings"></svg></div>
       <div class="card">
@@ -165,10 +167,12 @@
     </section>
 
     <section id="pane-localize" class="pane" hidden>
+      <div class="locked" data-lock>Upload the IFC file first (step 1).</div>
+      <div class="locked" data-planlock hidden>Save the plan first (step 2).</div>
       <div class="card">
         <h2>Localize the cage</h2>
         <p>The robot moves to the three scan poses and finds the cage. It does not weld.</p>
-        <p id="assistHint"></p>
+        <p id="refHint"></p>
         <button id="scanBtn" disabled>Scan and localize</button>
         <div id="scanMsg" class="msg" hidden></div>
       </div>
@@ -181,6 +185,7 @@
     </section>
 
     <section id="pane-weld" class="pane" hidden>
+      <div class="locked" data-lock>Upload the IFC file first (step 1).</div>
       <div class="card">
         <h2>Weld the plan</h2>
         <p>The robot goes to each planned crossing that is not welded yet. Stop finishes the current crossing first.</p>
@@ -202,8 +207,8 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const cls = (s) => "s-" + s.replace(" ", "");
-let st = null, view = null, plan = null, picked = new Set(), assistId = null, dirty = false;
-let mode = "weld", filter = null, rerunSet = false, pane = "model", loadingModel = false;
+let st = null, view = null, plan = null, picked = new Set(), refId = null, dirty = false;
+let mode = "ref", filter = null, rerunSet = false, pane = "model", loadingModel = false;
 
 function show(name) {
   pane = name;
@@ -240,27 +245,29 @@ function drawPlan() {
   const svg = $("planView"), [X, Y] = frame(svg), done = new Set(plan.done);
   svg.innerHTML = barsSvg(X, Y) + view.crossings.map((c) => {
     const fill = done.has(c.id) ? "var(--welded)" : picked.has(c.id) ? "var(--weld)" : "var(--none)";
-    const ring = c.id === assistId ? `<circle cx="${X(c.x)}" cy="${Y(c.y)}" r="0.032" fill="none" stroke="var(--assist)" stroke-width="0.01"/>` : "";
+    const ring = c.id === refId ? `<circle cx="${X(c.x)}" cy="${Y(c.y)}" r="0.032" fill="none" stroke="var(--assist)" stroke-width="0.01"/>` : "";
     return ring + `<circle class="pick" data-id="${c.id}" cx="${X(c.x)}" cy="${Y(c.y)}" r="0.019" fill="${fill}"><title>${esc(c.label)} (id ${c.id})</title></circle>`;
   }).join("");
   svg.querySelectorAll("circle.pick").forEach((el) => el.onclick = () => {
     const id = +el.dataset.id;
-    if (mode === "assist") assistId = assistId === id ? null : id;
+    if (mode === "ref") { refId = id; setMode("weld"); }
     else picked.has(id) ? picked.delete(id) : picked.add(id);
     dirty = true; drawPlan();
   });
-  const a = view.crossings.find((c) => c.id === assistId);
-  $("planCount").textContent = `${picked.size} to weld · assist: ${a ? a.label : "nearest corner (automatic)"}` + (dirty ? " · not saved" : "");
+  const r = view.crossings.find((c) => c.id === refId);
+  $("refLabel").textContent = r ? r.label : "not picked";
+  $("planCount").textContent = `reference ${r ? r.label : "not picked"} · ${picked.size} to weld` + (dirty ? " · not saved" : "");
+  $("savePlan").disabled = !r || !picked.size || (st && st.busy);
 }
 function setMode(m) {
   mode = m;
-  $("modeWeld").classList.toggle("on", m === "weld"); $("modeAssist").classList.toggle("on", m === "assist");
-  $("modeHelp").textContent = m === "weld"
-    ? "Tap a crossing to weld it or to skip it."
-    : "Tap the crossing that you will click in RViz after the scan. A corner crossing near the robot is the easiest to find. Tap it again to go back to the automatic corner.";
+  $("modeRef").classList.toggle("on", m === "ref");
+  document.querySelectorAll("#presets button").forEach((b) => b.disabled = m === "ref");
+  $("weldHelp").textContent = m === "ref"
+    ? "Pick the reference crossing first: tap it on the top view."
+    : "Tap a crossing to weld it or to skip it, or start from a button.";
 }
-$("modeWeld").onclick = () => setMode("weld");
-$("modeAssist").onclick = () => setMode("assist");
+$("modeRef").onclick = () => setMode("ref");
 document.querySelectorAll("#presets button").forEach((b) => b.onclick = () => {
   const by = (f) => new Set(view.crossings.filter(f).map((c) => c.id));
   picked = {default: new Set(plan.default), other: by((c) => c.plan === "none"), inner: by((c) => c.plan !== "tie"),
@@ -268,7 +275,7 @@ document.querySelectorAll("#presets button").forEach((b) => b.onclick = () => {
   dirty = true; drawPlan();
 });
 $("savePlan").onclick = async () => {
-  const out = await post("/api/upload/plan", JSON.stringify({plan: [...picked], assist_id: assistId}));
+  const out = await post("/api/upload/plan", JSON.stringify({reference_id: refId, plan: [...picked]}));
   msg("planMsg", out.message, out.ok);
   if (out.ok) { await loadPlan(); poll(); }
 };
@@ -278,6 +285,11 @@ async function loadModel() {
   loadingModel = true;
   try {
     view = await (await fetch("/api/model")).json();
+    $("modelLegend").hidden = $("modelViewBox").hidden = !view;
+    if (!view) {
+      $("modelInfo").innerHTML = "<span>No model</span><span>Upload the IFC file of the cage. The program knows the geometry only after the upload.</span>";
+      return;
+    }
     const s = view.summary;
     $("modelInfo").innerHTML = [
       ["File", view.source], ["Bars", `${s.bars} (${s.diameters_mm.join(", ")} mm)`],
@@ -291,7 +303,8 @@ async function loadModel() {
 }
 async function loadPlan() {
   plan = await (await fetch("/api/plan")).json();
-  picked = new Set(plan.plan); assistId = plan.assist_id; dirty = false;
+  picked = new Set(plan.plan); refId = plan.reference_id; dirty = false;
+  setMode(refId == null ? "ref" : "weld");
   drawPlan();
 }
 
@@ -322,7 +335,9 @@ function render() {
     $("twin").src = `http://${h}:${st.rerun.web_port}/?url=ws://${h}:${st.rerun.ws_port}`;
     rerunSet = true;
   }
-  if (!view || st.model.source !== view.source) loadModel();
+  if (st.model ? (!view || st.model.source !== view.source) : view !== null) loadModel();
+  document.querySelectorAll("[data-lock]").forEach((el) => el.hidden = !!st.model);
+  document.querySelectorAll("[data-planlock]").forEach((el) => el.hidden = !st.model || st.steps.plan);
   const pill = $("pill");
   if (!st.connected) { pill.textContent = "localize node offline"; pill.className = "pill off"; }
   else if (st.task) { pill.textContent = st.task === "scan" ? "localizing" : "welding"; pill.className = "pill busy"; }
@@ -330,7 +345,7 @@ function render() {
   $("stop").disabled = !st.busy;
 
   const s = st.steps, loc = st.localization;
-  stepClass("model", s.model); $("st-model").textContent = st.model.source;
+  stepClass("model", s.model); $("st-model").textContent = st.model ? st.model.source : "upload IFC";
   stepClass("plan", s.plan); $("st-plan").textContent = s.plan ? `${st.plan.count} crossings` : "default, not saved";
   stepClass("localize", s.localize === "OK", !!s.localize);
   $("st-localize").textContent = st.task === "scan" ? "running ..." : s.localize || "not localized";
@@ -338,10 +353,10 @@ function render() {
   $("st-weld").textContent = st.task === "weld" ? `welding, ${st.counts.welded} / ${st.plan.count}` : `${st.counts.welded} / ${st.plan.count} welded`;
 
   $("uploadBtn").disabled = !$("ifcFile").files.length || st.busy;
-  $("savePlan").disabled = st.busy;
-  $("scanBtn").disabled = !st.connected || st.busy;
+  if (view && plan) $("savePlan").disabled = refId == null || !picked.size || st.busy;
+  $("scanBtn").disabled = !st.connected || st.busy || !st.model || !s.plan;
   $("weldBtn").disabled = !st.connected || st.busy || !(loc && loc.status === "OK");
-  $("assistHint").textContent = `With assist:=true the robot waits after the scan: click crossing ${st.plan.assist || "(the nearest corner, shown in RViz)"} in RViz with Publish Point.`;
+  $("refHint").textContent = `With assist:=true the robot waits after the scan: click the reference crossing ${st.plan.reference || "(pick it in step 2)"} in RViz with Publish Point.`;
   $("locResult").textContent = st.task === "scan" ? "Localizing ..." : loc ? loc.status : "Not localized yet";
   $("locResult").className = "big " + (loc && st.task !== "scan" ? loc.status : "");
   $("locDetail").textContent = loc && loc.score != null ? `score ${loc.score.toFixed(2)}, margin ${loc.margin.toFixed(2)}` + (loc.message ? ` (${loc.message})` : "") : "";
@@ -364,7 +379,7 @@ async function poll() {
     render();
   } catch (e) { $("pill").textContent = "UI server: " + e.message; $("pill").className = "pill off"; }
 }
-setMode("weld");
+setMode("ref");
 show(pane);
 poll();
 setInterval(poll, 1000);
