@@ -170,11 +170,12 @@ def test_pipeline_end_to_end_from_a_moved_prior():
 def test_weld_split_st1000_counts_and_labels():
     model = grid_cage(17, 11)
     split = weld_split(model)
-    assert (len(split.tie), len(split.weld), len(split.untouched)) == (52, 68, 67)
+    assert (len(split.tie), len(split.weld), len(split.untouched)) == (52, 67, 68)
+    assert len(weld_split(model, parity=0).weld) == 68
     g = grid_indices(model)
     assert g[0].label == "A1" and g[0].edge
     assert g[16 + 17 * 10].label == "K17"
-    assert all((g[i].i + g[i].j) % 2 == 0 for i in split.weld)
+    assert all((g[i].i + g[i].j) % 2 == 1 for i in split.weld)
 
 
 def test_two_layers_are_split_by_height():

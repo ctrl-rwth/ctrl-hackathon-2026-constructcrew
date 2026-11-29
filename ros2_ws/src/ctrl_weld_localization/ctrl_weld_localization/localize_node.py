@@ -62,7 +62,12 @@ from ctrl_weld.localization.refine import (
     refine_crossings,
 )
 from ctrl_weld.localization.survey import survey_views
-from ctrl_weld.localization.visit import hover_target, visit_order, weld_targets
+from ctrl_weld.localization.visit import (
+    grid_order,
+    hover_target,
+    visit_order,
+    weld_targets,
+)
 from ctrl_weld.perception.fusion import FusionParams, fuse_frames
 from ctrl_weld.perception.synthetic import CameraModel, look_at
 from ctrl_weld.urdf import UrdfModel
@@ -121,6 +126,7 @@ PARAMS: dict[str, Any] = {
     "fusion_voxel": 0.002,  # m
     "visit": True,  # hover over the OK crossings after localizing
     "max_visits": 0,  # 0 = all OK crossings
+    "order": "column",  # column | row (serpentine over the cage grid) | nearest (shortest path)
     "hover_clearance": 0.010,  # m, TCP above the top of the upper bar
     "approach": 0.05,  # m, pre / retreat pose above the hover pose
     "line_speed": 0.35,  # m/s, all straight moves (lift, approach into the hover / weld pose, retreats); capped by the joint limits
@@ -929,7 +935,11 @@ class LocalizeNode(Node):
                 f"job {p['job_file']}: {len(done)} crossings already done, skipped"
             )
         targets = [t for t in targets if t.model_id not in done]
-        targets = visit_order(targets, T_tcp[:3, 3])
+        if str(p["order"]) in ("column", "row"):
+            grid = {k: (g.i, g.j) for k, g in self.layer.items()}
+            targets = grid_order(targets, grid, T_tcp[:3, 3], by=str(p["order"]))
+        else:
+            targets = visit_order(targets, T_tcp[:3, 3])
         if int(p["max_visits"]) > 0:
             targets = targets[: int(p["max_visits"])]
         out = []

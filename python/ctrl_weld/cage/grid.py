@@ -8,9 +8,10 @@ positions within ``tol`` share a rank).
 
 :func:`weld_split` is the default split of ``docs/worker_workflow.md``: workers
 tie every **edge** crossing (first or last row or column of its layer); the
-robot welds the **inner checkerboard** (``i + j`` even, so the pattern lines up
-with the corners); the other inner crossings stay untouched. For ST1000 that is
-52 edge + 68 weld crossings per layer (``docs/challenge.md``).
+robot welds the **inner checkerboard** (``i + j`` odd by default, operator
+2026-11-29; ``parity=0`` gives the pattern that lines up with the corners); the
+other inner crossings stay untouched. For ST1000 that is 52 edge + 67 weld
+crossings per layer (68 with ``parity=0``, ``docs/challenge.md``).
 
 Units: m. Frame: cage.
 """
@@ -88,15 +89,20 @@ class WeldSplit:
     untouched: list[int]  # the other inner crossings
 
 
-def weld_split(cage: Cage, layer: str | None = None, tol: float = 0.02) -> WeldSplit:
-    """Default tie/weld split (module docstring), optionally for one layer."""
+def weld_split(
+    cage: Cage, layer: str | None = None, tol: float = 0.02, parity: int = 1
+) -> WeldSplit:
+    """Default tie/weld split (module docstring), optionally for one layer.
+
+    ``parity``: weld the inner crossings with ``(i + j) % 2 == parity``.
+    """
     tie, weld, rest = [], [], []
     for cid, g in sorted(grid_indices(cage, tol).items()):
         if layer is not None and g.layer != layer:
             continue
         if g.edge:
             tie.append(cid)
-        elif (g.i + g.j) % 2 == 0:
+        elif (g.i + g.j) % 2 == parity:
             weld.append(cid)
         else:
             rest.append(cid)

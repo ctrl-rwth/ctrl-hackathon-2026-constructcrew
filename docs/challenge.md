@@ -72,7 +72,7 @@ How we computed this: a throwaway Python script read the `crossings` node of `ST
 
 **Definition used:** a crossing is an *edge* crossing when one of its two bars is an outermost bar of its layer (*i* = 1 or 17, or *j* = 1 or 11). All other crossings are *inner* crossings.
 
-**Every other** inner crossing means a checkerboard: we keep the inner crossings where *i* + *j* is even, so that the pattern lines up with the corners. (The other parity gives 134 instead of 136.)
+**Every other** inner crossing means a checkerboard: we keep the inner crossings where *i* + *j* is even, so that the pattern lines up with the corners. (The other parity gives 134 instead of 136; the robot code uses that odd parity since 2026-11-29, operator choice, `weld_split(parity=1)`.)
 
 | Group | Per layer | Both layers | Share of 374 |
 |---|---:|---:|---:|

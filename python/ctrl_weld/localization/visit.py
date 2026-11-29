@@ -17,7 +17,7 @@ Units: m, rad.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -175,6 +175,49 @@ def visit_order(
     return [targets[k - 1] for k in order[1:]]
 
 
+def grid_order(
+    targets: Sequence[HoverTarget],
+    grid: Mapping[int, tuple[int, int]],
+    start_xyz: Sequence[float],
+    by: str = "column",
+) -> list[HoverTarget]:
+    """Serpentine order through the targets, one column (or row) at a time.
+
+    ``grid``: crossing id -> ``(i, j)`` grid index (``i`` = column, rank along
+    cage x; ``j`` = row, rank along cage y). ``by="column"`` visits all targets
+    of one column, then the next column back the other way; ``"row"`` the same
+    by rows. Of the 4 start corners, the one whose first target is nearest to
+    ``start_xyz`` is used. Targets missing from ``grid`` go last, nearest-first.
+    """
+    if not targets:
+        return []
+    on = [t for t in targets if t.model_id in grid]
+    off = [t for t in targets if t.model_id not in grid]
+    start = np.asarray(start_xyz, float)
+    best: list[HoverTarget] = []
+    best_d = np.inf
+    for outer_rev in (False, True):
+        for inner_rev in (False, True):
+            lines: dict[int, list[HoverTarget]] = {}
+            for t in on:
+                i, j = grid[t.model_id]
+                a, b = (i, j) if by == "column" else (j, i)
+                lines.setdefault(a, []).append((b, t))
+            seq: list[HoverTarget] = []
+            flip = inner_rev
+            for a in sorted(lines, reverse=outer_rev):
+                line = [
+                    t for _, t in sorted(lines[a], key=lambda x: x[0], reverse=flip)
+                ]
+                seq += line
+                flip = not flip
+            d = np.linalg.norm(seq[0].T_world_tcp[:3, 3] - start) if seq else 0.0
+            if d < best_d:
+                best, best_d = seq, d
+    end = best[-1].T_world_tcp[:3, 3] if best else start
+    return best + visit_order(off, end)
+
+
 def camera_to_tcp(T_world_cam: NDArray, T_world_tcp: NDArray) -> NDArray:
     """``T_cam_tcp`` from the camera and TCP poses at any one joint state."""
     return invert_transform(T_world_cam) @ T_world_tcp
@@ -183,6 +226,7 @@ def camera_to_tcp(T_world_cam: NDArray, T_world_tcp: NDArray) -> NDArray:
 __all__ = [
     "HoverTarget",
     "camera_to_tcp",
+    "grid_order",
     "hover_target",
     "hover_targets",
     "visit_order",
