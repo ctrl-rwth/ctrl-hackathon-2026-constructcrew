@@ -139,6 +139,7 @@ PARAMS: dict[str, Any] = {
     "weld_tilt_deg": 35.0,  # deg, torch axis from -normal, leaning out over a quadrant
     "weld_prefer": "back",  # back: tool tip points back toward the robot base (torch over the far quadrants) | forward
     "weld_quadrant": 4,  # fixed quadrant, top view with the robot on the left (world +x right = away from the robot, +y up): 1 = (+x,+y), 2 = (-x,+y), 3 = (-x,-y), 4 = (+x,-y); the torch stands over it, 1 and 4 = tool pointing back. 0 = choose (weld_prefer, weld_quadrants)
+    "weld_rolls": "0",  # deg, comma-separated tool rolls about the wire axis to try, in 90 deg steps (operator: 0 only)
     "weld_quadrants": 2,  # use only the first N quadrants in weld_prefer order (2 = far side only; 4 = all)
     "weld_standoff": 0.0,  # m, wire tip -> inside corner of the crossing, along the torch axis (0 = touching)
     "touch_links": "torch_nozzle",  # comma list: links allowed to touch the two bars of the crossing being welded (MoveIt ACM); all other bars and links stay checked with their margins
@@ -987,7 +988,13 @@ class LocalizeNode(Node):
             q_high = None
             roll = 0.0
             # last roll that worked first (fixed quadrant: usually the same)
-            rolls = [last_roll] + [r for r in range(4) if r != last_roll]
+            allowed = [
+                round(float(x) / 90.0) % 4
+                for x in str(p["weld_rolls"]).split(",")
+                if x.strip()
+            ] or [0]
+            rolls = [last_roll] if last_roll in allowed else []
+            rolls += [r for r in allowed if r not in rolls]
             for cand in cands:
                 for k_roll in rolls:
                     roll = k_roll * np.pi / 2
