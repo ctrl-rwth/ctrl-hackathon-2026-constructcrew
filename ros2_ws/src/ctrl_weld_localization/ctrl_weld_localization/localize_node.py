@@ -116,7 +116,7 @@ PARAMS: dict[str, Any] = {
     "group": "manipulator",
     "auto_start": False,  # run once after start-up
     "auto_start_delay": 5.0,  # s (wall)
-    "settle": 0.5,  # s (node time) after a stop before taking a frame
+    "settle": 0.2,  # s (node time) after a stop before taking a frame
     "frame_timeout": 5.0,  # s (wall)
     "fusion_voxel": 0.002,  # m
     "visit": True,  # hover over the OK crossings after localizing
@@ -128,7 +128,7 @@ PARAMS: dict[str, Any] = {
     "lin_acc_scaling": 0.07,  # Pilz LIN acceleration scaling (of max_trans_acc 1 m/s^2): 0.07 plans under 20 deg/s^2 joint caps, 0.3 under 60 deg/s^2
     "lin_max_trans_vel": 0.5,  # m/s, pilz_cartesian_limits max_trans_vel (LIN speed = line_speed / this as scaling), TCP speed of the straight moves near the bars
     "transit": 0.12,  # m, travel height above the hover poses between crossings (moves near the bars are vertical only)
-    "dwell": 1.0,  # s (node time) at each hover pose
+    "dwell": 0.5,  # s (node time) at each hover / weld pose
     "pose": "hover",  # hover: top-down, hover_clearance above the bar | weld: tilted weld pose (weld_tilt_deg, weld_standoff)
     "weld_tilt_deg": 35.0,  # deg, torch axis from -normal, leaning out over a quadrant
     "weld_prefer": "back",  # back: tool tip points back toward the robot base (torch over the far quadrants) | forward
@@ -896,6 +896,7 @@ class LocalizeNode(Node):
             targets = targets[: int(p["max_visits"])]
         out = []
         weld = str(p["pose"]) == "weld"
+        last_roll = 0
         touch_links = [x.strip() for x in str(p["touch_links"]).split(",") if x.strip()]
         touch = weld and bool(touch_links)
         if touch:
@@ -937,8 +938,10 @@ class LocalizeNode(Node):
             # from it (plan only).
             q_high = None
             roll = 0.0
+            # last roll that worked first (fixed quadrant: usually the same)
+            rolls = [last_roll] + [r for r in range(4) if r != last_roll]
             for cand in cands:
-                for k_roll in range(4):
+                for k_roll in rolls:
                     roll = k_roll * np.pi / 2
                     tr = _rolled(cand, roll)
                     Th = tr.T_world_tcp.copy()
@@ -949,6 +952,7 @@ class LocalizeNode(Node):
                     ):
                         t, T_high, q_high = tr, Th, qh
                         rec["roll_deg"] = 90 * k_roll
+                        last_roll = k_roll
                         break
                 if q_high is not None:
                     break
@@ -1009,13 +1013,17 @@ class LocalizeNode(Node):
                     roll,
                 )
                 rec["target"] = t.T_world_tcp[:3, 3].tolist()
-            down = self._straight(
-                t.T_world_pre, f"pre {t.model_id}"
-            ) and self._straight(
-                t.T_world_tcp,
-                f"hover {t.model_id}",
-                float(p["approach_speed"]) or None,
-            )
+            # One straight move into the hover / weld pose (from the look pose
+            # or the travel pose; no stop at the pre-pose); with an
+            # approach_speed, through the pre-pose with the slow last part.
+            if float(p["approach_speed"]) > 0:
+                down = self._straight(
+                    t.T_world_pre, f"pre {t.model_id}"
+                ) and self._straight(
+                    t.T_world_tcp, f"hover {t.model_id}", float(p["approach_speed"])
+                )
+            else:
+                down = self._straight(t.T_world_tcp, f"hover {t.model_id}")
             if down:
                 self._wait_node_time(float(p["dwell"]))
                 T_now = self._tf(p["world_frame"], p["tcp_frame"])
@@ -1034,12 +1042,15 @@ class LocalizeNode(Node):
             # Back up the same line; from the pre-pose or above, a joint move
             # to the travel pose is clear of the bars.
             at_hover = "tcp" in rec
-            if at_hover and not self._straight(
-                t.T_world_pre, f"retreat pre {t.model_id}"
-            ):
-                raise LocalizeError(f"cannot retreat from crossing {t.model_id}")
             if not self._straight(T_high, f"retreat high {t.model_id}"):
-                self.moveit.move_joints(q_high, f"retreat high {t.model_id} (joint)")
+                if at_hover and not self._straight(
+                    t.T_world_pre, f"retreat pre {t.model_id}"
+                ):
+                    raise LocalizeError(f"cannot retreat from crossing {t.model_id}")
+                if not self._straight(T_high, f"retreat high {t.model_id}"):
+                    self.moveit.move_joints(
+                        q_high, f"retreat high {t.model_id} (joint)"
+                    )
             q = self._q()
             out.append(rec)
             log.info(
