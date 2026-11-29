@@ -154,7 +154,7 @@ PARAMS: dict[str, Any] = {
     "closeup_standoff": 0.45,  # m, camera above the crossing point for the close-up (TCP ~0.17 m above it)
     "bar_margin": 0.005,  # m, collision inflation of the measured bars
     "unmeasured_bar_margin": 0.015,  # m, ... of bars with no measured crossing (model position, up to ~13 mm off)
-    "return_start": True,  # move back to the start joints at the end
+    "end_pose": "scan",  # at the end (also after loc-abort during the visits): scan = middle scan pose | start = start joints | none
     "ik_attempts": 4,  # extra random IK seeds per pose (pick_ik is randomised)
     "ik_timeout": 0.3,  # s per IK call (a failing call runs the full timeout)
     "reach_timeout": 0.3,  # s, quick weld-pose IK without collisions before the full search (fails fast when out of reach)
@@ -285,6 +285,9 @@ class LocalizeNode(Node):
         )
         self._go = threading.Event()
         self._abort = threading.Event()
+        self._in_visit = (
+            False  # loc-abort during a visit: finish it (retreat), then stop
+        )
         ctl = ReentrantCallbackGroup()
         self.create_service(
             Trigger, pipe["localize_go"], self._on_go, callback_group=ctl
@@ -376,7 +379,7 @@ class LocalizeNode(Node):
         """Preview (markers, DisplayTrajectory, log with the lowest TCP height),
         the survey clearance check and, with confirm_moves, the go/abort wait."""
         log = self.get_logger()
-        if self._abort.is_set():
+        if self._abort.is_set() and not self._in_visit:
             raise LocalizeError("aborted")
         P = self._tcp_path(traj)
         low = float(P[:, 2].min() - self.top_z) if len(P) else float("nan")
@@ -692,6 +695,7 @@ class LocalizeNode(Node):
         t_start = time.monotonic()
         self.moveit.wait_ready()
         self._abort.clear()
+        self._in_visit = False
         capture = bool(p["capture"])
         if capture:
             cam, optical = self._camera_model()
@@ -819,8 +823,13 @@ class LocalizeNode(Node):
         # cage); the as-built bars replace the padded envelope. Otherwise
         # back to the start pose with the envelope still in the scene.
         visiting = g.ok and bool(p["visit"])
-        if not visiting:
-            self.moveit.move_joints(q_start, "back to start")
+        end = str(p["end_pose"])
+        q_end = q_center if end == "scan" and q_center is not None else q_start
+        end_label = (
+            "to the middle scan pose" if q_end is not q_start else "back to start"
+        )
+        if not visiting and end != "none":
+            self.moveit.move_joints(q_end, end_label)
         self.moveit.remove("cage_envelope")
         visits: list[dict[str, Any]] = []
         t_visit = 0.0
@@ -830,8 +839,14 @@ class LocalizeNode(Node):
                 t0 = time.monotonic()
                 visits = self._visit(loc, self._q())
                 t_visit = time.monotonic() - t0
-                if bool(p["return_start"]):
-                    self.moveit.move_joints(q_start, "back to start")
+                if end != "none":
+                    # loc-abort during the visits stopped after a full visit
+                    # (retreated); this last move still runs.
+                    stopped = self._abort.is_set()
+                    self._abort.clear()
+                    self.moveit.move_joints(q_end, end_label)
+                    if stopped:
+                        self._abort.set()
 
         report = self._report(loc, views, skipped, visits)
         report["timings_s"] = {
@@ -952,6 +967,13 @@ class LocalizeNode(Node):
         if touch:
             self.moveit.allow_collisions(touch_links, "target_bars", True)
         for k, t in enumerate(targets):
+            if self._abort.is_set():
+                log.warning(
+                    f"stopped by loc-abort after {k}/{len(targets)} visits "
+                    "(done crossings saved in the job file)"
+                )
+                break
+            self._in_visit = True
             rec: dict[str, Any] = {
                 "id": t.model_id,
                 "target": t.T_world_tcp[:3, 3].tolist(),
@@ -1124,6 +1146,8 @@ class LocalizeNode(Node):
             log.info(
                 f"visit {k + 1}/{len(targets)}: crossing {t.model_id} {rec['result']}"
             )
+            self._in_visit = False
+        self._in_visit = False
         if touch:
             self.moveit.remove("target_bars")
             self.moveit.set_objects("cage", self._bars(loc))
