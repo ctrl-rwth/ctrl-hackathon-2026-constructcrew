@@ -1,5 +1,7 @@
 # Cage localization on the real robot: one session
 
+How the localization works and the operator procedure for the demo: [`localization.md`](localization.md).
+
 Robot time is shared, so this runbook does milestones M0, M3 and M5 of [`cage_localization_plan.md`](cage_localization_plan.md) in one visit of about 60–90 minutes. Everything before step 3 runs without the robot. Units: mm and degrees in the text, m in the commands.
 
 What happens: the robot scans the cage from above (about 11 stops). The program finds the cage pose and measures the crossings of the weld checkerboard (top layer). Then the torch tip hovers 10 mm above the top bar at a few crossings, top-down, so you can measure the miss. Nothing touches the cage.
