@@ -10,6 +10,7 @@ thread.
 from __future__ import annotations
 
 import json
+import math
 import threading
 from collections.abc import Callable, Mapping
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -47,6 +48,18 @@ class UiServer:
 MAX_UPLOAD = 64 * 1024 * 1024  # bytes
 
 
+def _finite(x: Any) -> Any:
+    """inf / nan -> None: browsers reject ``Infinity`` in JSON (an assisted
+    localization has margin inf)."""
+    if isinstance(x, float) and not math.isfinite(x):
+        return None
+    if isinstance(x, dict):
+        return {k: _finite(v) for k, v in x.items()}
+    if isinstance(x, list | tuple):
+        return [_finite(v) for v in x]
+    return x
+
+
 def _handler(get_state, actions, getters, uploads) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_args: Any) -> None:  # quiet
@@ -61,7 +74,8 @@ def _handler(get_state, actions, getters, uploads) -> type[BaseHTTPRequestHandle
             self.wfile.write(body)
 
         def _json(self, code: int, data: Any) -> None:
-            self._send(code, json.dumps(data).encode(), "application/json")
+            body = json.dumps(_finite(data), allow_nan=False).encode()
+            self._send(code, body, "application/json")
 
         def do_GET(self) -> None:
             path = self.path.split("?")[0]

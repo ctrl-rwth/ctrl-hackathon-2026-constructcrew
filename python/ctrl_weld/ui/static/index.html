@@ -370,7 +370,9 @@ function render() {
     : "";
   $("locResult").textContent = st.task === "scan" ? "Localizing ..." : loc ? loc.status : "Not localized yet";
   $("locResult").className = "big " + (loc && st.task !== "scan" ? loc.status : "");
-  $("locDetail").textContent = loc && loc.score != null ? `score ${loc.score.toFixed(2)}, margin ${loc.margin.toFixed(2)}` + (loc.message ? ` (${loc.message})` : "") : "";
+  $("locDetail").textContent = loc && loc.score != null
+    ? `score ${loc.score.toFixed(2)}, ` + (loc.margin == null ? "no other pose (reference click)" : `margin ${loc.margin.toFixed(2)}`) + (loc.message ? ` (${loc.message})` : "")
+    : "";
   if (st.error) msg(st.error.startsWith("weld") ? "weldMsg" : "scanMsg", st.error);
   $("activity1").textContent = $("activity2").textContent = st.activity || "";
 

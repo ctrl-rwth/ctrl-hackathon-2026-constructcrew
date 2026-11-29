@@ -102,3 +102,18 @@ def test_model_view_top_layer_plan():
     assert any(b["top"] for b in v["bars"]) and not all(b["top"] for b in v["bars"])
     assert len(v["cols"]) == 6 and len(v["rows"]) == 5
     assert {c["gx"] for c in v["crossings"]} == set(v["cols"])
+
+
+def test_server_json_has_no_infinity():
+    srv = UiServer(
+        lambda: {"margin": float("inf"), "x": [float("nan"), 1.0]},
+        {},
+        host="127.0.0.1",
+        port=0,
+    ).start()
+    try:
+        raw = urllib.request.urlopen(f"http://127.0.0.1:{srv.port}/api/state").read()
+        assert b"Infinity" not in raw and b"NaN" not in raw
+        assert json.loads(raw) == {"margin": None, "x": [None, 1.0]}
+    finally:
+        srv.stop()
