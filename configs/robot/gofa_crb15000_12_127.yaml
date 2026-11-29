@@ -35,10 +35,13 @@ real:
   rws_port: 443                  # OmniCore RWS 2.0 is HTTPS
   controller_rate: 250           # Hz, ros2_control update rate (EGM cycle 4 ms)
   # MoveIt caps on the real robot (real.launch.py moveit:=true), every joint.
-  # Keep below the RAPID egm_max_speed_dev ACTIVE ON THE CONTROLLER (20 deg/s; CtrlWeldEGM.mod in the repo says 40, not loaded yet).
-  # Raise both only after the controller runs the higher value: at 35 deg/s vs RAPID 20 the robot lagged > 5 deg and the driver stopped (2026-11-29).
-  max_joint_velocity: 0.3142     # rad/s (18 deg/s; 0.6109 = 35 deg/s once RAPID runs 40)
-  max_joint_acceleration: 0.35   # rad/s^2 (20 deg/s^2; 1.0472 = 60 deg/s^2 once RAPID runs 40)
+  # Keep below the RAPID egm_max_speed_dev ACTIVE ON THE CONTROLLER: 40 deg/s
+  # (set on the pendant 2026-11-29, program data; the saved module may still
+  # say 20). If the controller runs 20 again, go back to 0.3142 / 0.35
+  # (18 deg/s, 20 deg/s^2) and lin_acc_scaling 0.07: at 35 deg/s vs RAPID 20
+  # the robot lagged > 5 deg and the driver stopped (2026-11-29).
+  max_joint_velocity: 0.6109     # rad/s (35 deg/s)
+  max_joint_acceleration: 1.0472 # rad/s^2 (60 deg/s^2)
 
 # Pose of base_link in world (robot base mounting face = stand top, under the base centre) [m, rad].
 mount:
