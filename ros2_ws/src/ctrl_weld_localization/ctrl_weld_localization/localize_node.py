@@ -138,6 +138,8 @@ PARAMS: dict[str, Any] = {
     "touch_links": "torch_nozzle",  # comma list: links allowed to touch the two bars of the crossing being welded (MoveIt ACM); all other bars and links stay checked with their margins
     "closeup": True,  # before each visit: one camera frame right above the crossing, refine it again (OK and REVIEW crossings are tried)
     "closeup_transit": 0.08,  # m, close-up taken this far back from the hover / weld pose along the tool axis (LIN forward from the travel pose; camera ~0.37 m from the crossing); 0 = from the travel pose
+    "closeup_lateral": 0.05,  # m, close-up refine: max bar offset from the scan estimate (sideways and in height)
+    "closeup_tube": 0.02,  # m, close-up refine: bar points kept within this of the re-centred axis
     "closeup_fallback": True,  # close-up without enough data (not seen, few points): use the scan estimate instead of skipping
     "closeup_standoff": 0.45,  # m, camera above the crossing point for the close-up (TCP ~0.17 m above it)
     "bar_margin": 0.005,  # m, collision inflation of the measured bars
@@ -986,6 +988,11 @@ class LocalizeNode(Node):
                     rec["closeup"] = why + " -> scan estimate"
                     log.warning(f"crossing {t.model_id}: {rec['closeup']}")
                 if r2 is None:
+                    # back up to the travel pose before the next move
+                    if not self._straight(T_high, f"retreat high {t.model_id}"):
+                        self.moveit.move_joints(
+                            q_high, f"retreat high {t.model_id} (joint)"
+                        )
                     rec["result"] = f"not welded ({why})"
                     log.warning(
                         f"visit {k + 1}/{len(targets)}: crossing {t.model_id} {rec['result']}"
@@ -1079,12 +1086,16 @@ class LocalizeNode(Node):
             [frame],
             FusionParams(voxel=float(p["fusion_voxel"]), outlier_std=0.0),
         )
-        res = refine_crossings(
-            cloud,
-            self.model,
-            loc.global_pose.T_world_cage,
+        # Wider search than the scan refine: the scan estimate was 1-3 cm off
+        # at the weld pose (real close-ups 2026-11-29, mostly in height).
+        rp = dataclasses.replace(
             self.params.refine,
-            [r.model_id],
+            lateral=float(p["closeup_lateral"]),
+            normal_window=float(p["closeup_lateral"]),
+            tube=float(p["closeup_tube"]),
+        )
+        res = refine_crossings(
+            cloud, self.model, loc.global_pose.T_world_cage, rp, [r.model_id]
         )
         # OK or REVIEW (measured, e.g. fit RMS just over the OK gate at this
         # range) is visited; SKIP (gap, missing or wrong bar, not seen) is not.
