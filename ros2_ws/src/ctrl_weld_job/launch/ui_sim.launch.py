@@ -51,6 +51,7 @@ def _setup(context: LaunchContext) -> list:
                 "seed",
                 "rtf",
                 "twin",
+                "viewer",
             )
         }.items(),
     )
