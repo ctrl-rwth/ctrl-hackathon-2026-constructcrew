@@ -392,18 +392,9 @@ class MoveItClient:
                 f"cartesian {label!r}: only {res.fraction:.0%} of the line planned",
                 MoveItErrorCodes.PLANNING_FAILED,
             )
-        goal = ExecuteTrajectory.Goal(trajectory=res.solution)
-        handle = _wait(
-            self.execute.send_goal_async(goal), 15.0, "execute_trajectory goal"
-        )
-        if not handle.accepted:
-            raise MoveItError(f"cartesian {label!r}: execute_trajectory rejected")
-        result = _wait(handle.get_result_async(), timeout, "execute_trajectory result")
-        code = result.result.error_code.val
-        if code != MoveItErrorCodes.SUCCESS:
-            raise MoveItError(
-                f"cartesian {label!r} failed: MoveItErrorCodes {code}", code
-            )
+        # Through the preview hook like every other move (checks, tool
+        # speed limit, confirmation).
+        self.execute_planned(res.solution, label, timeout)
 
     # ---------------------------------------------------------------- scene
     def _apply(self, objects: list[CollisionObject]) -> None:

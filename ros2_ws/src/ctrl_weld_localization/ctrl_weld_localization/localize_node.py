@@ -154,6 +154,7 @@ PARAMS: dict[str, Any] = {
     "job_file": "",  # JSON progress across runs (e.g. short edge, then long edge): done crossings are not visited again; "" = off
     "confirm_moves": False,  # plan each move, show it (RViz + log), wait for `make loc-go` / `make loc-abort`
     "capture": True,  # False = dry run: survey motions without the camera, then visits at the PRIOR crossing positions
+    "max_tool_speed": 0.2,  # m/s, peak speed of weld_tcp and tool0 along any move; faster trajectories are slowed down (time-stretched) to this. The robot safety controller stopped on a tool speed violation (2026-11-29; Manual mode allows 250 mm/s); 0 = off
     "min_survey_clearance": 0.08,
     "start_lift": 0.15,  # m, first lift the TCP straight up to this above the expected cage top  # m, refuse a survey / travel move whose TCP goes lower above the expected cage top
     "corner_views": -1,  # oblique corner views; < 0: localization config
@@ -330,6 +331,39 @@ class LocalizeNode(Node):
             out.append(self.urdf.fk_all(q)[self.p["tcp_frame"]][:3, 3])
         return np.asarray(out).reshape(-1, 3)
 
+    def _limit_tool_speed(self, traj: Any) -> tuple[float, float]:
+        """Peak speed [m/s] of weld_tcp / tool0 along ``traj``; if above
+        ``max_tool_speed``, stretch the trajectory in time (same path) so it
+        is not. Returns (peak speed after, stretch factor)."""
+        jt = traj.joint_trajectory
+        pts = jt.points
+        if len(pts) < 2:
+            return 0.0, 1.0
+        links = (self.p["tcp_frame"], "tool0")
+        t = np.array([convert.stamp_to_sec(pt.time_from_start) for pt in pts])
+        P = []
+        for pt in pts:
+            fk = self.urdf.fk_all(dict(zip(jt.joint_names, pt.positions, strict=False)))
+            P.append([fk[name][:3, 3] for name in links])
+        P = np.asarray(P)  # (n, links, 3)
+        dt = np.diff(t)
+        ok = dt > 1e-6
+        if not ok.any():
+            return 0.0, 1.0
+        v = np.linalg.norm(np.diff(P, axis=0), axis=2)[ok] / dt[ok, None]
+        v_peak = float(v.max())
+        limit = float(self.p["max_tool_speed"])
+        if limit <= 0 or v_peak <= limit:
+            return v_peak, 1.0
+        k = 1.05 * v_peak / limit
+        for pt in pts:
+            s = convert.stamp_to_sec(pt.time_from_start) * k
+            pt.time_from_start.sec = int(s)
+            pt.time_from_start.nanosec = min(round((s - int(s)) * 1e9), 999_999_999)
+            pt.velocities = [x / k for x in pt.velocities]
+            pt.accelerations = [x / (k * k) for x in pt.accelerations]
+        return v_peak / k, k
+
     def _before_execute(self, traj: Any, label: str) -> None:
         """Preview (markers, DisplayTrajectory, log with the lowest TCP height),
         the survey clearance check and, with confirm_moves, the go/abort wait."""
@@ -338,6 +372,7 @@ class LocalizeNode(Node):
             raise LocalizeError("aborted")
         P = self._tcp_path(traj)
         low = float(P[:, 2].min() - self.top_z) if len(P) else float("nan")
+        v_peak, slowed = self._limit_tool_speed(traj)
         pts = traj.joint_trajectory.points
         dur = convert.stamp_to_sec(pts[-1].time_from_start) if pts else 0.0
         near_bars = label.split(" ")[0] in ("pre", "hover", "retreat", "lift", "look")
@@ -347,7 +382,8 @@ class LocalizeNode(Node):
         self.pub_display.publish(disp)
         msg = (
             f"planned {label!r}: {dur:.1f} s, TCP lowest {low * 1e3:.0f} mm "
-            f"above the expected cage top"
+            f"above the expected cage top, tool speed {v_peak:.2f} m/s"
+            + (f" (slowed x{slowed:.2f})" if slowed > 1.0 else "")
         )
         if bad:
             raise LocalizeError(
