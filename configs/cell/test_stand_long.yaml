@@ -1,7 +1,8 @@
-# Test stand, robot at the LONG side of the cage (option for better reach).
-# Cage long axis along world y, centred in front of the robot; the near long
-# side is ~0.30 m in front of the column axis. Sawhorse sizes as in
-# test_stand_short.yaml (estimates from the photo).
+# Test stand at the LEFT end of the long side (seen from the robot): cage centre 0.60 m to the robot's right (world -y), the cage's left short end ~0.30 m to the robot's left.
+# One short end of the cage must be in the scan: facing the middle of the long
+# side the cage looks the same shifted by one bar spacing (sim 2026-11-29:
+# margin 0.03 AMBIGUOUS in the middle, 0.09 with the end 0.45 m to the side,
+# 0.11 OK at 0.30 m). Was the centred preset before 2026-11-29 (cage centre at y 0).
 # Units, frames and stand: see default.yaml.
 name: test_stand_long
 
@@ -35,7 +36,7 @@ stand:
 cage_support:
   # Support frame = cage frame: centre of the cage footprint on top of the
   # sawhorse beams (z = underside of the bars), x along the cage's 1.80 m side.
-  xyz: [0.87, 0.0, -0.1303]  # m: x = 0.30 gap + 0.57 half bar width (estimate: measure at the long edge); z MEASURED at the short edge 2026-11-28 (same sawhorses)
+  xyz: [0.87, -0.60, -0.1303]  # m: x = 0.30 gap + 0.57 half bar width (estimate: measure at the long edge); z MEASURED at the short edge 2026-11-28 (same sawhorses)
   yaw: 1.5708                # rad: cage x (1.80 m side) along world y
   sawhorse:
     positions: [-0.50, 0.50]   # m, sawhorse centres along support x (cage long axis)
