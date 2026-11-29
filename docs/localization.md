@@ -179,7 +179,23 @@ If you must stop the robot at once, use the stop button or the emergency stop on
 4. Press Play on the FlexPendant.
 5. In terminal 3, run `make localize`. The robot skips the crossings that it welded in the earlier rounds.
 
-### 5.6 What you see
+### 5.6 Demo: re-localize and continue the job
+
+The demo can show that the robot finds the cage again after you move it, and that it continues the job where it stopped. The job file makes this work. Each round reads the job file, skips the welded crossings, and adds the crossings that it welds.
+
+1. Start a round with `make localize`. Let the robot weld a few crossings.
+2. In terminal 3, run `make loc-abort`. The robot finishes the current crossing and goes to the middle scan pose.
+3. Stop the program on the FlexPendant.
+4. Move the stand. Keep the move within about 0.15 m and 10 degrees if you stay at the same cage end. For a new cage end, use the position in section 4.
+5. If you changed the cage end, restart terminal 2 with the new preset as in 5.5. Use the same `job_file`.
+6. Press Play on the FlexPendant.
+7. In terminal 3, run `make localize`.
+
+The robot scans again and finds the new cage pose. Terminal 2 shows `job ...: N crossings already done, skipped`. The robot then goes on with the crossings that are not welded yet. It also tries again the crossings that were unreachable from the earlier position.
+
+You can repeat this as many times as you want. Do not delete or rename the job file between the rounds, because then the robot starts again from the first crossing.
+
+### 5.7 What you see
 
 The Rerun twin is at http://localhost:9090/?url=ws://localhost:9877. It shows the robot, the localized cage, the wrist camera, and the depth image. If you open the page late, the robot appears within 10 s.
 
