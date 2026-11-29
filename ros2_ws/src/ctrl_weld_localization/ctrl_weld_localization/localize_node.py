@@ -139,7 +139,7 @@ PARAMS: dict[str, Any] = {
     "weld_tilt_deg": 35.0,  # deg, torch axis from -normal, leaning out over a quadrant
     "weld_prefer": "back",  # back: tool tip points back toward the robot base (torch over the far quadrants) | forward
     "weld_quadrant": 4,  # fixed quadrant, top view with the robot on the left (world +x right = away from the robot, +y up): 1 = (+x,+y), 2 = (-x,+y), 3 = (-x,-y), 4 = (+x,-y); the torch stands over it, 1 and 4 = tool pointing back. 0 = choose (weld_prefer, weld_quadrants)
-    "weld_rolls": "0",  # deg, comma-separated tool rolls about the wire axis to try, in 90 deg steps (operator: 0 only)
+    "weld_rolls": "90,0",  # deg, tool rolls about the wire axis to try, in this order (90 deg steps; real welds 2026-11-29 used 90, once 0)
     "weld_quadrants": 2,  # use only the first N quadrants in weld_prefer order (2 = far side only; 4 = all)
     "weld_standoff": 0.0,  # m, wire tip -> inside corner of the crossing, along the torch axis (0 = touching)
     "touch_links": "torch_nozzle",  # comma list: links allowed to touch the two bars of the crossing being welded (MoveIt ACM); all other bars and links stay checked with their margins
@@ -156,7 +156,8 @@ PARAMS: dict[str, Any] = {
     "unmeasured_bar_margin": 0.015,  # m, ... of bars with no measured crossing (model position, up to ~13 mm off)
     "return_start": True,  # move back to the start joints at the end
     "ik_attempts": 4,  # extra random IK seeds per pose (pick_ik is randomised)
-    "ik_timeout": 1.0,  # s per IK call
+    "ik_timeout": 0.3,  # s per IK call (a failing call runs the full timeout)
+    "reach_timeout": 0.3,  # s, quick weld-pose IK without collisions before the full search (fails fast when out of reach)
     "save_dir": "",  # if set: each run writes <save_dir>/run_<UTC time>/ (meta.json, view_NN.npz, report.json)
     "job_file": "",  # JSON progress across runs (e.g. short edge, then long edge): done crossings are not visited again; "" = off
     "confirm_moves": False,  # plan each move, show it (RViz + log), wait for `make loc-go` / `make loc-abort`
@@ -945,7 +946,7 @@ class LocalizeNode(Node):
             targets = targets[: int(p["max_visits"])]
         out = []
         weld = str(p["pose"]) == "weld"
-        last_roll = 0
+        last_roll = None  # first crossing: weld_rolls order
         touch_links = [x.strip() for x in str(p["touch_links"]).split(",") if x.strip()]
         touch = weld and bool(touch_links)
         if touch:
@@ -985,17 +986,32 @@ class LocalizeNode(Node):
             # Candidate (quadrant) x tool roll about its axis: the first for
             # which the travel pose has IK and the straight approach plans
             # from it (plan only).
-            q_high = None
-            roll = 0.0
-            # last roll that worked first (fixed quadrant: usually the same)
             allowed = [
                 round(float(x) / 90.0) % 4
                 for x in str(p["weld_rolls"]).split(",")
                 if x.strip()
             ] or [0]
+            q_high = None
+            roll = 0.0
+            # Quick check first: weld pose without collisions from the current
+            # and the start joints; none -> out of reach, skip the full search.
+            seeds = [q] + ([self._q_start] if self._q_start is not None else [])
+            reach = any(
+                self.moveit.solve_ik(
+                    _rolled(c, r * np.pi / 2).T_world_tcp,
+                    sd,
+                    timeout=float(p["reach_timeout"]),
+                    avoid_collisions=False,
+                )
+                is not None
+                for c in cands
+                for r in allowed
+                for sd in seeds
+            )
+            # last roll that worked first (fixed quadrant: usually the same)
             rolls = [last_roll] if last_roll in allowed else []
             rolls += [r for r in allowed if r not in rolls]
-            for cand in cands:
+            for cand in cands if reach else []:
                 for k_roll in rolls:
                     roll = k_roll * np.pi / 2
                     tr = _rolled(cand, roll)
@@ -1013,13 +1029,10 @@ class LocalizeNode(Node):
                     break
             rec["target"] = t.T_world_tcp[:3, 3].tolist()
             if q_high is None:
-                free = self.moveit.solve_ik(
-                    t.T_world_tcp, q, timeout=1.0, avoid_collisions=False
-                )
                 rec["result"] = (
-                    "unreachable (out of reach)"
-                    if free is None
-                    else "unreachable (no straight descent)"
+                    "unreachable (no straight descent)"
+                    if reach
+                    else "unreachable (out of reach)"
                 )
                 log.warning(
                     f"visit {k + 1}/{len(targets)}: crossing {t.model_id} {rec['result']}"
