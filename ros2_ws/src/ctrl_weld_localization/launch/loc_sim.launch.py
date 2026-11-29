@@ -39,6 +39,7 @@ ARGS = {
     "max_visits": ("0", "0 = all"),
     "pose": ("hover", "hover (top-down) | weld (tilted weld pose)"),
     "auto_start": ("false", "localize once after start-up"),
+    "assist": ("false", "wait for an RViz Publish Point click on the corner crossing"),
     "save_dir": ("", "save the survey frames (.npz per view) here"),
     "camera_decimation": ("2", "sim camera at (W, H) / n"),
     "rtf": ("1.0", "sim real-time factor (<= 0: as fast as possible)"),
@@ -88,6 +89,7 @@ def _setup(context: LaunchContext) -> list:
                     "max_visits": int(a["max_visits"]),
                     "pose": a["pose"],
                     "auto_start": a["auto_start"].lower() == "true",
+                    "assist": a["assist"].lower() == "true",
                     "save_dir": a["save_dir"],
                     "use_sim_time": True,
                 }

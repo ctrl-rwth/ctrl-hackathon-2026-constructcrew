@@ -60,6 +60,18 @@ Per crossing the robot travels 120 mm above it, goes straight down to 10 mm abov
 
 If all three are within 3 mm, run again with `-p max_visits:=10`, and with the normal survey height (drop `survey_standoff` and `envelope_clearance`).
 
+## 4a. Click-assisted scan (when the scan says AMBIGUOUS)
+
+The cage is a regular grid, so the scan alone can mix it up with the same grid shifted by one bar (10 cm). One click fixes that.
+
+1. Start the localize node with `-p assist:=true` (in `LOC_NODE_ARGS`).
+2. Run `make localize`. After the 3 scan views the node waits up to 60 s and logs `assist: click corner crossing <label>`.
+3. In RViz (it starts with `make real`), the scan cloud shows in cyan, and a magenta ball marks where the preset expects that crossing. It is the corner crossing of the top layer nearest the robot.
+4. Pick the **Publish Point** tool in the RViz toolbar and click that corner crossing **in the cyan cloud** (not on the ball). Within 3-4 cm is enough.
+5. The fit then searches only within 4 cm of your click and sets the exact pose from all points. `make loc-go` (or waiting 60 s) skips the click and runs the normal search.
+
+The click decides which crossing is which: a click on the wrong crossing gives a pose one bar off. Offline: `make loc-replay SESSION=... LOC_ARGS="--click x,y"`.
+
 ## 5. Optional, if there is time
 - Depth on rebar: `make camera-snap` with the camera 300, 350 and 450 mm above the cage (jog on the pendant), for the noise model.
 - Closure test ([`cage_localization_plan.md`](cage_localization_plan.md) §5): jog the wire tip onto 4 checkerboard corners and compare with the camera.

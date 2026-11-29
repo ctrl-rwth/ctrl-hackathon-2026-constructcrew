@@ -323,8 +323,12 @@ def estimate_global_pose(
     views: Sequence[NDArray[np.float64]],
     camera: CameraModel,
     params: GlobalParams | None = None,
+    pivot_world: NDArray[np.float64] | None = None,
 ) -> GlobalPose:
     """Global pose of the model ``prior`` in a fused world cloud (module docstring).
+
+    ``pivot_world``: the yaw candidates turn about this world point instead of
+    the cage centre (an operator-clicked crossing, ``assist`` module).
 
     ``T_prior`` is the expected ``T_world_cage`` (nominal cell config or the
     last run); ``views`` are the survey camera poses (``T_world_cam``) the
@@ -357,6 +361,7 @@ def estimate_global_pose(
     z_model_top = transform_points(T_prior, prior.footprint())[:, 2].mean()
     T0[2, 3] += z_top - z_model_top
     center_w = transform_points(T0, prior.center())
+    pivot = center_w if pivot_world is None else np.asarray(pivot_world, float)
 
     t = time.perf_counter()
     yaws = yaw_candidates(prior, P, T0, p)
@@ -365,7 +370,7 @@ def estimate_global_pose(
     n_side = int(np.floor(p.shift_search / p.shift_step + 1e-9))
     grid = np.arange(-n_side, n_side + 1) * p.shift_step
     for y in yaws:
-        Ty = _rot_z_about(T0, y - yaw0, center_w)
+        Ty = _rot_z_about(T0, y - yaw0, pivot)
         for dx in grid:
             for dy in grid:
                 if np.hypot(dx, dy) > p.shift_search + 1e-9:

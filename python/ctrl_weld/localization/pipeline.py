@@ -139,13 +139,19 @@ def localize(
     params: LocalizationParams | None = None,
     crossing_ids: Sequence[int] | None = None,
     prior: ModelPrior | None = None,
+    pivot_world: NDArray[np.float64] | None = None,
 ) -> Localization:
-    """Global pose, then the refinement of ``crossing_ids`` (all if None)."""
+    """Global pose, then the refinement of ``crossing_ids`` (all if None).
+
+    ``pivot_world``: see :func:`estimate_global_pose` (assisted prior).
+    """
     p = params or LocalizationParams()
     t0 = time.perf_counter()
     prior = prior or ModelPrior.from_cage(model, p.model.sample_step)
     t1 = time.perf_counter()
-    g = estimate_global_pose(cloud, prior, T_prior, views, camera, p.global_)
+    g = estimate_global_pose(
+        cloud, prior, T_prior, views, camera, p.global_, pivot_world
+    )
     t2 = time.perf_counter()
     res = Localization(g)
     if g.ok:

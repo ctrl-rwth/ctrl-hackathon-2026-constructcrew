@@ -50,6 +50,7 @@ from ctrl_weld.cell import place_cage
 from ctrl_weld.description import build_cell_urdf
 from ctrl_weld.geometry import transform_points, transform_vectors
 from ctrl_weld.hardware import load_camera_config, load_cell_config, load_robot_config
+from ctrl_weld.localization.assist import assist_corner, prior_from_click
 from ctrl_weld.localization.global_pose import GlobalPose
 from ctrl_weld.localization.model_prior import ModelPrior
 from ctrl_weld.localization.params import LocalizationParams
@@ -72,7 +73,7 @@ from ctrl_weld.perception.fusion import FusionParams, fuse_frames
 from ctrl_weld.perception.synthetic import CameraModel, look_at
 from ctrl_weld.urdf import UrdfModel
 from ctrl_weld.viz.ros_convert import camera_info_to_K
-from geometry_msgs.msg import PoseStamped, TransformStamped
+from geometry_msgs.msg import PointStamped, PoseStamped, TransformStamped
 from moveit_msgs.msg import DisplayTrajectory
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
 from rclpy.duration import Duration
@@ -160,6 +161,14 @@ PARAMS: dict[str, Any] = {
     "reach_timeout": 0.3,  # s, quick weld-pose IK without collisions before the full search (fails fast when out of reach)
     "save_dir": "",  # if set: each run writes <save_dir>/run_<UTC time>/ (meta.json, view_NN.npz, report.json)
     "job_file": "",  # JSON progress across runs (e.g. short edge, then long edge): done crossings are not visited again; "" = off
+    # Operator-assisted prior: after the survey, click the shown corner crossing
+    # in the scan cloud with RViz "Publish Point"; the prior moves under the
+    # click and the shift search shrinks to assist_shift (no one-bar-pitch
+    # mix-up). `make loc-go` or the timeout = the normal search.
+    "assist": False,
+    "assist_timeout": 60.0,  # s, wait for the click
+    "assist_shift": 0.04,  # m, shift search around the click (< half the 0.10 m bar pitch)
+    "clicked_point_topic": "/clicked_point",  # RViz Publish Point tool (geometry_msgs/PointStamped)
     "confirm_moves": False,  # plan each move, show it (RViz + log), wait for `make loc-go` / `make loc-abort`
     "capture": True,  # False = dry run: survey motions without the camera, then visits at the PRIOR crossing positions
     "max_tool_speed": 0.2,  # m/s, peak speed of weld_tcp and tool0 along any move; faster trajectories are slowed down (time-stretched) to this. The robot safety controller stopped on a tool speed violation (2026-11-29; Manual mode allows 250 mm/s); 0 = off
@@ -298,6 +307,15 @@ class LocalizeNode(Node):
         self.pub_markers = self.create_publisher(
             MarkerArray, pipe["localize_markers"], LATCHED
         )
+        self._click: PointStamped | None = None
+        self._clicked = threading.Event()
+        self.create_subscription(
+            PointStamped,
+            p["clicked_point_topic"],
+            self._on_click,
+            10,
+            callback_group=ctl,
+        )
         self.pub_display = self.create_publisher(
             DisplayTrajectory, topics["pipeline"]["planned_path"], 10
         )
@@ -321,6 +339,64 @@ class LocalizeNode(Node):
     def _on_info(self, msg: CameraInfo) -> None:
         with self._lock:
             self._info = msg
+
+    def _on_click(self, msg: PointStamped) -> None:
+        self._click = msg
+        self._clicked.set()
+
+    def _assist(self, cloud: Any, T_prior: np.ndarray) -> tuple[np.ndarray, Any]:
+        """Wait for the operator's click on the corner crossing (``assist``).
+
+        Returns the prior moved under the click and the click (world) as the
+        yaw pivot, or the unchanged prior and None (no click: loc-go, timeout).
+        """
+        p, log = self.p, self.get_logger()
+        header = Header(frame_id=p["world_frame"])
+        header.stamp = self.get_clock().now().to_msg()
+        self.pub_cloud.publish(convert.cloud_msg(cloud.points, header))
+        cid, pc = assist_corner(self.model, T_prior)
+        guess = transform_points(T_prior, pc[None])[0]
+        label = self.layer[cid].label if cid in self.layer else str(cid)
+        ball = Marker(header=header, ns="assist", id=0, type=Marker.SPHERE)
+        ball.pose.position = convert._point(guess)
+        ball.pose.orientation.w = 1.0
+        ball.scale.x = ball.scale.y = ball.scale.z = 0.05
+        ball.color.r, ball.color.g, ball.color.b, ball.color.a = 1.0, 0.0, 1.0, 0.8
+        text = Marker(header=header, ns="assist", id=1, type=Marker.TEXT_VIEW_FACING)
+        text.pose.position = convert._point(guess + [0.0, 0.0, 0.08])
+        text.pose.orientation.w = 1.0
+        text.scale.z = 0.05
+        text.color.r = text.color.g = text.color.b = text.color.a = 1.0
+        text.text = f"click corner crossing {label} (top layer, nearest the robot)"
+        self.pub_markers.publish(MarkerArray(markers=[ball, text]))
+        self._clicked.clear()
+        self._go.clear()
+        log.warning(
+            f"assist: click corner crossing {label} (id {cid}; magenta ball = the "
+            "preset's guess) in the scan cloud with RViz 'Publish Point'; "
+            f"`make loc-go` = no click (waiting {p['assist_timeout']:.0f} s)"
+        )
+        deadline = time.monotonic() + float(p["assist_timeout"])
+        while not self._clicked.wait(0.2):
+            if self._abort.is_set():
+                raise LocalizeError("aborted")
+            if self._go.is_set() or time.monotonic() > deadline or not rclpy.ok():
+                log.warning("assist: no click, normal search")
+                return T_prior, None
+        msg = self._click
+        P = np.array([msg.point.x, msg.point.y, msg.point.z])
+        frame = msg.header.frame_id or p["world_frame"]
+        if frame != p["world_frame"]:
+            P = transform_points(self._tf(p["world_frame"], frame), P[None])[0]
+        d = (P[:2] - guess[:2]) * 1e3
+        log.info(
+            f"assist: click at {np.round(P, 3).tolist()} m, "
+            f"{np.hypot(*d):.0f} mm from the preset ({d.round(0).tolist()} mm)"
+        )
+        ball.action = Marker.DELETE
+        text.action = Marker.DELETE
+        self.pub_markers.publish(MarkerArray(markers=[ball, text]))
+        return prior_from_click(T_prior, pc, P), P
 
     def _on_go(self, _req: Trigger.Request, res: Trigger.Response):
         self._go.set()
@@ -796,15 +872,27 @@ class LocalizeNode(Node):
             cloud = fuse_frames(
                 frames, FusionParams(voxel=float(p["fusion_voxel"]), outlier_std=0.0)
             )
+            T_use, pivot, params = T_prior, None, self.params
+            if bool(p["assist"]):
+                T_use, pivot = self._assist(cloud, T_prior)
+                if pivot is not None:
+                    params = dataclasses.replace(
+                        params,
+                        global_=dataclasses.replace(
+                            params.global_, shift_search=float(p["assist_shift"])
+                        ),
+                    )
+            t0 = time.monotonic()  # compute time without the wait
             loc = localize(
                 cloud,
                 self.model,
-                T_prior,
+                T_use,
                 used,
                 cam,
-                self.params,
+                params,
                 ids,
                 prior=self.prior,
+                pivot_world=pivot,
             )
         else:
             cloud, loc = None, self._prior_localization(ids)

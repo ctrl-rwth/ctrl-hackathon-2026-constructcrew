@@ -15,6 +15,7 @@ Prints the global pose and the per-crossing results.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import sys
 from pathlib import Path
@@ -25,6 +26,7 @@ from ctrl_weld.cage.generator import generate_from_config
 from ctrl_weld.cage.grid import grid_indices, weld_split
 from ctrl_weld.cell import place_cage
 from ctrl_weld.hardware import load_cell_config
+from ctrl_weld.localization.assist import assist_corner, prior_from_click
 from ctrl_weld.localization.params import LocalizationParams
 from ctrl_weld.localization.pipeline import Localization, localize
 from ctrl_weld.perception.fusion import FusionParams, fuse_frames
@@ -48,8 +50,14 @@ def load_session(path: str | Path) -> tuple[dict, list[Frame]]:
 
 
 def replay(
-    path: str | Path, config: str | None = None, crossings: str | None = None
+    path: str | Path,
+    config: str | None = None,
+    crossings: str | None = None,
+    click: tuple[float, float] | None = None,
+    assist_shift: float = 0.04,
 ) -> tuple[Localization, dict]:
+    """Re-run a saved session; ``click`` (world x, y [m]) = the operator's click
+    on the corner crossing (``assist`` module), as in the node's ``assist``."""
     meta, frames = load_session(path)
     params = LocalizationParams.load(config or meta.get("localization", "default"))
     model = place_cage(
@@ -71,14 +79,24 @@ def replay(
     else:
         ids = [x.id for x in model.crossings]
     cloud = fuse_frames(frames, FusionParams(voxel=0.002, outlier_std=0.0))
+    T_prior, pivot = np.asarray(meta["T_prior"]), None
+    if click is not None:
+        _, pc = assist_corner(model, T_prior)
+        pivot = np.array([click[0], click[1], 0.0])
+        T_prior = prior_from_click(T_prior, pc, pivot)
+        params = dataclasses.replace(
+            params,
+            global_=dataclasses.replace(params.global_, shift_search=assist_shift),
+        )
     loc = localize(
         cloud,
         model,
-        np.asarray(meta["T_prior"]),
+        T_prior,
         [f.T_world_cam for f in frames],
         cam,
         params,
         ids,
+        pivot_world=pivot,
     )
     return loc, meta
 
@@ -89,8 +107,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--config", default=None)
     ap.add_argument("--crossings", default=None, choices=["weld", "top", "all"])
     ap.add_argument("--json", default=None)
+    ap.add_argument(
+        "--click", default=None, help="x,y [m, world]: assisted prior (corner crossing)"
+    )
     a = ap.parse_args(argv)
-    loc, meta = replay(a.session, a.config, a.crossings)
+    click = tuple(float(v) for v in a.click.split(",")) if a.click else None
+    loc, meta = replay(a.session, a.config, a.crossings, click)
     g = loc.global_pose
     T0 = np.asarray(meta["T_prior"])
     d = g.T_world_cage[:3, 3] - T0[:3, 3]
