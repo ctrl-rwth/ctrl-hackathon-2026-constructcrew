@@ -92,7 +92,7 @@ world/robot/<root>/<child>/... one entity per link, nested like the kinematic tr
     .../<link>                 Transform3D T_parent_link (static for fixed joints, per update for movable ones)
     .../<link>/visual_<i>      static Transform3D (visual origin) + Mesh3D (STL/OBJ/primitive)
     .../<link>/axes            optional static axis triad (RobotLogger(axes_links=...))
-world/plan_ghost/...           second RobotLogger: planned pose, tinted blue, alpha 0.35
+world/plan_ghost/...           second RobotLogger: planned pose, tinted blue, alpha 0.35 (not in the default view: streams panel, right-click, "Add to view")
 world/cage                     Transform3D T_world_cage; children in the cage frame
 world/cage/bars                Capsules3D, one capsule per bar polyline segment
 world/cage/tie_wires           LineStrips3D

@@ -25,7 +25,7 @@ from pathlib import Path
 import rerun as rr
 import rerun.blueprint as rrb
 
-from ctrl_weld.viz.scene import CAMERA_IMAGE, METRICS, WORLD
+from ctrl_weld.viz.scene import CAMERA_IMAGE, METRICS, PLAN_GHOST, WORLD
 
 DEFAULT_WEB_PORT = 9090  # HTTP: web viewer
 DEFAULT_WS_PORT = 9877  # WebSocket: log stream
@@ -40,7 +40,14 @@ def default_blueprint(
     hidden (toggle it in the viewer's top-right corner)."""
     return rrb.Blueprint(
         rrb.Horizontal(
-            rrb.Spatial3DView(origin=world, name="Digital twin"),
+            # The planned-pose ghost robot is logged but left out of the view
+            # (operator 2026-11-29); in the viewer: right-click
+            # world/plan_ghost in the streams panel, "Add to view".
+            rrb.Spatial3DView(
+                origin=world,
+                contents=["$origin/**", f"- {PLAN_GHOST}/**"],
+                name="Digital twin",
+            ),
             rrb.Vertical(
                 rrb.Spatial2DView(
                     origin=camera_image,
