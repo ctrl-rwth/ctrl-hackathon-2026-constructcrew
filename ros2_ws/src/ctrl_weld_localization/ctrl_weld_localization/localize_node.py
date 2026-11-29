@@ -141,7 +141,7 @@ PARAMS: dict[str, Any] = {
     "closeup_offset": 0.03,  # m, look pose shifted along the camera image x axis: the crossing appears left of the image centre, clear of the torch nozzle's depth shadow (right of centre)
     "closeup_lateral": 0.05,  # m, close-up refine: max bar offset from the scan estimate (sideways and in height)
     "closeup_tube": 0.02,
-    "closeup_gap_limit": 0.008,  # m, close-up: SKIP above this gap between the bars (the gap comes from two noisy bar fits: the same crossing measured -6..+4 mm on the real cage, 2026-11-29)
+    "closeup_gap_limit": 0.0,  # m, close-up: SKIP above this gap between the bars; 0 = OFF (the gap from two noisy bar fits measured -6..+4 mm on the same real crossing, 2026-11-29)
     "closeup_rms_review": 0.0045,  # m, close-up: bar fit RMS up to this is still REVIEW (welded)  # m, close-up refine: bar points kept within this of the re-centred axis
     "closeup_fallback": True,  # close-up without enough data (not seen, few points): use the scan estimate instead of skipping
     "closeup_standoff": 0.45,  # m, camera above the crossing point for the close-up (TCP ~0.17 m above it)

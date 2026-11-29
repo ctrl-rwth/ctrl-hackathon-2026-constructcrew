@@ -84,7 +84,7 @@ refine:
   bar_angle_review_deg: 60.0
   shift_ok: 0.020           # m, in-plane |measured - prior| for OK (hand-placed bars)
   shift_review: 0.035       # m, above: SKIP (probably the wrong bar)
-  gap_limit: 0.003          # m, largest weldable gap between the bars (unknown, to be set with nesseler); above: SKIP "gap"
+  gap_limit: 0.0            # m, largest weldable gap between the bars; above: SKIP "gap". 0 = OFF (operator 2026-11-29: the gap from two noisy D405 bar fits was unreliable, -6..+4 mm on the same crossing)
   neighbour_lateral: 0.003  # m, max lateral deviation from the line through the neighbours' fitted axes
   neighbour_max_dist: 0.15  # m, neighbours are crossings on the same bar within this distance
   seed: 0

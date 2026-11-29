@@ -291,7 +291,7 @@ def refine_crossings(
             rc.demote(SKIP, f"shift {rc.shift * 1e3:.0f} mm (wrong bar?)")
         elif rc.shift > p.shift_ok:
             rc.demote(REVIEW, f"shift {rc.shift * 1e3:.0f} mm")
-        if rc.gap > p.gap_limit:
+        if p.gap_limit > 0 and rc.gap > p.gap_limit:  # gap_limit <= 0: check off
             rc.demote(SKIP, f"gap {rc.gap * 1e3:.1f} mm")
         out.append(rc)
     _neighbour_check(out, model, p)
