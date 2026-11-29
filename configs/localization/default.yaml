@@ -19,16 +19,15 @@ survey:
   corner_elevation_deg: 50.0  # deg, elevation of the corner views (90 = straight down)
   # Three fixed scan poses in the robot base frame (world), the same at every
   # robot position (short or long end): [eye x, y, z, target x, y, z] in m.
-  # One fixed view (the middle one of the scans that localized on the real
-  # robot): camera 0.65 m above the cage top, tilted ~4 deg back toward the
-  # robot so the near cage edge (x ~0.27-0.37 m) is in view, wide image axis
-  # along world y. The two side views are the same arm pose with joint_1
-  # turned by -/+ swivel_deg: the camera swivels about the robot base, the
-  # wrist (and the welding cable) does not move. Real scan 2026-11-29 with
-  # straight-down portrait views failed: the far image edges (0.9 m) were too
-  # noisy. [] = raster.
+  # One fixed view: camera 0.50 m above the cage top at x 0.50 m, tilted
+  # ~3 deg back toward the robot, wide image axis along world y. With depth
+  # used up to 0.70 m (camera max_range) it sees x ~0.2-0.8 m incl. the near
+  # cage edge (~0.27-0.37 m), which fixes the grid offset. The two side views
+  # are the same arm pose with joint_1 turned by -/+ swivel_deg: the camera
+  # swivels about the robot base, the wrist (and the welding cable) does not
+  # move. [] = raster.
   fixed_views:
-    - [0.60,  0.00, 0.86, 0.55,  0.00, 0.21]
+    - [0.50,  0.00, 0.71, 0.47,  0.00, 0.21]
   fixed_view_up: [1.0, 0.0, 0.0]  # world direction of the image top (landscape)
   swivel_deg: 34.0  # deg, joint_1 turn of the side views (camera at y ~ +-0.34 m)
 

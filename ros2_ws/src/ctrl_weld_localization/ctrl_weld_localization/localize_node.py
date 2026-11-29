@@ -132,12 +132,13 @@ PARAMS: dict[str, Any] = {
     "pose": "hover",  # hover: top-down, hover_clearance above the bar | weld: tilted weld pose (weld_tilt_deg, weld_standoff)
     "weld_tilt_deg": 35.0,  # deg, torch axis from -normal, leaning out over a quadrant
     "weld_prefer": "back",  # back: tool tip points back toward the robot base (torch over the far quadrants) | forward
-    "weld_quadrant": 1,  # fixed quadrant, top view with the robot on the left (world +x right = away from the robot, +y up): 1 = (+x,+y), 2 = (-x,+y), 3 = (-x,-y), 4 = (+x,-y); the torch stands over it, 1 and 4 = tool pointing back. 0 = choose (weld_prefer, weld_quadrants)
+    "weld_quadrant": 4,  # fixed quadrant, top view with the robot on the left (world +x right = away from the robot, +y up): 1 = (+x,+y), 2 = (-x,+y), 3 = (-x,-y), 4 = (+x,-y); the torch stands over it, 1 and 4 = tool pointing back. 0 = choose (weld_prefer, weld_quadrants)
     "weld_quadrants": 2,  # use only the first N quadrants in weld_prefer order (2 = far side only; 4 = all)
     "weld_standoff": 0.0,  # m, wire tip -> inside corner of the crossing, along the torch axis (0 = touching)
     "touch_links": "torch_nozzle",  # comma list: links allowed to touch the two bars of the crossing being welded (MoveIt ACM); all other bars and links stay checked with their margins
     "closeup": True,  # before each visit: one camera frame right above the crossing, refine it again (OK and REVIEW crossings are tried)
     "closeup_transit": 0.08,  # m, close-up taken this far back from the hover / weld pose along the tool axis (LIN forward from the travel pose; camera ~0.37 m from the crossing); 0 = from the travel pose
+    "closeup_offset": 0.03,  # m, look pose shifted along the camera image x axis: the crossing appears left of the image centre, clear of the torch nozzle's depth shadow (right of centre)
     "closeup_lateral": 0.05,  # m, close-up refine: max bar offset from the scan estimate (sideways and in height)
     "closeup_tube": 0.02,  # m, close-up refine: bar points kept within this of the re-centred axis
     "closeup_fallback": True,  # close-up without enough data (not seen, few points): use the scan estimate instead of skipping
@@ -976,6 +977,9 @@ class LocalizeNode(Node):
                 if 0.0 < ct < float(p["transit"]):
                     T_look = t.T_world_tcp.copy()
                     T_look[:3, 3] -= t.T_world_tcp[:3, 2] * ct
+                    # camera image x axis in world (camera = TCP @ inv(T_cam_tcp))
+                    x_cam = (T_look @ np.linalg.inv(self._T_cam_tcp))[:3, 0]
+                    T_look[:3, 3] += x_cam * float(p["closeup_offset"])
                     self._straight(T_look, f"look {t.model_id}")
                 r2, why, _ = self._closeup(loc, r_use, q, move=False)
                 rec["closeup"] = why
