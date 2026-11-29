@@ -245,13 +245,23 @@ def _fmt(values) -> str:
     return " ".join(f"{float(v):.6g}" for v in values)
 
 
-def add_cell_parts(urdf_xml: str, cell: CellConfig, link: str = STAND_LINK) -> str:
-    """Add :func:`cell_parts` as visuals + collisions of the URDF link ``link``.
+def add_cell_parts(
+    urdf_xml: str,
+    cell: CellConfig,
+    link: str = STAND_LINK,
+    groups: tuple[str, ...] = ("stand",),
+) -> str:
+    """Add the :func:`cell_parts` of ``groups`` to the URDF link ``link``.
+
+    The stand gets visuals + collisions. The sawhorses (``"cage_support"``) are
+    visuals only and are left out by default: their pose is an estimate, so
+    they are not in robot_description (RViz, MoveIt); only the MuJoCo model and
+    the Rerun twin add them, for the look.
 
     The link frame is the stand origin ``cell.stand_xyz`` in ``world`` (no
     rotation; see ``world-stand`` in ``cell.urdf.xacro``).
     """
-    parts = cell_parts(cell)
+    parts = [p for p in cell_parts(cell) if p.group in groups]
     root = ET.fromstring(urdf_xml)
     target = next((e for e in root.findall("link") if e.get("name") == link), None)
     if target is None:
@@ -267,7 +277,8 @@ def add_cell_parts(urdf_xml: str, cell: CellConfig, link: str = STAND_LINK) -> s
     for p in parts:
         T = T_link_world @ p.matrix()
         xyz, rpy = T[:3, 3], matrix_to_rpy(T[:3, :3])
-        for tag in ("visual", "collision"):
+        tags = ("visual",) if p.group == "cage_support" else ("visual", "collision")
+        for tag in tags:
             name = p.name if tag == "visual" else f"{p.name}_collision"
             elem = ET.SubElement(target, tag, name=name)
             ET.SubElement(elem, "origin", xyz=_fmt(xyz), rpy=_fmt(rpy))

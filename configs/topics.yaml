@@ -22,6 +22,12 @@ pipeline:
   crossings: /ctrl_weld/crossings                  # ctrl_weld_interfaces/CrossingArray
   scan_cloud: /ctrl_weld/scan_cloud                # sensor_msgs/PointCloud2, fused, base frame
   cage_model: /ctrl_weld/cage_model                # ctrl_weld_interfaces/CageModel (fitted bars + crossings)
+  localize: /ctrl_weld/localize                    # std_srvs/Trigger: survey + cage pose + measured crossings (+ hover visits); response = JSON report
+  cage_pose: /ctrl_weld/cage_pose                  # geometry_msgs/PoseStamped, world frame (latched); also TF world -> cage
+  localize_report: /ctrl_weld/localize_report      # std_msgs/String JSON: pose, score, margin, per-crossing status, visits, timings (latched)
+  localize_go: /ctrl_weld/localize_go              # std_srvs/Trigger: run the planned move shown in RViz (confirm_moves:=true)
+  localize_abort: /ctrl_weld/localize_abort        # std_srvs/Trigger: cancel the pending move and stop the run
+  localize_markers: /ctrl_weld/localize_markers    # visualization_msgs/MarkerArray: planned TCP path (green / red = refused), expected cage top
   planned_path: /display_planned_path              # moveit_msgs/DisplayTrajectory (MoveIt default; twin ghost + TCP path)
 # Simulation ground truth: metrics and debugging ONLY, never perception input.
 sim_gt:

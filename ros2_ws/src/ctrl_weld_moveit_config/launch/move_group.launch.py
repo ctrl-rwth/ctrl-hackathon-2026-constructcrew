@@ -35,8 +35,13 @@ def _setup(context: LaunchContext) -> list:
     config_dir = Path(get_package_share_directory("ctrl_weld_moveit_config")) / "config"
     check_generated(config_dir, a["robot"])
     urdf = build_cell_urdf(a["robot"], a["camera"], a["weld_head"], a["cell"])
+    from ctrl_weld.hardware import load_robot_config
+
     params = move_group_params(
-        config_dir, urdf, a["use_sim_time"].strip().lower() == "true"
+        config_dir,
+        urdf,
+        a["use_sim_time"].strip().lower() == "true",
+        joint_window=load_robot_config(a["robot"]).joint_window,
     )
     return [
         Node(

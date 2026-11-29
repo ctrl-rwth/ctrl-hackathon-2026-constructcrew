@@ -100,6 +100,13 @@ def test_joint_caps_clamp_every_joint() -> None:
 
 def test_real_caps_stay_below_rapid_speed_cap() -> None:
     import math
+    import re
+    from pathlib import Path
 
+    mod = (
+        Path(__file__).parents[2]
+        / "ros2_ws/src/ctrl_weld_bringup/rapid/CtrlWeldEGM.mod"
+    ).read_text()
+    rapid = float(re.search(r"egm_max_speed_dev\s*:=\s*([0-9.]+)", mod).group(1))
     real = load_robot_config("gofa_crb15000_12_127").real
-    assert math.degrees(real.max_joint_velocity) < 20.0  # CtrlWeldEGM.mod
+    assert math.degrees(real.max_joint_velocity) < rapid  # deg/s

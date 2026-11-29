@@ -354,13 +354,18 @@ def build_cell_scene(
     cell: CellArg = "default",
     cage: Cage | None = None,
     *,
+    place: bool = True,
     tie_tolerance: float = 0.0003,
     tie_max_segment: float = 0.003,
     znear: float = 0.01,
     zfar: float = 10.0,
+    no_cage_contact_bodies: tuple[str, ...] = (),
 ) -> SimScene:
     """Build the full cell scene.
 
+    With ``place`` (default) a cell with a ``cage_support`` puts the cage on
+    its sawhorses (:func:`ctrl_weld.cell.place_cage`); ``place=False`` keeps
+    ``cage.T_world_cage`` (an as-built ground truth already placed and moved).
     ``tie_tolerance`` / ``tie_max_segment`` [m] control the tie-wire capsule
     decimation. ``znear`` / ``zfar`` [m] are the render clip planes (must be
     below the camera's min range / above its max range).
@@ -368,7 +373,8 @@ def build_cell_scene(
     robot_cfg = robot if isinstance(robot, RobotConfig) else load_robot_config(robot)
     cam_cfg = camera if isinstance(camera, CameraConfig) else load_camera_config(camera)
     cell_cfg = cell if isinstance(cell, CellConfig) else load_cell_config(cell)
-    cage = place_cage(cage, cell_cfg)
+    if place:
+        cage = place_cage(cage, cell_cfg)
     rm = build_robot_spec(robot_cfg, cam_cfg, weld_head, cell_cfg)
     spec = rm.spec
 
@@ -376,6 +382,13 @@ def build_cell_scene(
     _set_wrist_camera_intrinsics(spec, rm, cam_cfg)
     cage_labels = _add_cage(spec, cage, tie_tolerance, tie_max_segment) if cage else {}
     model = spec.compile()
+    # Bodies (e.g. the weld nozzle, which touches the crossing it welds) that
+    # do not collide with the cage: contype 0 -> no contact with cage geoms
+    # (contype 2, conaffinity 1); still with the stand and the robot.
+    for g in range(model.ngeom):
+        body = model.body(int(model.geom_bodyid[g])).name
+        if body in no_cage_contact_bodies and model.geom_contype[g]:
+            model.geom_contype[g] = 0
 
     # Metric clip planes (MuJoCo stores them relative to the model extent).
     extent = float(model.stat.extent)

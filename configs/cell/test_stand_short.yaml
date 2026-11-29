@@ -37,7 +37,7 @@ stand:
 cage_support:
   # Support frame = cage frame: centre of the cage footprint on top of the
   # sawhorse beams (z = underside of the bars), x along the cage's 1.80 m side.
-  xyz: [1.17, 0.30, -0.38]   # m: x = 0.30 gap + 0.87 half bar length; z: cage top (bars 0.34 m) at -0.04 m, sawhorses 0.45 m tall
+  xyz: [1.1695, -0.031, -0.1303]  # m, MEASURED 2026-11-28: wire tip (tGun, wobj0) touching the top bar at crossing B3 = (563.5, -437.0, 209.7) mm; cage top 0.21 m above the robot base, sawhorses ~0.70 m tall
   yaw: 0.0                   # rad
   sawhorse:
     positions: [-0.50, 0.50]   # m, sawhorse centres along support x (cage long axis)

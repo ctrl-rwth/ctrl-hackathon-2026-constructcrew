@@ -291,8 +291,12 @@ def build_cell_urdf(
     camera: CameraArg = "d405",
     weld_head: WeldHeadArg = "dummy_torch",
     cell: CellArg = "default",
+    sawhorses: bool = False,
 ) -> str:
-    """Full cell URDF (world, stand, sawhorses, robot, weld head, camera).
+    """Full cell URDF (world, stand, robot, weld head, camera).
+
+    ``sawhorses`` adds the cage sawhorses as visuals only (MuJoCo, twin);
+    robot_description, RViz and MoveIt leave them out.
 
     ``cell.urdf.xacro`` gives the frames (``stand`` on the floor under the
     robot base); the stand geometry and the cage sawhorses
@@ -309,7 +313,8 @@ def build_cell_urdf(
     urdf = run_xacro(
         cell_xacro_path(), cell_xacro_args(robot_cfg, camera, head_cfg, cell_cfg)
     )
-    urdf = add_cell_parts(urdf, cell_cfg)  # stand, sawhorses
+    groups = ("stand", "cage_support") if sawhorses else ("stand",)
+    urdf = add_cell_parts(urdf, cell_cfg, groups=groups)
     urdf = add_inertials(urdf, {**robot_cfg.sim.inertials, PAYLOAD_LINK: head_cfg.load})
     model = UrdfModel(urdf)
     missing_joints = [j for j in robot_cfg.joint_names if j not in model.joints]

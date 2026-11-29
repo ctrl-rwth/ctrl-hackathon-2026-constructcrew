@@ -271,9 +271,9 @@ Each milestone is a commit-sized chunk for review. Robot time is scarce (other t
   - Depth bias test on the board.
   - Closure test (§5) and TCP reorientation test.
   - Done when the numbers in RUNS.md replace the "now" column of §5.
-- **M1 – Global pose on synthetic data.** `localization/{params,model_prior,global_pose}.py`, `cage/as_built.py`, unit tests, `make eval-loc` for the global part. Needs the ST1000 importer.
+- **M1 – Global pose on synthetic data.** *Done 2026-11-28* (`ctrl_weld.localization`, `cage/as_built.py`, `make eval-loc`): 20/20 correct on ST1000, registration error 0.3 mm with model-exact bars, 2–6 mm at the cage centre with ±8 mm hand-placed bars (absorbed by M2); see RUNS.md. `localization/{params,model_prior,global_pose}.py`, `cage/as_built.py`, unit tests, `make eval-loc` for the global part. Needs the ST1000 importer.
   - Done when: 20 seeds, correct hypothesis every time, ≤ 3 mm / 0.3°, AMBIGUOUS instead of wrong when there is no corner.
-- **M2 – Per-crossing refinement on synthetic data.** `refine.py`, `pipeline.py`, gates, neighbour check, metrics.
+- **M2 – Per-crossing refinement on synthetic data.** *Done 2026-11-28* (`localization/refine.py`, `pipeline.py`, `cage/grid.py`, as-built sag and gap plants): on the 68 top-layer weld crossings of ST1000, OK error median 0.35 / p95 0.7 / max 2.8 mm, false OK 0, planted gaps 18/18 and missing-bar crossings 148/148 skipped. Cylinder RMS gates follow the D405 noise (OK ≤ 2.5 mm), not the 1 mm first guess. A gap from a bowed bar reads about 20% low (the straight arm fits average the bow). See RUNS.md. `refine.py`, `pipeline.py`, gates, neighbour check, metrics.
   - Done when: p95 ≤ 1 mm, false OK = 0, the plants are skipped for the right reason.
 - **M3 – Offline on real scans (first real result, still no robot code).**
   - Capture 6–10 survey views on the pendant: save the frames plus pose, using the existing `calib-capture` pose prompt. A small `scan-capture` variant writes `data/scans/<session>/`.
@@ -281,6 +281,7 @@ Each milestone is a commit-sized chunk for review. Robot time is scarce (other t
   - Then move the cage about 50 mm along a straightedge, rescan and compare the pose delta.
   - Done when: repeatability ≤ 0.5 mm, move delta within 2 mm, the hover predictions look right on the twin.
 - **M4 – Sim end to end.** `localize_node`, topics, `Crossing.msg` fields, planner consumes measured crossings, `make loc-smoke` with two cage offsets.
+  - *Status 2026-11-28:* `ctrl_weld_localization` (`localize_node`, MoveIt client: collision-aware IK, OMPL joint moves, Pilz LIN), `make loc-sim / localize / loc-smoke`, sim `as_built:=` (moved cage, ground truth only), `Crossing.msg` gains `quality`, `gap`, `shift`. Visits are top-down hovers for now (the weld pose planner comes next). Lessons from the sim: the robot's own stand and arm are in the survey cloud (top height now from the inner footprint only); MoveIt's path checks were too coarse for 12 mm bars (`longest_valid_segment_fraction` 0.005 → 0.0005); the collision scene must hold the **as-built** bars (model bars shifted by their measured offsets), not the model at the global pose; travel at 120 mm above the bars and go down and up in straight lines.
   - Done when: hover error p95 ≤ 1 mm in sim, zero collisions, timings logged.
 - **M5 – Real robot, hover only.** `make real REAL_ARGS="moveit:=true"` with `robot:=real` and the speed caps unchanged (after `make egm-safety-test` passes).
   - The survey runs via the service.

@@ -153,7 +153,7 @@ def build_robot_spec(
     if urdf is None:
         from ctrl_weld.description import build_cell_urdf
 
-        urdf = build_cell_urdf(robot_cfg, cam_cfg, weld_head, cell)
+        urdf = build_cell_urdf(robot_cfg, cam_cfg, weld_head, cell, sawhorses=True)
 
     xml = inject_mujoco_compiler(resolve_package_uris(urdf))
     spec = mujoco.MjSpec.from_string(xml)

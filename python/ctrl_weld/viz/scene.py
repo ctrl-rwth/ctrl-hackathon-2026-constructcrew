@@ -220,7 +220,7 @@ def log_crossing_states(
     path: str = CAGE,
     *,
     show_states: bool = True,
-    show_labels: bool = True,
+    show_labels: bool = False,
     time: float | None = None,
     recording: rr.RecordingStream | None = None,
 ) -> dict[CrossingState, int]:
@@ -529,6 +529,7 @@ def log_unknown_crossings(
             radii=CROSSING_RADIUS * 1.6,
             colors=COLOR_UNKNOWN,
             labels=[f"c{c.id} unknown" for c in cage.crossings if c.id in ids],
+            show_labels=False,
         ),
         recording=recording,
     )

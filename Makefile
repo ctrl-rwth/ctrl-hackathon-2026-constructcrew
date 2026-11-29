@@ -20,7 +20,7 @@ define DEFERRED
 endef
 
 .PHONY: help setup build doctor test test-py test-ros lint format shell up down clean \
-        urdf moveit-config sim sim-smoke viz viz-fake viz-demo eval demo \
+        urdf moveit-config sim sim-smoke viz viz-fake viz-demo eval eval-loc loc-sim localize loc-smoke loc-node loc-go loc-abort loc-replay demo \
         real real-mock egm-fake jog egm-proto \
         camera-udev camera-list camera-snap camera-view camera camera-ros-snap camera-viewer \
         calib-capture calib-solve calib-detect robot-state egm-safety-test
@@ -114,6 +114,32 @@ viz-demo: ## Offline Rerun twin demo; MODE=save:<f.rrd> (default) | web | spawn 
 
 eval: ## Perception metrics on synthetic scans; CAGE=beam|mat SEEDS=0-9 [VIEWS=8] [JSON=out.json].
 	$(RUN) python3 -m ctrl_weld.eval.run --cage $(or $(CAGE),beam) --seeds $(or $(SEEDS),0-9) $(if $(VIEWS),--views $(VIEWS)) $(if $(JSON),--json $(JSON))
+
+eval-loc: ## Cage localization metrics on synthetic scans of perturbed cages; CAGE=st1000 CELL=test_stand_short SEEDS=0-19 [LOC_ARGS=...].
+	$(RUN) python3 -m ctrl_weld.eval.localization --cage $(or $(CAGE),st1000) --cell $(or $(CELL),test_stand_short) --seeds $(or $(SEEDS),0-19) $(LOC_ARGS)
+
+LOC_ARGS ?=
+loc-sim: build ## Localization in the sim (sim + move_group + localize_node); LOC_ARGS='as_built:={"shift":0.1} twin:=true ...'. Trigger with `make localize`.
+	$(RUN) ros2 launch ctrl_weld_localization loc_sim.launch.py $(LOC_ARGS)
+
+localize: ## Trigger one localization (survey + cage pose + crossings + hover visits) on a running loc-sim / real stack.
+	$(RUN) ros2 service call /ctrl_weld/localize std_srvs/srv/Trigger
+
+LOC_NODE_ARGS ?=
+loc-node: build ## Localize node against a running real stack (`make real REAL_ARGS="cell:=..."`); CELL=test_stand_short LOC_NODE_ARGS="-p visit:=false -p save_dir:=/ws/data/scans/s1".
+	$(RUN) ros2 run ctrl_weld_localization localize_node --ros-args -p use_sim_time:=false -p cell:=$(or $(CELL),test_stand_short) $(LOC_NODE_ARGS)
+
+loc-go: ## Run the move the localize node planned and showed in RViz (confirm_moves:=true).
+	$(RUN) ros2 service call /ctrl_weld/localize_go std_srvs/srv/Trigger
+
+loc-abort: ## Cancel the pending move and stop the localization run.
+	$(RUN) ros2 service call /ctrl_weld/localize_abort std_srvs/srv/Trigger
+
+loc-replay: ## Re-run localization offline on saved survey frames: SESSION=data/scans/<name> [LOC_ARGS="--crossings top"].
+	$(RUN) python3 -m ctrl_weld.localization.replay $(SESSION) $(LOC_ARGS)
+
+loc-smoke: build ## Headless localization smoke test vs sim ground truth; LOC_ARGS= (e.g. as_built:='{"shift":0.1}' max_visits:=10).
+	$(RUN) env LOC_ARGS='$(LOC_ARGS)' bash /ws/ros2_ws/src/ctrl_weld_bringup/scripts/loc_smoke.sh
 
 # Real robot over EGM (ADR-006, docs/real_robot.md). real.launch.py refuses
 # without robot:=real; these targets pass it explicitly.

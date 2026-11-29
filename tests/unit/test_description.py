@@ -132,7 +132,7 @@ def test_weld_head_shape() -> None:
 def test_test_stand_cell_urdf() -> None:
     """Stand and sawhorses are geometry of the static link `stand`, whose
     origin is on the floor under the robot base (world stays at the base)."""
-    urdf = build_cell_urdf(cell="test_stand_short")
+    urdf = build_cell_urdf(cell="test_stand_short", sawhorses=True)
     model = UrdfModel(urdf)
     stand = model.links["stand"]
     visuals = {v.name: v for v in stand.visuals}
@@ -148,8 +148,14 @@ def test_test_stand_cell_urdf() -> None:
     assert not any("floor" in name for name in visuals)
     # Named materials resolve to colours (RViz, Rerun twin).
     assert visuals["sawhorse_0_beam"].color[0] > 0.8
-    # Every part also has a collision element (MoveIt, MuJoCo).
-    assert len(stand.element.findall("collision")) == len(stand.visuals)
+    # Stand parts collide (MoveIt, MuJoCo); the sawhorses are visual only.
+    cols = {c.get("name") for c in stand.element.findall("collision")}
+    assert "stand_column_collision" in cols
+    assert not any("sawhorse" in (c or "") for c in cols)
+    assert len(cols) == sum(1 for n in visuals if not n.startswith("sawhorse"))
+    # robot_description (RViz, MoveIt) has no sawhorses at all.
+    plain = UrdfModel(build_cell_urdf(cell="test_stand_short")).links["stand"]
+    assert not any("sawhorse" in (v.name or "") for v in plain.visuals)
     T = model.fk("stand")
     np.testing.assert_allclose(T[:3, 3], [0, 0, -0.83], atol=1e-12)
     np.testing.assert_allclose(model.fk("base_link")[:3, 3], [0, 0, 0], atol=1e-12)

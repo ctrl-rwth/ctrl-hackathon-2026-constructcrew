@@ -169,12 +169,18 @@ def test_presets_differ_by_yaw() -> None:
 
 def test_add_cell_parts_to_urdf() -> None:
     cell = load_cell_config("test_stand_short")
-    xml = add_cell_parts(URDF, cell)
+    parts = cell_parts(cell)
+    n_stand = sum(p.group == "stand" for p in parts)
+    # Default: stand only (robot_description: RViz, MoveIt).
+    plain = ET.fromstring(add_cell_parts(URDF, cell))
+    stand = next(e for e in plain.findall("link") if e.get("name") == "stand")
+    assert len(stand.findall("visual")) == len(stand.findall("collision")) == n_stand
+    # With the sawhorses (MuJoCo, twin): visuals only, no collisions.
+    xml = add_cell_parts(URDF, cell, groups=("stand", "cage_support"))
     root = ET.fromstring(xml)
     stand = next(e for e in root.findall("link") if e.get("name") == "stand")
-    n = len(cell_parts(cell))
-    assert len(stand.findall("visual")) == n
-    assert len(stand.findall("collision")) == n
+    assert len(stand.findall("visual")) == len(parts)
+    assert len(stand.findall("collision")) == n_stand
     names = {m.get("name") for m in root.findall("material")}
     assert {"cell_sawhorse_wood", "cell_profile_black", "cell_plate_wood"} <= names
     # Origins are relative to the stand frame (on the floor, z = -0.83 in world).

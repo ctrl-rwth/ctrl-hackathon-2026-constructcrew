@@ -35,20 +35,30 @@ DEFAULT_TCP_ADDR = "127.0.0.1:9876"  # native viewer
 def default_blueprint(
     world: str = WORLD, camera_image: str = CAMERA_IMAGE, metrics: str = METRICS
 ) -> rrb.Blueprint:
-    """3D twin view (left), wrist-camera 2D view and metrics plots (right)."""
+    """3D twin view (left, 60 %), wrist camera colour above depth (right,
+    40 %). No metrics plots (still logged under ``metrics``); timeline panel
+    hidden (toggle it in the viewer's top-right corner)."""
     return rrb.Blueprint(
         rrb.Horizontal(
             rrb.Spatial3DView(origin=world, name="Digital twin"),
             rrb.Vertical(
-                rrb.Spatial2DView(origin=camera_image, name="Wrist camera"),
-                rrb.TimeSeriesView(origin=metrics, name="Metrics"),
+                rrb.Spatial2DView(
+                    origin=camera_image,
+                    contents=f"{camera_image}/rgb",
+                    name="Wrist camera",
+                ),
+                rrb.Spatial2DView(
+                    origin=camera_image,
+                    contents=f"{camera_image}/depth",
+                    name="Depth",
+                ),
                 row_shares=[1, 1],
             ),
-            column_shares=[3, 1],
+            column_shares=[3, 2],
         ),
         rrb.BlueprintPanel(state="collapsed"),
         rrb.SelectionPanel(state="collapsed"),
-        rrb.TimePanel(state="expanded"),
+        rrb.TimePanel(state="hidden"),
     )
 
 

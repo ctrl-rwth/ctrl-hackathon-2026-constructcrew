@@ -59,7 +59,7 @@ ros2 launch ctrl_weld_viz twin.launch.py use_sim_time:=true   # inside the sim b
 | `log_level` | `info` | `debug` logs callback costs every 10 s |
 
 ### Node parameters (`twin_node`)
-`mode`, `web_port`, `ws_port`, `server_memory_limit` (`2GB`, web buffer for late browsers), `urdf_source`, `robot_description_timeout` (3.0 s), `robot`, `camera`, `weld_head`, `cell`, `world_frame` (`world` = URDF root), `camera_frame` (`camera_color_optical_frame`, if `header.frame_id` is empty), `tcp_frame` (`weld_tcp`), `show_ground_truth` (settable at runtime: `ros2 param set /twin show_ground_truth false` clears `world/gt`), `show_depth_cloud`, rate limits in Hz of message time (`joint_state_hz` 30, `camera_hz` 5, `cloud_hz` 5, `scan_cloud_hz` 1, `contacts_hz` 10), `depth_stride` (4 px), `depth_min`/`depth_max` (0.05 / 1.5 m), `cloud_max_points` (20000), `scan_cloud_max_points` (200000), `jpeg_quality` (80, 0 = raw RGB), `camera_rot90` (1: wrist-camera images turned 90° counter-clockwise for display, settable at runtime; K and the 3D frustum turn with them), `stats_period` (10 s).
+`mode`, `web_port`, `ws_port`, `server_memory_limit` (`300MB`, web buffer for late browsers), `static_refresh_period` (10 s, re-sends the blueprint, robot model and last cage so a late browser gets them; 0 = off), `urdf_source`, `robot_description_timeout` (3.0 s), `robot`, `camera`, `weld_head`, `cell`, `world_frame` (`world` = URDF root), `camera_frame` (`camera_color_optical_frame`, if `header.frame_id` is empty), `tcp_frame` (`weld_tcp`), `show_ground_truth` (settable at runtime: `ros2 param set /twin show_ground_truth false` clears `world/gt`), `show_depth_cloud`, rate limits in Hz of message time (`joint_state_hz` 30, `camera_hz` 5, `cloud_hz` 5, `scan_cloud_hz` 1, `contacts_hz` 10), `depth_stride` (4 px), `depth_min`/`depth_max` (0.05 / 1.5 m), `cloud_max_points` (20000), `scan_cloud_max_points` (200000), `jpeg_quality` (80, 0 = raw RGB), `camera_rot90` (0; n = wrist-camera images turned n x 90° counter-clockwise for display, settable at runtime; K and the 3D frustum turn with them), `stats_period` (10 s).
 
 ### Subscriptions (names from `configs/topics.yaml`)
 | Key | Topic | Type | QoS | Logged to |
@@ -81,7 +81,7 @@ Contacts JSON: a list, or `{"contacts": [...]}`; each entry has `pos` (or `posit
 
 Callback cost (fake sources, 424x240 camera, laptop CPU, mean CPU per call): joint state 0.5 ms, colour 1.0 ms (incl. JPEG), depth 0.9 ms, depth cloud 0.9 ms, crossings 3.5 ms, cage model 2.6 ms, scan cloud 3.3 ms, planned path ~15 ms (FK of 21 waypoints; first one 140 ms for the ghost meshes), robot meshes once ~220 ms.
 
-Limits: Rerun 0.22 has one sink per recording, so web mode cannot also save (use `record:=`); the web server keeps at most `server_memory_limit` and then drops the oldest data (raw depth at 5 Hz is the bulk).
+Limits: Rerun 0.22 has one sink per recording, so web mode cannot also save (use `record:=`); the web server keeps at most `server_memory_limit` and then drops the oldest data (raw depth at 5 Hz is the bulk; the live twin grows about 7 MB/s), static data included. Without the twin's periodic re-send, a browser opened after the buffer filled showed no robot, or the welcome page and "waiting for data" (2 GB backlog).
 
 ## Entity path layout
 Defined once in `ctrl_weld.viz.scene` (constants `WORLD`, `ROBOT`, `CAGE`, ...). Timeline: `time` (seconds, sim/ROS time).

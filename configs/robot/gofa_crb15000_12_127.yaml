@@ -35,9 +35,15 @@ real:
   rws_port: 443                  # OmniCore RWS 2.0 is HTTPS
   controller_rate: 250           # Hz, ros2_control update rate (EGM cycle 4 ms)
   # MoveIt caps on the real robot (real.launch.py moveit:=true), every joint.
-  # Keep below RAPID egm_max_speed_dev (20 deg/s).
-  max_joint_velocity: 0.2793     # rad/s (16 deg/s)
-  max_joint_acceleration: 0.35   # rad/s^2 (20 deg/s^2)
+  # Keep below the RAPID egm_max_speed_dev ACTIVE ON THE CONTROLLER: 40 deg/s
+  # (set on the pendant 2026-11-29, program data; the saved module may still
+  # say 20). If the controller runs 20 again, go back to 0.3142 / 0.35
+  # (18 deg/s, 20 deg/s^2) and lin_acc_scaling 0.07: at 35 deg/s vs RAPID 20
+  # the robot lagged > 5 deg and the driver stopped (2026-11-29).
+  # The earlier 5 deg lag stop at 35 deg/s was with RAPID still at 20 (the
+  # pendant edit had been reverted). Operator: 38 deg/s with RAPID 40.
+  max_joint_velocity: 0.6632     # rad/s (38 deg/s)
+  max_joint_acceleration: 1.0472 # rad/s^2 (60 deg/s^2)
 
 # Pose of base_link in world (robot base mounting face = stand top, under the base centre) [m, rad].
 mount:
@@ -57,10 +63,19 @@ home:
   joint_6: 0.0          # rad (0 deg)
 
 # Demo safety: MoveIt / executor scale the URDF joint limits by these factors.
-# Never raise them to make a demo pass (AGENTS.md rule 4).
+# Never raise them to make a demo pass (AGENTS.md rule 4). 0.50 set by the
+# operator (2026-11-28); on the real robot every joint is still capped at
+# real.max_joint_velocity / max_joint_acceleration and by the RAPID speed cap.
 motion:
-  velocity_scaling: 0.25       # fraction of URDF velocity limits
-  acceleration_scaling: 0.25   # fraction of max_acceleration
+  velocity_scaling: 0.50       # fraction of URDF velocity limits
+  acceleration_scaling: 0.50   # fraction of max_acceleration
+  # Planning window [deg] (min, max) for joints whose range would wind up the
+  # unmodelled welding cable (operator e-stop 2026-11-28: wrist spun on a weld
+  # visit). Applied to MoveIt's joint limits (IK, PTP, LIN, OMPL) and checked
+  # by the localize node on every IK solution. Home: joint_4 = joint_6 = 0.
+  joint_window_deg:
+    joint_4: [-90.0, 90.0]
+    joint_6: [-90.0, 90.0]
   max_acceleration:            # rad/s^2, conservative estimates (not published by ABB)
     joint_1: 3.0
     joint_2: 3.0

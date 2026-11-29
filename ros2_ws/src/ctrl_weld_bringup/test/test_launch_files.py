@@ -55,7 +55,9 @@ def test_real_launch_with_real(hardware: str) -> None:
 
     mod = load("real.launch.py")
     ctx = LaunchContext()
-    ctx.launch_configurations.update({"robot": "real", "hardware": hardware})
+    ctx.launch_configurations.update(
+        {"robot": "real", "hardware": hardware, "moveit": "false", "twin": "false"}
+    )
     actions = mod._setup(ctx)
     assert not any(isinstance(a, Shutdown) for a in actions)
     nodes = [a for a in actions if isinstance(a, Node)]
@@ -117,4 +119,7 @@ def test_real_launch_moveit_adds_move_group_and_rviz() -> None:
     executables = {a.node_executable for a in actions if isinstance(a, Node)}
     assert {"move_group", "rviz2"} <= executables
     msgs = " ".join(s.text for a in actions if isinstance(a, LogInfo) for s in a.msg)
-    assert "MoveIt: every joint capped at 0.279 rad/s" in msgs
+    from ctrl_weld.hardware import load_robot_config
+
+    cap = load_robot_config("gofa_crb15000_12_127").real.max_joint_velocity
+    assert f"MoveIt: every joint capped at {cap:.3f} rad/s" in msgs

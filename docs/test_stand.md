@@ -46,7 +46,9 @@ Presets:
 | Preset | `cage_support.xyz` | `yaw` | Meaning |
 |---|---|---|---|
 | `test_stand_short` | [1.17, 0.30, −0.38] | 0 | Near cage end about 0.30 m in front of the column axis. The robot is about 0.27 m in from the −y long edge. Sawhorses are 0.45 m tall, so the cage top is at z = −0.04, just below the robot base. |
-| `test_stand_long` | [0.87, 0.00, −0.38] | 1.5708 | Cage turned 90°. The near long side is about 0.30 m in front of the column axis, and the robot is centred on that side. |
+| `test_stand_long` | [0.87, −0.60, −0.13] | 1.5708 | Cage turned 90°. The near long side is about 0.30 m in front of the column axis; the robot is near the cage's left end (seen from the robot), that short end about 0.30 m to the robot's left. |
+
+Localizing at the long side needs one short end of the cage in the scan. Facing the middle of the long side, the cage looks the same shifted by one bar spacing, and the scan is AMBIGUOUS (sim: margin 0.03). That is why `test_stand_long` puts the robot near one end. Demo order: short end first, then the long side.
 
 To move the cage, edit `cage_support.xyz` / `yaw`, or copy a preset under a new name. Cage and sawhorses move together. With a `cage_support` section, **any** cage loaded by the sim (`beam`, `mat`, `st1000`, a JSON file) is put on the sawhorses (`ctrl_weld.cell.place_cage`), and `/sim/gt/cage` and the `world -> cage` TF carry that pose.
 

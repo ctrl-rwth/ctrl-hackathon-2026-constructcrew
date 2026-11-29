@@ -1,0 +1,6 @@
+#!/usr/bin/env python3
+"""Entry point: `ros2 run ctrl_weld_localization localize_node` (venv python3)."""
+
+from ctrl_weld_localization.localize_node import main
+
+main()

@@ -273,6 +273,9 @@ class RobotConfig:
     max_acceleration: dict[str, float]  # rad/s^2
     sim: RobotSimConfig
     real: RobotRealConfig
+    # Joint position window [rad] (min, max) for planning, e.g. so the
+    # unmodelled welding cable is not wound up (motion.joint_window_deg).
+    joint_window: dict[str, tuple[float, float]] = field(default_factory=dict)
     source: Path | None = field(default=None, compare=False)
 
     @property
@@ -349,8 +352,25 @@ def load_robot_config(name_or_path: str | Path = "gofa_crb15000_12_127") -> Robo
                 "max_joint_acceleration", lo=0.01, hi=2.0
             ),
         ),
+        joint_window=_joint_window(motion, joints),
         source=path,
     )
+
+
+def _joint_window(motion: _Reader, joints: tuple[str, ...]) -> dict:
+    raw = motion.raw("joint_window_deg", {}) or {}
+    if not isinstance(raw, dict) or set(raw) - set(joints):
+        raise ConfigError(
+            f"{motion.where}: 'joint_window_deg' must map joints to [min, max]"
+        )
+    out = {}
+    for j, v in raw.items():
+        if not (isinstance(v, list) and len(v) == 2 and float(v[0]) < float(v[1])):
+            raise ConfigError(
+                f"{motion.where}: joint_window_deg.{j} must be [min, max]"
+            )
+        out[j] = (math.radians(float(v[0])), math.radians(float(v[1])))
+    return out
 
 
 # --------------------------------------------------------------------------- #
