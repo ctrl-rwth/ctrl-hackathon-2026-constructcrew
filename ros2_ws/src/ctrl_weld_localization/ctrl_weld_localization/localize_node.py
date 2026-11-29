@@ -681,17 +681,35 @@ class LocalizeNode(Node):
         frames, used, skipped = [], [], []
         q = q_start
         t0 = time.monotonic()
+        swivel = float(self.params.survey.swivel_deg)
+        q_center = None
+        if swivel > 0 and views:
+            # One view by IK, the others: the same joints with joint_1 turned.
+            q_center = self._ik(views[0] @ T_cam_tcp, q)
+            if q_center is None:
+                raise LocalizeError("survey view: no collision-free IK")
+            views = [views[0]] * 3
         for k, T_view0 in enumerate(views):
-            # Same view, camera rolled about its optical axis if IK fails
-            # (the image orientation does not matter for the scan).
-            q_new, T_view = None, T_view0
-            for ang in (0.0, np.pi, np.pi / 2, -np.pi / 2):
-                R = np.eye(4)
-                R[:2, :2] = [[np.cos(ang), -np.sin(ang)], [np.sin(ang), np.cos(ang)]]
-                T_view = T_view0 @ R
-                q_new = self._move_to(T_view @ T_cam_tcp, q, f"survey {k}")
-                if q_new is not None:
-                    break
+            if q_center is not None:
+                q_k = q_center.copy()
+                q_k[0] += np.radians((k - 1) * swivel)
+                self.moveit.move_joints(q_k, f"survey {k}")
+                q_new = self._q()
+                T_view = self._tf(p["world_frame"], optical)
+            else:
+                # Same view, camera rolled about its optical axis if IK fails
+                # (the image orientation does not matter for the scan).
+                q_new, T_view = None, T_view0
+                for ang in (0.0, np.pi, np.pi / 2, -np.pi / 2):
+                    R = np.eye(4)
+                    R[:2, :2] = [
+                        [np.cos(ang), -np.sin(ang)],
+                        [np.sin(ang), np.cos(ang)],
+                    ]
+                    T_view = T_view0 @ R
+                    q_new = self._move_to(T_view @ T_cam_tcp, q, f"survey {k}")
+                    if q_new is not None:
+                        break
             if q_new is None:
                 skipped.append(k)
                 log.warning(f"survey view {k}: no collision-free IK, skipped")

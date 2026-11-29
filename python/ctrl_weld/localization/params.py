@@ -50,6 +50,10 @@ class SurveyParams:
     # landscape, wide image axis along world y; (0, +-1, 0) = portrait, wide
     # image axis along world x (forward).
     fixed_view_up: tuple[float, ...] = (1.0, 0.0, 0.0)
+    # > 0: one fixed view (the first) plus the same arm pose with joint_1
+    # turned by -/+ this [deg] (the camera swivels about the robot base; the
+    # wrist does not move).
+    swivel_deg: float = 0.0
 
 
 @dataclass(frozen=True)
