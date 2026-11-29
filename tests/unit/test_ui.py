@@ -100,3 +100,5 @@ def test_model_view_top_layer_plan():
     assert v["summary"]["bars"] == 11 and len(v["crossings"]) == 30
     assert plans.count("tie") == 18 and plans.count("weld") == v["summary"]["weld"]
     assert any(b["top"] for b in v["bars"]) and not all(b["top"] for b in v["bars"])
+    assert len(v["cols"]) == 6 and len(v["rows"]) == 5
+    assert {c["gx"] for c in v["crossings"]} == set(v["cols"])
