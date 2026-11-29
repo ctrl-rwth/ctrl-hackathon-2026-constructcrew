@@ -58,3 +58,5 @@ make calib-solve SESSION=s1 APPLY=1    # tool0 -> camera, written into configs/c
 The industrial problem and metrics: [`docs/challenge.md`](docs/challenge.md). How the demo finds the cage pose: [`docs/cage_localization_plan.md`](docs/cage_localization_plan.md). Lab test stand in the sim: [`docs/test_stand.md`](docs/test_stand.md). Worker UI and demo plan: [`docs/worker_workflow.md`](docs/worker_workflow.md).
 
 Pinned versions: [`docs/VERSIONS.md`](docs/VERSIONS.md). Decisions: [`docs/decisions/`](docs/decisions/).
+
+Demo Recording and Other Videos: https://drive.google.com/drive/folders/1f3CqkAsy64bNd_29GK98FvaqCUIBtx-d
