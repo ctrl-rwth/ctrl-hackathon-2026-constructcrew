@@ -11,5 +11,6 @@ confirm_start: false        # ask before Start (forced on with robot:=real)
 fake:                       # make ui-fake (no ROS): FakeCell timings
   move_time: 1.5            # [s] per crossing (look + weld + retract)
   localize_time: 2.0        # [s]
+  check_time: 0.05          # [s] per crossing in the reach check after Localize
   reach: 1.25               # [m] crossings farther from the robot base are out of reach
   contact_every: 9          # every n-th crossing "touches" (skip unreachable); 0 = never

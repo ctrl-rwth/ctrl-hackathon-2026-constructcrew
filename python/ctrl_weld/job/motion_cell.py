@@ -64,6 +64,14 @@ class MotionCell:
             t.id, self._q(), point, t.normal, t.dir_a, t.dir_b, t.radius, 0.0
         )
 
+    def check_reach(self, t: Target, seed: Any | None) -> tuple[bool, Any | None]:
+        """IK for the approach and weld pose, seeded by ``seed`` (joints) or now."""
+        q = seed if seed is not None else self._q()
+        m = self.planner.plan(
+            t.id, q, t.point, t.normal, t.dir_a, t.dir_b, t.radius, 0.0
+        )
+        return (True, m.q_above) if m is not None else (False, seed)
+
     def execute(self, plan: Any, dwell: float) -> ExecResult:
         motion: WeldMotion = plan
         above, weld, back = motion.knots

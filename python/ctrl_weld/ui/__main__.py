@@ -55,6 +55,7 @@ def main(argv: list[str] | None = None) -> int:
         reach=float(fake.get("reach", 1.25)),
         move_time=float(fake.get("move_time", 1.5)),
         localize_time=float(fake.get("localize_time", 2.0)),
+        check_time=float(fake.get("check_time", 0.05)),
         contact_every=int(fake.get("contact_every", 0)),
     )
     ex = Executor(cell)

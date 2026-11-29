@@ -13,10 +13,18 @@
       <span id="mode" class="badge"></span>
       <span class="dot" id="robot-dot"></span><span id="robot-text"></span>
       <span id="state" class="badge state"></span>
-      <span id="action" class="muted"></span>
     </div>
     <div class="lang"><button data-lang="en">EN</button><button data-lang="de">DE</button></div>
   </header>
+
+  <!-- The five steps of the worker workflow; the page leads through them in order. -->
+  <nav id="steps">
+    <button class="step" data-step="1"><span class="num">1</span><span class="txt"><b data-i18n="step1.name">Load</b><small id="sum-1"></small></span></button>
+    <button class="step" data-step="2"><span class="num">2</span><span class="txt"><b data-i18n="step2.name">Tie</b><small id="sum-2"></small></span></button>
+    <button class="step" data-step="3"><span class="num">3</span><span class="txt"><b data-i18n="step3.name">Weld points</b><small id="sum-3"></small></span></button>
+    <button class="step" data-step="4"><span class="num">4</span><span class="txt"><b data-i18n="step4.name">Localize</b><small id="sum-4"></small></span></button>
+    <button class="step" data-step="5"><span class="num">5</span><span class="txt"><b data-i18n="step5.name">Weld</b><small id="sum-5"></small></span></button>
+  </nav>
 
   <main>
     <section id="views">
@@ -34,37 +42,104 @@
       <div class="legend" id="legend"></div>
     </section>
 
-    <aside id="side">
-      <h2 data-i18n="camera.title">Camera</h2>
-      <img id="camera" alt="" src="/camera.mjpg">
-      <h2 data-i18n="progress.title">Progress</h2>
-      <div class="bar"><div id="bar-welded"></div><div id="bar-tied"></div></div>
-      <p id="progress-text"></p>
-      <ul id="counts"></ul>
-      <p id="message" class="message"></p>
+    <aside id="panel">
+      <!-- 1: load the cage -->
+      <section class="pane" data-pane="1">
+        <h2><span class="num">1</span> <span data-i18n="step1.title">Load the cage</span></h2>
+        <p class="lead" data-i18n="step1.lead">Choose the cage's IFC file. The crossings are found from the bars and shown in 3D.</p>
+        <label class="choice"><input type="radio" name="src" value="cage" checked> <span data-i18n="load.builtin">ST1000</span></label>
+        <label class="choice"><input type="radio" name="src" value="file"> <span data-i18n="load.file">IFC file</span></label>
+        <input type="file" id="ifc-file" accept=".ifc">
+        <p id="load-busy" class="muted" hidden data-i18n="load.reading">Reading the IFC…</p>
+        <div id="detected" hidden>
+          <p id="detected-text" class="ok"></p>
+          <p class="sub" data-i18n="step1.faces">Faces the robot works on (it reaches the faces it looks down on):</p>
+          <div id="faces"></div>
+        </div>
+        <p id="load-error" class="message"></p>
+        <div class="next"><button id="next-1" class="primary" data-i18n="step1.next">Next: plan the ties</button></div>
+      </section>
+
+      <!-- 2: who ties what; the workers tie -->
+      <section class="pane" data-pane="2">
+        <h2><span class="num">2</span> <span data-i18n="step2.title">Tie the shape-holding crossings</span></h2>
+        <p class="lead" data-i18n="step2.lead">Choose the split. Workers tie the orange crossings by hand so the cage keeps its shape; the robot welds the others in step 5.</p>
+        <table id="scenarios"><thead><tr><th data-i18n="load.scenario">Scenario</th><th data-i18n="role.tie_hand">Tie by hand</th><th data-i18n="role.robot_weld">Robot welds</th></tr></thead><tbody></tbody></table>
+        <div id="tie-box" hidden>
+          <p class="sub" data-i18n="step2.do">Now tie the orange crossings. Mark each one when it is tied (button in the list, or click it in 3D), or all at once when the workers are done.</p>
+          <div class="bar"><div id="bar-tie"></div></div>
+          <p id="tie-text"></p>
+          <button id="btn-all-tied" class="primary"></button>
+        </div>
+        <p id="tie-error" class="message"></p>
+        <div class="next"><button class="back" data-goto="1" data-i18n="button.back">Back</button><button id="next-2" class="primary" data-i18n="step2.next">Next: weld points</button></div>
+      </section>
+
+      <!-- 3: the robot's weld points -->
+      <section class="pane" data-pane="3">
+        <h2><span class="num">3</span> <span data-i18n="step3.title">Weld points for the robot</span></h2>
+        <p class="lead" data-i18n="step3.lead">The robot's weld points are the crossings of the chosen faces that the workers do not tie. They are red in 3D and listed below.</p>
+        <p id="weld-text" class="ok"></p>
+        <ul id="weld-faces" class="facts"></ul>
+        <p class="sub muted" data-i18n="step3.untouched">Grey crossings are not part of this job (other faces or left for later).</p>
+        <div class="next"><button class="back" data-goto="2" data-i18n="button.back">Back</button><button id="next-3" class="primary" data-i18n="step3.next">Next: localize</button></div>
+      </section>
+
+      <!-- 4: localize, then reach check -->
+      <section class="pane" data-pane="4">
+        <h2><span class="num">4</span> <span data-i18n="step4.title">Find the cage and check reach</span></h2>
+        <p class="lead" data-i18n="step4.lead">Put the robot in front of the cage and clear the cell. Localize finds the cage; then the robot checks which weld points it can reach from here.</p>
+        <p id="sim-note" class="note" hidden data-i18n="step4.sim">Sim: the cage pose comes from the simulator (test setup, no vision yet).</p>
+        <button id="btn-localize" class="primary big" data-i18n="button.localize">Localize</button>
+        <div id="reach-box" hidden>
+          <p id="reach-busy" class="muted"></p>
+          <div class="bar"><div id="bar-reach"></div></div>
+          <p id="reach-text"></p>
+        </div>
+        <p id="reach-warn" class="warn" hidden></p>
+        <div class="camera-wrap"><img id="camera-4" class="camera" alt=""></div>
+        <div class="next"><button class="back" data-goto="3" data-i18n="button.back">Back</button><button id="next-4" class="primary" data-i18n="step4.next">Next: weld</button></div>
+      </section>
+
+      <!-- 5: weld -->
+      <section class="pane" data-pane="5">
+        <h2><span class="num">5</span> <span data-i18n="step5.title">Weld</span></h2>
+        <p class="lead" id="weld-lead" data-i18n="step5.lead">Start welds every reachable weld point: approach, weld, retract. Pause and Stop work at any time.</p>
+        <div class="camera-wrap"><img id="camera-5" class="camera" alt=""></div>
+        <div class="buttons">
+          <button id="btn-start" class="primary big" data-i18n="button.start">Start</button>
+          <button id="btn-pause" data-i18n="button.pause">Pause</button>
+          <button id="btn-stop" class="danger" data-i18n="button.stop">Stop</button>
+        </div>
+        <p id="action" class="muted"></p>
+        <div class="bar"><div id="bar-welded"></div></div>
+        <p id="progress-text"></p>
+        <ul id="counts"></ul>
+        <div id="move-box" class="callout" hidden>
+          <p id="move-text"></p>
+          <button id="btn-relocalize" class="primary" data-i18n="step5.relocalize">Moved: localize again</button>
+          <button id="btn-hand-over" data-i18n="button.hand_over">Hand over to workers</button>
+        </div>
+        <div id="done-box" class="callout ok-box" hidden>
+          <p id="done-text"></p>
+          <button id="btn-all-tied-5" class="primary"></button>
+          <button id="btn-new" data-i18n="step5.new">New job</button>
+        </div>
+        <p id="message" class="message"></p>
+      </section>
     </aside>
   </main>
-
-  <nav id="actions">
-    <button id="btn-load" data-i18n="button.load">Load IFC</button>
-    <button id="btn-localize" data-i18n="button.localize">Localize</button>
-    <button id="btn-start" class="primary" data-i18n="button.start">Start</button>
-    <button id="btn-pause" data-i18n="button.pause">Pause</button>
-    <button id="btn-stop" class="danger" data-i18n="button.stop">Stop</button>
-    <button id="btn-hand-over" data-i18n="button.hand_over">Hand over to workers</button>
-    <span id="banner" class="banner" hidden></span>
-  </nav>
 
   <section id="list">
     <div class="filters">
       <h2 data-i18n="list.title">Crossings</h2>
-      <button class="filter active" data-filter="to_tie" data-i18n="filter.to_tie">To tie</button>
-      <button class="filter" data-filter="skipped" data-i18n="filter.skipped">Skipped</button>
+      <button class="filter" data-filter="to_tie" data-i18n="filter.to_tie">To tie</button>
       <button class="filter" data-filter="planned" data-i18n="filter.planned">Robot to do</button>
+      <button class="filter" data-filter="out_of_reach" data-i18n="filter.out_of_reach">Out of reach</button>
+      <button class="filter" data-filter="skipped" data-i18n="filter.skipped">Skipped</button>
       <button class="filter" data-filter="welded" data-i18n="filter.welded">Welded</button>
       <button class="filter" data-filter="all" data-i18n="filter.all">All</button>
       <span id="list-count" class="muted"></span>
-      <button id="btn-all-tied" class="primary" hidden></button>
     </div>
     <table>
       <thead><tr>
@@ -76,22 +151,6 @@
   </section>
 
   <footer class="muted" data-i18n="footer.safety">The buttons are not a safety function. Keep a hand on the pendant emergency stop.</footer>
-
-  <dialog id="dlg-load">
-    <form method="dialog" id="form-load">
-      <h2 data-i18n="load.title">Load a job</h2>
-      <label><input type="radio" name="src" value="cage" checked> <span data-i18n="load.builtin">ST1000 (assets/cages/ST1000.ifc)</span></label>
-      <label><input type="radio" name="src" value="file"> <span data-i18n="load.file">IFC file</span>
-        <input type="file" id="ifc-file" accept=".ifc"></label>
-      <label><input type="checkbox" id="top-only" checked> <span data-i18n="load.top_only">Top face only (the robot reaches one layer)</span></label>
-      <table id="preview"><thead><tr><th data-i18n="load.scenario">Scenario</th><th data-i18n="role.tie_hand">Tie by hand</th><th data-i18n="role.robot_weld">Robot welds</th><th data-i18n="role.untouched">Untouched</th></tr></thead><tbody></tbody></table>
-      <p id="load-error" class="message"></p>
-      <div class="dlg-buttons">
-        <button value="cancel" formnovalidate data-i18n="button.cancel">Cancel</button>
-        <button id="btn-load-ok" class="primary" value="ok" data-i18n="button.load_ok">Load</button>
-      </div>
-    </form>
-  </dialog>
 
   <script type="module" src="/static/app.js"></script>
 </body>

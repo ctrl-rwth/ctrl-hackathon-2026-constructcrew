@@ -212,10 +212,14 @@ class Backend:
             except ValueError as exc:
                 raise BadRequest(f"job.bad_faces: {exc}") from exc
             out[name] = {"rule": rule.to_dict(), **count_roles(roles.values())}
+        face_of = {str(cid): g.label for cid, g in index.items()}
         return {
             "crossings": len(c.crossings),
             "bars": len(c.bars),
             "faces": labels,
+            "face_counts": {k: sum(v == k for v in face_of.values()) for k in labels},
+            "crossing_faces": face_of,  # crossing id -> face label (3D view, step 1)
+            "geometry": cage_geometry(c),
             "scenarios": out,
         }
 
@@ -225,7 +229,8 @@ class Backend:
         if scen not in self.params.scenarios:
             raise BadRequest(f"job.bad_scenario: {scen}")
         base = _safe_stem(filename) if ifc is not None else Path(str(config)).stem
-        name = f"{base}_{scen}" + (f"_{'-'.join(faces)}" if faces else "")
+        tag = "-".join(f.replace("#", "") for f in faces or ())  # "top#2" -> "top2"
+        name = f"{base}_{scen}" + (f"_{tag}" if tag else "")
         try:
             job = Job.plan(
                 c, self.params, name=name, scenario=scen, faces=tuple(faces or ())

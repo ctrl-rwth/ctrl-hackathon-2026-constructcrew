@@ -8,10 +8,16 @@ and calls ``on_change`` with a snapshot.
 
 States (``docs/web_ui.md`` §6)::
 
-    no_job --load--> planned --localize--> localizing --ok--> ready --start--> welding
+    no_job --load--> planned --localize--> localizing --> checking_reach --> ready --start--> welding
     welding --pause/stop--> paused --start--> welding
     welding --nothing reachable, planned left--> move_robot --localize--> localizing
     welding --no planned left--> done ;  any --robot error--> error
+
+``checking_reach`` (after every successful localize): IK for every planned
+crossing, nearest first from the TCP and each seeded by the previous
+solution, as the run does. Crossings that fail are ``out_of_reach`` from this
+robot position before Start, so the UI can show them; Stop ends the check
+early (the rest stay unchecked and are tried in the run).
 
 Per crossing (in ``welding``)::
 
@@ -47,6 +53,7 @@ class State(str, Enum):
     NO_JOB = "no_job"
     PLANNED = "planned"
     LOCALIZING = "localizing"
+    CHECKING = "checking_reach"
     READY = "ready"
     WELDING = "welding"
     PAUSED = "paused"
@@ -61,6 +68,7 @@ ALLOWED: dict[State, set[str]] = {
     State.NO_JOB: {"load"},
     State.PLANNED: {"load", "localize", "mark_tied", "mark_all_tied"},
     State.LOCALIZING: {"stop"},
+    State.CHECKING: {"stop", "mark_tied", "mark_all_tied"},
     State.READY: {"load", "localize", "start", "mark_tied", "mark_all_tied"},
     State.WELDING: {"pause", "stop", "mark_tied", "mark_all_tied"},
     State.PAUSED: {"start", "stop", "localize", "mark_tied", "mark_all_tied", "load"},
@@ -109,6 +117,11 @@ class Cell(Protocol):
     def plan(
         self, t: Target, point: NDArray[np.float64]
     ) -> Any | None: ...  # None: out of reach
+    def check_reach(
+        self, t: Target, seed: Any | None
+    ) -> tuple[
+        bool, Any | None
+    ]: ...  # (reachable, seed for the next check); seed None = now
     def execute(
         self, plan: Any, dwell: float
     ) -> ExecResult: ...  # approach, dwell, retract
@@ -127,6 +140,7 @@ class Snapshot:
     out_of_reach: list[int] = field(default_factory=list)
     current: int | None = None  # crossing being worked on
     T_world_cage: list[list[float]] | None = None
+    reach: dict[str, Any] = field(default_factory=dict)  # checked, total, done
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -136,6 +150,7 @@ class Snapshot:
             "out_of_reach": self.out_of_reach,
             "current": self.current,
             "T_world_cage": self.T_world_cage,
+            "reach": self.reach,
             "job": self.job,
         }
 
@@ -162,6 +177,7 @@ class Executor:
         self.current: int | None = None
         self.region: set[int] | None = None
         self.out_of_reach: set[int] = set()
+        self.reach: dict[str, Any] = {}  # progress of the last reach check
         self._lock = threading.RLock()
         self._q: queue.Queue[tuple[str, dict]] = queue.Queue()
         self._pause = threading.Event()
@@ -189,7 +205,7 @@ class Executor:
                 assert self.job is not None
                 self._mark_tied(self.job.in_status(Status.TIE_HAND))
                 return
-            if cmd == "start":
+            if cmd in ("start", "localize"):
                 self._pause.clear()
         self._q.put((cmd, kw))
 
@@ -207,6 +223,7 @@ class Executor:
                 sorted(self.out_of_reach),
                 self.current,
                 self.job.T_world_cage if self.job else None,
+                dict(self.reach),
             )
 
     def start_thread(self) -> None:
@@ -264,6 +281,7 @@ class Executor:
             self.job, self.cage = job, cage
             self.path = Path(path) if path else None
             self.out_of_reach.clear()
+            self.reach = {}
             self.region = None
             self.current = None
         self._save()
@@ -278,7 +296,35 @@ class Executor:
             self.job.set_pose(T, t=self.clock(), note="localize")
             self.out_of_reach.clear()
         self._save()
-        self._set(State.READY if self._planned() else State.DONE, "idle", "localized")
+        self._check_reach()
+        n = len(self.out_of_reach)
+        msg = "localized" + (f", {n} out of reach from here" if n else "")
+        self._set(State.READY if self._planned() else State.DONE, "idle", msg)
+
+    def _check_reach(self) -> None:
+        """Mark the planned crossings this robot position cannot reach (before Start)."""
+        with self._lock:
+            left = set(self._planned())
+            self.out_of_reach.clear()
+            self.reach = {"checked": 0, "total": len(left), "done": False}
+        self._set(State.CHECKING, "checking_reach", "")
+        pos, seed = self.cell.tcp_position(), None
+        while left:
+            if self._pause.is_set():  # Stop: the rest stay unchecked
+                return
+            t = self._nearest(sorted(left), pos)
+            left.discard(t.id)
+            ok, new_seed = self.cell.check_reach(t, seed)
+            with self._lock:
+                if ok:
+                    pos, seed = t.point, new_seed
+                else:
+                    self.out_of_reach.add(t.id)
+                self.reach["checked"] += 1
+            self.on_change(self.snapshot())
+        with self._lock:
+            self.reach["done"] = True
+            self.reach["far"] = len(self.out_of_reach)  # kept after a hand over
 
     def _do_hand_over(self) -> None:
         with self._lock:
@@ -305,13 +351,11 @@ class Executor:
                 return
             target = self._next_target()
             if target is None:
-                left = [c for c in self._planned() if c not in self.out_of_reach]
-                if self.out_of_reach and not left:
-                    self._set(
-                        State.MOVE_ROBOT,
-                        "idle",
-                        f"{len(self.out_of_reach)} out of reach",
-                    )
+                planned = self._planned()  # within the region, if any
+                left = [c for c in planned if c not in self.out_of_reach]
+                far = [c for c in planned if c in self.out_of_reach]
+                if far and not left:
+                    self._set(State.MOVE_ROBOT, "idle", f"{len(far)} out of reach")
                 else:
                     self._set(State.DONE, "idle", "")
                 return
@@ -400,12 +444,18 @@ class Executor:
             ids = [c for c in self._planned() if c not in self.out_of_reach]
             if not ids or self.job.T_world_cage is None:
                 return None
+            return self._nearest(ids, self.cell.tcp_position())
+
+    def _nearest(self, ids: list[int], pos: NDArray[np.float64]) -> Target:
+        """The crossing of ``ids`` nearest to ``pos`` (world), as a Target."""
+        with self._lock:
+            assert self.job is not None and self.cage is not None
+            assert self.job.T_world_cage is not None
             T = np.asarray(self.job.T_world_cage)
             R, p = T[:3, :3], T[:3, 3]
             by_id = {c.id: c for c in self.cage.crossings}
             pts = np.array([R @ by_id[c].point + p for c in ids])
-            tcp = self.cell.tcp_position()
-            k = int(np.argmin(np.linalg.norm(pts - tcp, axis=1)))
+            k = int(np.argmin(np.linalg.norm(pts - pos, axis=1)))
             c = by_id[ids[k]]
             ra, rb = (self.cage.bar(b).radius for b in c.bar_ids)
             return Target(
@@ -430,12 +480,14 @@ class FakeCell:
         move_time: float = 0.0,
         contact_every: int = 0,
         localize_time: float = 0.0,
+        check_time: float = 0.0,
     ) -> None:
         self.T = np.asarray(T_world_cage, float)
         self.reach = reach
         self.base = np.zeros(3) if base is None else np.asarray(base, float)
         self.move_time = move_time
         self.localize_time = localize_time
+        self.check_time = check_time  # [s] per crossing in check_reach
         self.contact_every = contact_every
         self._n = 0
         self._tcp = self.base + [0.5, 0.0, 0.5]
@@ -450,6 +502,10 @@ class FakeCell:
 
     def plan(self, t: Target, point: NDArray[np.float64]) -> Any | None:
         return point if np.linalg.norm(point - self.base) <= self.reach else None
+
+    def check_reach(self, t: Target, seed: Any | None) -> tuple[bool, Any | None]:
+        time.sleep(self.check_time)
+        return bool(np.linalg.norm(t.point - self.base) <= self.reach), seed
 
     def execute(self, plan: Any, dwell: float) -> ExecResult:
         self._cancel.clear()

@@ -15,6 +15,7 @@ Status: 2026-11-28, branch `feature/ifc-job`. For developers picking up a piece 
 | **Recover** after a contact | Joint move back to the last approach pose, else home | MoveIt retreat (LIN back along the torch axis, then a free-space move) | `Cell.recover() -> ExecResult` |
 | **Move robot** (nothing reachable from here) | State `move_robot`; the workers move the robot, then press **Localize** again. The sim cannot move the robot base | Sim: move the base to a second preset pose from the cell config (worker_workflow.md §7). Real: same flow | Executor state + `Cell.localize()` |
 | **Re-localize after a bump** | Not built | Living pose: detect a consistent shift during refine, state `relocalizing` (worker_workflow.md §3, web_ui.md §6) | Executor (new state) + `Cell.localize()` |
+| Reach check before Start | Built: `checking_reach` after every Localize, `Cell.check_reach(target, seed)`; with the stand-in IK about 0.7 s per crossing (46 s for ST1000 top, scenario A) and **reach only, no collisions** | With MoveIt: collision-aware IK of the weld and approach pose against the planning scene; paths are still planned at run time | `Cell.check_reach()` |
 | Crossing ordering | Nearest planned crossing to the TCP | P6: joint-space nearest neighbour + 2-opt | `Executor._next_target()` |
 | Region selection | API takes `region` ids; no UI for it | Draw a box in the 3D view | `POST /api/start {"region": [...]}` |
 
@@ -85,6 +86,8 @@ Rule 4 applies unchanged: no lowering of collision margins, limits or speed caps
 - **Contact on approach with the joint-space stand-in.** On 2026-11-28 a `ui-sim` run (ST1000 top, scenario A, `test_stand_short`) touched bar 21 with the torch nozzle on the first crossing; recovery (joint move back) also failed with the nozzle in contact, so the job went to `error`. Earlier runs had 0 contacts. The joint-space knots are not straight lines and nothing checks collisions: this is exactly what §4 replaces.
 - `localizer: sim_gt` gives a perfect pose, so the refine and re-localization paths are untested in the sim.
 - The sim cannot move the robot base, so `move_robot` ends the demo in the sim: the remaining crossings are handed over to the workers.
+- **Faces of a non-cuboid cage** (test cage `assets/cages/STEP.ifc`, `configs/cage/step_ifc.yaml`, `make ifc-step`): the top steps up 0.3 m half way. The UI finds all 385 crossings on four faces: `top` (high, 88), `top#2` (low, 88), `bottom` (176) and the riser `-x` (33). The load dialog's "Top face only" sends `faces=top`, which keeps **only the high top**; the low top and the riser become untouched. Open: should "top" mean every upward face (`top`, `top#2`, …), or should the dialog list the faces to choose from?
+- Fixed 2026-11-28: crossing normals were oriented "away from the cage centre", which flips them on concave faces (the riser pointed into the high block, so the torch would have approached from inside). The importer now takes the side with no bars in front of the crossing (`importer.free_side`); ST1000 is unchanged.
 
 ## 6. Where each item is documented
 

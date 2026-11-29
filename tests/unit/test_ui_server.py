@@ -121,6 +121,26 @@ def test_bad_uploads(ui) -> None:
     assert code == 400 and e["error"] == "job.bad_scenario"
 
 
+def test_faces_with_hash_in_the_label(ui) -> None:
+    """The stepped cage has two top faces, "top" and "top#2" (sent URL-encoded)."""
+    base, _ = ui
+    ifc = (STATIC.parents[3] / "assets/cages/STEP.ifc").read_bytes()
+    code, prev = _req(
+        f"{base}/api/job/preview?filename=STEP.ifc", ifc, "application/octet-stream"
+    )
+    assert code == 200 and prev["face_counts"] == {
+        "-x": 33, "bottom": 176, "top": 88, "top#2": 88
+    }  # fmt: skip
+    assert len(prev["crossing_faces"]) == 385 and len(prev["geometry"]["bars"]) == 30
+    q = "filename=STEP.ifc&faces=top%2Ctop%232&scenario=A"
+    code, r = _req(f"{base}/api/job?{q}", ifc, "application/octet-stream")
+    assert code == 200 and r["name"] == "STEP_A_top-top2"
+    v = _wait(base, "planned")
+    assert sorted(v["job"]["faces"]) == ["top", "top#2"]
+    roles = {c["label"] for c in v["job"]["crossings"] if c["role"] != "untouched"}
+    assert roles == {"top", "top#2"}
+
+
 def test_geometry_without_job(ui) -> None:
     base, _ = ui
     assert _req(f"{base}/api/geometry") == (
@@ -167,8 +187,8 @@ def test_i18n_keys_match_and_cover_the_page() -> None:
     page = "".join(
         (STATIC / f).read_text() for f in ("index.html", "app.js", "view3d.js")
     )
-    used = set(re.findall(r'data-i18n="([a-z_.]+)"', page)) | set(
-        re.findall(r'\bt\("([a-z_.]+)"', page)
+    used = set(re.findall(r'data-i18n="([a-z0-9_.]+)"', page)) | set(
+        re.findall(r'\bt\("([a-z0-9_.]+)"', page)
     )
     assert used <= en.keys(), used - en.keys()
     from ctrl_weld.job.executor import State

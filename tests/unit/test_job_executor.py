@@ -56,6 +56,47 @@ def test_out_of_reach_goes_to_move_robot_and_hand_over(cage: Cage, tmp_path) -> 
     assert ex.job.report()["skip_reasons"]["unreachable"] == n
 
 
+def test_reach_check_after_localize_marks_out_of_reach_before_start(
+    cage: Cage, tmp_path
+) -> None:
+    ex = _ex(cage, tmp_path, reach=1.25)
+    states = []
+    ex.on_change = lambda snap: states.append(snap.state)
+    ex.submit("localize")
+    ex.run_pending()
+    assert State.CHECKING in states and ex.state is State.READY
+    far = set(ex.out_of_reach)
+    assert 0 < len(far) < 68  # known before Start
+    assert ex.reach == {"checked": 68, "total": 68, "done": True, "far": len(far)}
+    assert ex.snapshot().to_dict()["reach"]["done"]
+    ex.submit("start")
+    ex.run_pending()
+    assert ex.state is State.MOVE_ROBOT
+    assert set(ex.out_of_reach) == far  # the run agrees with the check
+    assert ex.job.report()["status"]["welded"] == 68 - len(far)
+
+
+def test_stop_ends_the_reach_check_early(cage: Cage, tmp_path) -> None:
+    ex = _ex(cage, tmp_path)
+    real = ex.cell.check_reach
+    calls = []
+
+    def check(t, seed):
+        calls.append(t.id)
+        if len(calls) == 5:
+            ex.submit("stop")  # allowed while checking
+        return real(t, seed)
+
+    ex.cell.check_reach = check
+    ex.submit("localize")
+    ex.run_pending()
+    assert ex.state is State.READY
+    assert len(calls) == 5 and not ex.reach["done"]
+    ex.submit("start")  # unchecked crossings are tried in the run
+    ex.run_pending()
+    assert ex.state is State.DONE
+
+
 def test_contact_skips_unreachable(cage: Cage, tmp_path) -> None:
     ex = _ex(cage, tmp_path, contact_every=10)
     ex.submit("localize")
@@ -201,9 +242,14 @@ def test_motion_cell_on_fake_io(cage: Cage, tmp_path) -> None:
     )[:4]
     ex.submit("load", job=job, cage=cage, path=tmp_path / "t.json")
     ex.run_pending()
+    for c in job.in_status(Status.PLANNED):  # keep the reach check (IK) short
+        if c not in near:
+            ex.submit("mark_tied", crossing_id=c)
     ex.submit("localize")
     ex.run_pending()
     np.testing.assert_allclose(ex.job.T_world_cage, gt.T_world_cage)
+    assert ex.reach == {"checked": 4, "total": 4, "done": True, "far": 0}
+    assert not ex.out_of_reach
     ex.submit("start", region=near)
     ex.run_pending()
     assert ex.state is State.DONE, ex.message

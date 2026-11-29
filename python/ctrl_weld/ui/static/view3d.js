@@ -33,7 +33,8 @@ export class View3D {
   }
 
   // -------------------------------------------------------------- data
-  setGeometry(geo) {
+  // keepView: same cage seen another way (step 1 -> 2): keep the camera.
+  setGeometry(geo, keepView = false) {
     this.segs = [];
     this.points = new Map(Object.entries(geo.crossings || {}).map(([k, p]) => [Number(k), p]));
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
@@ -56,7 +57,7 @@ export class View3D {
       this.center = lo.map((v, i) => (v + hi[i]) / 2);
       this.size = Math.hypot(...sub(hi, lo));
     }
-    this.reset();
+    if (keepView) this.draw(); else this.reset();
   }
 
   // status: Map id -> status; robot: [x, y, z] in the cage frame or null
