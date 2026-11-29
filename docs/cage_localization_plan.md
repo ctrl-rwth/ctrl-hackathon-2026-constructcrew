@@ -263,7 +263,7 @@ The node publishes the existing `crossings` (measured) and `cage_model` (as-buil
 | Time | Survey s, compute s, re-shot s, s per crossing | ≤ 1.5 min per ~90 crossings |
 
 ## 7. Milestones (smallest working demo first)
-Each milestone is a commit-sized chunk for review. Robot time is scarce (other teams share the robot), so M1, M2 and M4 run without it, and M0, M3 and M5 are prepared as one runbook (`docs/localization_robot_session.md`) to do in a single session at the cell.
+Each milestone is a commit-sized chunk for review. Robot time is scarce (other teams share the robot), so M1, M2 and M4 run without it, and M0, M3 and M5 are prepared as one runbook to do in a single session at the cell (now replaced by the operator procedure in `docs/localization.md`).
 
 - **M0 – Measure, no new robot code.** The robot is moved on the FlexPendant only.
   - Snap the real cage with `make camera-snap` at 0.30 / 0.35 / 0.45 m and record the robtargets.

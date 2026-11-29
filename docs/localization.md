@@ -1,6 +1,6 @@
 # Cage localization and weld visits
 
-This document explains how the robot finds the rebar cage and its crossings, and how it then goes to each crossing in the weld pose. The second half is the procedure for the operator. The session notes for the first real tests are in [`localization_robot_session.md`](localization_robot_session.md). The design is in [`cage_localization_plan.md`](cage_localization_plan.md).
+This document explains how the robot finds the rebar cage and its crossings, and how it then goes to each crossing in the weld pose. The second half is the procedure for the operator. The design is in [`cage_localization_plan.md`](cage_localization_plan.md).
 
 ## 1. What the program does
 
