@@ -142,6 +142,21 @@ Use three terminals on the PC in the repository folder.
 
 Terminal 1 can stay open for all rounds. To start with an empty job file, use a new file name in `job_file`.
 
+### 5.2a Operator web UI (optional)
+
+The web UI shows the 3D twin, a Localize button, a Stop button, and the list of planned crossings with their state. It does the same as `make localize` and `make loc-abort` in terminal 3.
+
+1. In terminal 3, start the UI with the same job file as the localize node:
+
+   ```
+   make ui UI_ARGS="-p job_file:=/ws/data/jobs/demo.json"
+   ```
+
+2. Open http://localhost:8090 in a browser. On a tablet in the same network, use the IP address of the PC instead of `localhost`.
+3. Push Localize to start a round. Push Stop to stop after the current crossing (as `make loc-abort`).
+
+The list shows each planned crossing as planned, welded, not welded, or unreachable, with the reason. Crossings that the job file lists as welded stay welded. The click for `assist:=true` is still done in RViz.
+
 ### 5.3 Run a round
 
 1. In terminal 3, start the round:

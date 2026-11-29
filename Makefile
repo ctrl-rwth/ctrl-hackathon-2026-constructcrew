@@ -129,6 +129,10 @@ LOC_NODE_ARGS ?=
 loc-node: build ## Localize node against a running real stack (`make real REAL_ARGS="cell:=..."`); CELL=test_stand_short LOC_NODE_ARGS="-p visit:=false -p save_dir:=/ws/data/scans/s1".
 	$(RUN) ros2 run ctrl_weld_localization localize_node --ros-args -p use_sim_time:=false -p cell:=$(or $(CELL),test_stand_short) $(LOC_NODE_ARGS)
 
+UI_ARGS ?=
+ui: build ## Operator web UI at http://localhost:8090 (twin, Localize / Stop, crossing list); UI_ARGS="-p job_file:=/ws/data/jobs/demo.json" (same job file as loc-node).
+	$(RUN) ros2 run ctrl_weld_localization ui_node --ros-args $(UI_ARGS)
+
 loc-go: ## Run the move the localize node planned and showed in RViz (confirm_moves:=true).
 	$(RUN) ros2 service call /ctrl_weld/localize_go std_srvs/srv/Trigger
 
