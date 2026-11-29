@@ -134,9 +134,9 @@ PARAMS: dict[str, Any] = {
     "approach_speed": 0.0,  # m/s, the last straight move (pre-pose -> hover / weld pose, ends touching at weld_standoff 0); 0 = line_speed
     "lin_acc_scaling": 0.3,  # Pilz LIN acceleration scaling (of max_trans_acc 1 m/s^2): 0.07 plans under 20 deg/s^2 joint caps, 0.3 under 60 deg/s^2
     "lin_max_trans_vel": 0.5,  # m/s, pilz_cartesian_limits max_trans_vel (LIN speed = line_speed / this as scaling), TCP speed of the straight moves near the bars
-    "transit": 0.12,  # m, travel height above the hover poses between crossings (moves near the bars are vertical only)
+    "transit": 0.18,  # m, start pose this far back from the hover / weld pose along the tool axis; joint moves between crossings, straight moves near the bars (0.12 left the start pose 55 mm above the cage: refused, 2026-11-29)
     "dwell": 0.5,  # s (node time) at each hover / weld pose
-    "pose": "hover",  # hover: top-down, hover_clearance above the bar | weld: tilted weld pose (weld_tilt_deg, weld_standoff)
+    "pose": "weld",  # hover: top-down, hover_clearance above the bar | weld: tilted weld pose (weld_tilt_deg, weld_standoff)
     "weld_tilt_deg": 35.0,  # deg, torch axis from -normal, leaning out over a quadrant
     "weld_prefer": "back",  # back: tool tip points back toward the robot base (torch over the far quadrants) | forward
     "weld_quadrant": 4,  # fixed quadrant, top view with the robot on the left (world +x right = away from the robot, +y up): 1 = (+x,+y), 2 = (-x,+y), 3 = (-x,-y), 4 = (+x,-y); the torch stands over it, 1 and 4 = tool pointing back. 0 = choose (weld_prefer, weld_quadrants)

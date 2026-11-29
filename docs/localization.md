@@ -137,7 +137,7 @@ Use three terminals on the PC in the repository folder.
 2. In terminal 2, start the localize node for the short end:
 
    ```
-   make loc-node CELL=test_stand_short LOC_NODE_ARGS="-p pose:=weld -p transit:=0.18 -p assist:=true -p job_file:=/ws/data/jobs/demo.json -p save_dir:=/ws/data/scans/demo"
+   make loc-node CELL=test_stand_short LOC_NODE_ARGS="-p assist:=true -p job_file:=/ws/data/jobs/demo.json -p save_dir:=/ws/data/scans/demo"
    ```
 
 Terminal 1 can stay open for all rounds. To start with an empty job file, use a new file name in `job_file`.
@@ -173,7 +173,7 @@ If you must stop the robot at once, use the stop button or the emergency stop on
 3. In terminal 2, stop the localize node with Ctrl+C. Start it again with the preset of the new position and the same `job_file`:
 
    ```
-   make loc-node CELL=test_stand_long LOC_NODE_ARGS="-p pose:=weld -p transit:=0.18 -p assist:=true -p job_file:=/ws/data/jobs/demo.json -p save_dir:=/ws/data/scans/demo"
+   make loc-node CELL=test_stand_long LOC_NODE_ARGS="-p assist:=true -p job_file:=/ws/data/jobs/demo.json -p save_dir:=/ws/data/scans/demo"
    ```
 
 4. Press Play on the FlexPendant.
@@ -221,7 +221,7 @@ You set these with `-p name:=value` in `LOC_NODE_ARGS`.
 | Parameter | Default | Meaning |
 |---|---|---|
 | `cell` | `test_stand_short` | Cell preset for the robot position (set it with `CELL=`) |
-| `pose` | `hover` | `weld` = tilted weld pose, `hover` = torch 10 mm above the crossing, top-down |
+| `pose` | `weld` | `weld` = tilted weld pose, `hover` = torch 10 mm above the crossing, top-down |
 | `assist` | `false` | Ask for a click on the corner crossing after the scan |
 | `assist_timeout` | 60 s | Wait time for the click |
 | `job_file` | empty | JSON file with the welded crossings across rounds. Empty = no job file. |
@@ -230,7 +230,7 @@ You set these with `-p name:=value` in `LOC_NODE_ARGS`.
 | `order` | `column` | `column` or `row` = snake pattern over the grid, `nearest` = shortest path |
 | `weld_rolls` | `90,0` | Tool turns about the wire axis that the robot tries, in degrees |
 | `weld_standoff` | 0 m | Gap between the wire tip and the bar. 0 = the tip touches the bar. |
-| `transit` | 0.12 m | Distance of the start pose back along the torch axis. The demo uses 0.18. |
+| `transit` | 0.18 m | Distance of the start pose back along the torch axis |
 | `end_pose` | `scan` | Pose at the end of a round: `scan`, `start`, or `none` |
 | `max_tool_speed` | 0.2 m/s | Limit for the tool speed in every move |
 
