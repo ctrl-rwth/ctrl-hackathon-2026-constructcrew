@@ -277,12 +277,18 @@ class LocalizeNode(Node):
         self.pub_report = self.create_publisher(
             String, pipe["localize_report"], LATCHED
         )
+        run_group = MutuallyExclusiveCallbackGroup()
         self.create_service(
-            Trigger,
-            pipe["localize"],
-            self._on_trigger,
-            callback_group=MutuallyExclusiveCallbackGroup(),
+            Trigger, pipe["localize"], self._on_trigger, callback_group=run_group
         )
+        # Operator UI: scan + cage pose only, then the weld visits on their own.
+        self.create_service(
+            Trigger, pipe["localize_scan"], self._on_scan, callback_group=run_group
+        )
+        self.create_service(
+            Trigger, pipe["weld"], self._on_weld, callback_group=run_group
+        )
+        self._scan: dict[str, Any] | None = None  # last scan-only result for `weld`
         self._go = threading.Event()
         self._abort = threading.Event()
         self._in_visit = (
@@ -346,6 +352,11 @@ class LocalizeNode(Node):
         header.stamp = self.get_clock().now().to_msg()
         self.pub_cloud.publish(convert.cloud_msg(cloud.points, header))
         cid, pc = assist_corner(self.model, T_prior)
+        aid = self._job().get("assist_id")
+        if aid is not None:  # chosen in the operator UI
+            cmap = {c.id: c for c in self.model.crossings}
+            if int(aid) in cmap:
+                cid, pc = int(aid), np.asarray(cmap[int(aid)].point, float)
         guess = transform_points(T_prior, pc[None])[0]
         label = self.layer[cid].label if cid in self.layer else str(cid)
         ball = Marker(header=header, ns="assist", id=0, type=Marker.SPHERE)
@@ -358,12 +369,16 @@ class LocalizeNode(Node):
         text.pose.orientation.w = 1.0
         text.scale.z = 0.05
         text.color.r = text.color.g = text.color.b = text.color.a = 1.0
-        text.text = f"click corner crossing {label} (top layer, nearest the robot)"
+        text.text = (
+            f"click crossing {label} (chosen in the UI)"
+            if aid is not None and cid == int(aid)
+            else f"click corner crossing {label} (top layer, nearest the robot)"
+        )
         self.pub_markers.publish(MarkerArray(markers=[ball, text]))
         self._clicked.clear()
         self._go.clear()
         log.warning(
-            f"assist: click corner crossing {label} (id {cid}; magenta ball = the "
+            f"assist: click crossing {label} (id {cid}; magenta ball = the "
             "preset's guess) in the scan cloud with RViz 'Publish Point'; "
             f"`make loc-go` = no click (waiting {p['assist_timeout']:.0f} s)"
         )
@@ -518,8 +533,17 @@ class LocalizeNode(Node):
         self.pub_markers.publish(MarkerArray(markers=[line, text, top]))
 
     def _on_trigger(self, _req: Trigger.Request, res: Trigger.Response):
+        return self._answer(res, self.run)
+
+    def _on_scan(self, _req: Trigger.Request, res: Trigger.Response):
+        return self._answer(res, lambda: self.run(visit=False))
+
+    def _on_weld(self, _req: Trigger.Request, res: Trigger.Response):
+        return self._answer(res, self.weld)
+
+    def _answer(self, res: Trigger.Response, fn: Any) -> Trigger.Response:
         try:
-            report = self.run()
+            report = fn()
         except Exception as exc:  # noqa: BLE001 - report every failure to the caller
             self.get_logger().error(f"localize failed: {exc}")
             res.success, res.message = False, str(exc)
@@ -704,13 +728,59 @@ class LocalizeNode(Node):
         return q
 
     # ------------------------------------------------------------------ run
-    def run(self) -> dict[str, Any]:
+    def run(self, visit: bool | None = None) -> dict[str, Any]:
+        """One round; ``visit`` overrides the ``visit`` parameter (False = scan only)."""
         if not self._run_lock.acquire(blocking=False):
             raise LocalizeError("a localization is already running")
         try:
-            return self._run()
+            return self._run(visit)
         finally:
             self._run_lock.release()
+
+    def weld(self) -> dict[str, Any]:
+        """Weld visits from the last scan-only localization (operator UI)."""
+        if not self._run_lock.acquire(blocking=False):
+            raise LocalizeError("a localization is already running")
+        try:
+            s = self._scan
+            if s is None or not s["loc"].global_pose.ok:
+                raise LocalizeError("no OK localization: localize first")
+            if s["cage"] != self.cage_name or s["job_cage"] != self._job_cage():
+                raise LocalizeError(
+                    "the cage model changed since the scan: localize again"
+                )
+            if s["plan"] != self._job().get("plan"):
+                raise LocalizeError("the plan changed since the scan: localize again")
+            self._abort.clear()
+            self._in_visit = False
+            loc, t0 = s["loc"], time.monotonic()
+            self.moveit.set_objects("cage", self._bars(loc))
+            visits = self._visit(loc, self._q())
+            if s["q_end"] is not None:
+                stopped = self._abort.is_set()
+                self._abort.clear()
+                self.moveit.move_joints(s["q_end"], s["end_label"])
+                if stopped:
+                    self._abort.set()
+            report = self._report(loc, s["views"], [], visits)
+            report["mode"] = "weld"
+            report["timings_s"] = {"visit": time.monotonic() - t0}
+            self.pub_report.publish(String(data=json.dumps(report)))
+            return report
+        finally:
+            self._run_lock.release()
+
+    def _job_cage(self) -> str | None:
+        path = str(self.p["job_file"])
+        if not path or not Path(path).exists():
+            return None
+        return json.loads(Path(path).read_text()).get("cage")
+
+    def _job(self) -> dict[str, Any]:
+        path = str(self.p["job_file"])
+        if not path or not Path(path).exists():
+            return {}
+        return json.loads(Path(path).read_text())
 
     def _envelope(self) -> list:
         fp = self.prior.footprint()
@@ -773,6 +843,10 @@ class LocalizeNode(Node):
     def _crossing_ids(self) -> list[int]:
         from ctrl_weld.cage.grid import weld_split
 
+        plan = self._job().get("plan")
+        if plan:  # chosen in the operator UI
+            known = {c.id for c in self.model.crossings}
+            return [int(i) for i in plan if int(i) in known]
         which = str(self.p["crossings"])
         if which == "weld":
             return weld_split(self.model, layer="top").weld
@@ -780,7 +854,7 @@ class LocalizeNode(Node):
             return [i for i, g in self.layer.items() if g.layer == "top"]
         return [c.id for c in self.model.crossings]
 
-    def _run(self) -> dict[str, Any]:
+    def _run(self, visit: bool | None = None) -> dict[str, Any]:
         p = self.p
         log = self.get_logger()
         t_start = time.monotonic()
@@ -926,7 +1000,7 @@ class LocalizeNode(Node):
         # Visits: straight on from the last survey pose (high above the
         # cage); the as-built bars replace the padded envelope. Otherwise
         # back to the start pose with the envelope still in the scene.
-        visiting = g.ok and bool(p["visit"])
+        visiting = g.ok and (bool(p["visit"]) if visit is None else visit)
         end = str(p["end_pose"])
         q_end = q_center if end == "scan" and q_center is not None else q_start
         end_label = (
@@ -952,7 +1026,17 @@ class LocalizeNode(Node):
                     if stopped:
                         self._abort.set()
 
+        self._scan = {
+            "loc": loc,
+            "views": views,
+            "q_end": q_end if end != "none" else None,
+            "end_label": end_label,
+            "cage": self.cage_name,
+            "job_cage": self._job_cage(),
+            "plan": self._job().get("plan"),
+        }
         report = self._report(loc, views, skipped, visits)
+        report["mode"] = "full" if visiting else "scan"
         report["timings_s"] = {
             "survey": t_survey,
             "compute": t_compute,
@@ -974,6 +1058,8 @@ class LocalizeNode(Node):
                 raise LocalizeError(
                     f"job file {path} is for cage {job.get('cage')!r}, not {self.cage_name!r}"
                 )
+            job.setdefault("done", [])
+            job.setdefault("visits", [])
             return job
         return {"cage": self.cage_name, "done": [], "visits": []}
 

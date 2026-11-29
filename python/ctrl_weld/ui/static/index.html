@@ -6,15 +6,17 @@
 <title>ctrl_weld operator</title>
 <style>
   :root {
-    --bg: #f4f5f7; --panel: #ffffff; --text: #1d2330; --muted: #6b7280; --line: #e3e6ea;
-    --primary: #1f6feb; --danger: #d1242f;
+    --bg: #f4f5f7; --panel: #ffffff; --text: #1d2330; --muted: #6b7280; --line: #e3e6ea; --soft: #eef1f5;
+    --primary: #1f6feb; --danger: #d1242f; --assist: #bf3989;
     --welded: #1a7f37; --notwelded: #cf222e; --unreachable: #9a6700; --planned: #6b7280; --hovered: #0969da;
+    --weld: #1f6feb; --tie: #9aa3af; --none: #d4d8de;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #0f1115; --panel: #171a21; --text: #e6e8ec; --muted: #9aa3af; --line: #2a2f3a;
-      --primary: #388bfd; --danger: #f85149;
+      --bg: #0f1115; --panel: #171a21; --text: #e6e8ec; --muted: #9aa3af; --line: #2a2f3a; --soft: #1f242d;
+      --primary: #388bfd; --danger: #f85149; --assist: #f778ba;
       --welded: #3fb950; --notwelded: #f85149; --unreachable: #d29922; --planned: #8b949e; --hovered: #58a6ff;
+      --weld: #388bfd; --tie: #6e7681; --none: #30363d;
     }
   }
   * { box-sizing: border-box; }
@@ -23,58 +25,70 @@
          display: flex; flex-direction: column; }
   header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px;
            background: var(--panel); border-bottom: 1px solid var(--line); }
-  header h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 600; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
   .pill { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--line); }
   .pill.busy { color: var(--primary); border-color: var(--primary); }
   .pill.off { color: var(--danger); border-color: var(--danger); }
   .spacer { flex: 1; }
-  button { font: inherit; font-weight: 600; border: 0; border-radius: 8px; padding: 10px 22px; cursor: pointer; color: #fff; }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 8px; padding: 10px 20px; cursor: pointer;
+           color: #fff; background: var(--primary); }
   button:disabled { opacity: .4; cursor: not-allowed; }
-  #localize { background: var(--primary); }
+  button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); padding: 6px 12px; font-weight: 500; }
+  button.ghost.on { border-color: var(--primary); color: var(--primary); }
   #stop { background: var(--danger); }
-  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); }
+
+  .steps { display: flex; padding: 0 8px; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; }
+  .step { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: transparent; color: var(--muted);
+          border-radius: 0; border-bottom: 3px solid transparent; font-weight: 500; white-space: nowrap; }
+  .step .num { width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+               border: 2px solid var(--line); font-weight: 700; font-size: 13px; color: var(--muted); }
+  .step .txt { display: flex; flex-direction: column; text-align: left; line-height: 1.2; }
+  .step .txt b { color: var(--text); font-weight: 600; }
+  .step .txt small { font-size: 12px; }
+  .step.done .num { background: var(--welded); border-color: var(--welded); color: #fff; }
+  .step.warn .num { border-color: var(--unreachable); color: var(--unreachable); }
+  .step.open { border-bottom-color: var(--primary); }
+  .step.open:not(.done) .num { border-color: var(--primary); color: var(--primary); }
+  .arrow { align-self: center; color: var(--muted); padding: 0 2px; }
+
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 3fr) minmax(340px, 2fr); }
   #twin { border: 0; width: 100%; height: 100%; background: #000; }
   aside { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
-  .status { padding: 12px 16px; border-bottom: 1px solid var(--line); }
-  .status .act { color: var(--muted); font-size: 13px; margin-top: 4px; word-break: break-word; }
+  .pane { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; }
+  .pane[hidden] { display: none; }
+  .card { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .card h2 { font-size: 13px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }
+  .card p { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 13px; }
+  .kv span:nth-child(odd) { color: var(--muted); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row input { font: inherit; max-width: 100%; }
+  .msg { font-size: 13px; margin-top: 8px; }
+  .msg.err { color: var(--danger); } .msg.ok { color: var(--welded); }
+  .big { font-size: 18px; font-weight: 700; }
+  .big.OK { color: var(--welded); } .big.AMBIGUOUS, .big.FAILED { color: var(--unreachable); }
+  .act { color: var(--muted); font-size: 12px; word-break: break-word; }
+  .view { flex: 1; min-height: 220px; padding: 8px 12px 12px; }
+  .view svg { width: 100%; height: 100%; display: block; touch-action: manipulation; }
+  .view svg circle.pick { cursor: pointer; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--muted); padding: 8px 16px 0; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 4px; vertical-align: middle; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
   .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
-          border: 1px solid var(--line); background: transparent; color: var(--text); font-weight: 500; font-size: 13px; padding: 4px 10px; }
+          border: 1px solid var(--line); background: transparent; color: var(--text); font-weight: 500; font-size: 13px; }
   .chip.on { border-color: var(--text); }
-  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
-  .list { flex: 1; overflow: auto; }
+  .list { flex: 1; overflow: auto; min-height: 120px; }
   table { width: 100%; border-collapse: collapse; }
   th, td { text-align: left; padding: 6px 16px; border-bottom: 1px solid var(--line); }
   th { position: sticky; top: 0; background: var(--panel); color: var(--muted); font-weight: 600; font-size: 12px; }
   td.reason { color: var(--muted); font-size: 13px; }
-  .s-welded { --c: var(--welded); }
-  .s-unreachable { --c: var(--unreachable); } .s-planned { --c: var(--planned); } .s-hovered { --c: var(--hovered); }
-  .s-notwelded { --c: var(--notwelded); }
-  .tag { display: inline-flex; align-items: center; gap: 6px; }
+  .s-welded { --c: var(--welded); } .s-notwelded { --c: var(--notwelded); } .s-unreachable { --c: var(--unreachable); }
+  .s-planned { --c: var(--planned); } .s-hovered { --c: var(--hovered); }
   .tag .dot, .chip .dot { background: var(--c); }
-  .msg { color: var(--danger); padding: 0 16px 8px; font-size: 13px; }
-  .msg.ok { color: var(--welded); }
-  .tabs { display: flex; border-bottom: 1px solid var(--line); }
-  .tab { flex: 1; background: transparent; color: var(--muted); border-radius: 0; padding: 10px 8px;
-         border-bottom: 2px solid transparent; font-weight: 600; }
-  .tab.on { color: var(--text); border-bottom-color: var(--primary); }
-  .pane { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-  .pane[hidden] { display: none; }
-  .card { padding: 12px 16px; border-bottom: 1px solid var(--line); }
-  .card h2 { font-size: 13px; margin: 0 0 6px; color: var(--muted); font-weight: 600; }
-  .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 13px; }
-  .kv span:nth-child(odd) { color: var(--muted); }
-  .upload { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .upload input { font: inherit; max-width: 100%; }
-  #uploadBtn { background: var(--primary); padding: 8px 16px; }
-  .view { flex: 1; min-height: 180px; padding: 8px 16px 16px; }
-  .view svg { width: 100%; height: 100%; display: block; }
-  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); padding: 0 16px; }
-  .legend .dot { margin-right: 4px; }
   @media (max-width: 900px) {
-    main { grid-template-columns: 1fr; grid-template-rows: 55vh auto; }
+    main { grid-template-columns: 1fr; grid-template-rows: 45vh auto; }
     aside { border-left: 0; border-top: 1px solid var(--line); }
-    .list { max-height: none; }
+    .step .txt small { display: none; }
   }
 </style>
 </head>
@@ -83,21 +97,20 @@
   <h1>ctrl_weld</h1>
   <span id="pill" class="pill">connecting</span>
   <span class="spacer"></span>
-  <button id="localize" disabled>Localize</button>
-  <button id="stop" disabled>Stop</button>
+  <button id="stop" disabled title="Stop after the current crossing">Stop</button>
 </header>
+<nav class="steps">
+  <button class="step" data-pane="model"><span class="num">1</span><span class="txt"><b>Model</b><small id="st-model">upload IFC</small></span></button>
+  <span class="arrow">›</span>
+  <button class="step" data-pane="plan"><span class="num">2</span><span class="txt"><b>Plan</b><small id="st-plan">choose crossings</small></span></button>
+  <span class="arrow">›</span>
+  <button class="step" data-pane="localize"><span class="num">3</span><span class="txt"><b>Localize</b><small id="st-localize">scan the cage</small></span></button>
+  <span class="arrow">›</span>
+  <button class="step" data-pane="weld"><span class="num">4</span><span class="txt"><b>Weld</b><small id="st-weld">weld the plan</small></span></button>
+</nav>
 <main>
   <iframe id="twin" title="3D twin"></iframe>
   <aside>
-    <div class="status">
-      <div id="last">No round yet.</div>
-      <div id="activity" class="act"></div>
-    </div>
-    <div id="error" class="msg" hidden></div>
-    <nav class="tabs">
-      <button class="tab" data-pane="model">1 Model</button>
-      <button class="tab" data-pane="weld">2 Weld</button>
-    </nav>
     <section id="pane-model" class="pane">
       <div class="card">
         <h2>Cage model</h2>
@@ -105,20 +118,76 @@
       </div>
       <div class="card">
         <h2>Load an IFC file</h2>
-        <div class="upload">
+        <div class="row">
           <input id="ifcFile" type="file" accept=".ifc">
           <button id="uploadBtn" disabled>Upload</button>
         </div>
-        <div id="uploadMsg" class="msg" hidden style="padding: 8px 0 0"></div>
+        <div id="uploadMsg" class="msg" hidden></div>
       </div>
       <div class="legend">
-        <span><span class="dot" style="background: var(--hovered)"></span>robot welds</span>
-        <span><span class="dot" style="background: var(--planned)"></span>workers tie</span>
-        <span><span class="dot" style="background: var(--line)"></span>untouched</span>
+        <span><span class="dot" style="background: var(--weld)"></span>robot welds (default)</span>
+        <span><span class="dot" style="background: var(--tie)"></span>workers tie</span>
+        <span><span class="dot" style="background: var(--none)"></span>untouched</span>
       </div>
-      <div class="view"><svg id="topView" role="img" aria-label="Top view of the cage"></svg></div>
+      <div class="view"><svg id="modelView" role="img" aria-label="Top view of the cage"></svg></div>
     </section>
+
+    <section id="pane-plan" class="pane" hidden>
+      <div class="card">
+        <h2>What a tap does</h2>
+        <div class="row">
+          <button class="ghost on" id="modeWeld">Weld crossings</button>
+          <button class="ghost" id="modeAssist">Assist crossing</button>
+        </div>
+        <p id="modeHelp" style="margin-top:8px"></p>
+        <div class="row" id="presets">
+          <button class="ghost" data-p="default">Default</button>
+          <button class="ghost" data-p="other">Other checkerboard</button>
+          <button class="ghost" data-p="inner">All inner</button>
+          <button class="ghost" data-p="all">All</button>
+          <button class="ghost" data-p="clear">Clear</button>
+        </div>
+      </div>
+      <div class="legend">
+        <span><span class="dot" style="background: var(--weld)"></span>weld</span>
+        <span><span class="dot" style="background: var(--none)"></span>skip</span>
+        <span><span class="dot" style="background: var(--welded)"></span>welded already</span>
+        <span><span class="dot" style="border: 2px solid var(--assist)"></span>assist crossing</span>
+      </div>
+      <div class="view"><svg id="planView" role="img" aria-label="Plan: tap crossings"></svg></div>
+      <div class="card">
+        <div class="row">
+          <button id="savePlan">Save plan</button>
+          <span id="planCount" class="act"></span>
+        </div>
+        <div id="planMsg" class="msg" hidden></div>
+      </div>
+    </section>
+
+    <section id="pane-localize" class="pane" hidden>
+      <div class="card">
+        <h2>Localize the cage</h2>
+        <p>The robot moves to the three scan poses and finds the cage. It does not weld.</p>
+        <p id="assistHint"></p>
+        <button id="scanBtn" disabled>Scan and localize</button>
+        <div id="scanMsg" class="msg" hidden></div>
+      </div>
+      <div class="card">
+        <h2>Result</h2>
+        <div id="locResult" class="big">Not localized yet</div>
+        <div id="locDetail" class="act"></div>
+      </div>
+      <div class="card"><h2>Robot</h2><div id="activity1" class="act"></div></div>
+    </section>
+
     <section id="pane-weld" class="pane" hidden>
+      <div class="card">
+        <h2>Weld the plan</h2>
+        <p>The robot goes to each planned crossing that is not welded yet. Stop finishes the current crossing first.</p>
+        <button id="weldBtn" disabled>Start welding</button>
+        <div id="weldMsg" class="msg" hidden></div>
+        <div id="activity2" class="act" style="margin-top:8px"></div>
+      </div>
       <div id="chips" class="chips"></div>
       <div class="list">
         <table>
@@ -131,110 +200,172 @@
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const cls = (s) => "s-" + s.replace(" ", "");
-let filter = null, rerunSet = false, modelSource = null, busy = false;
+let st = null, view = null, plan = null, picked = new Set(), assistId = null, dirty = false;
+let mode = "weld", filter = null, rerunSet = false, pane = "model", loadingModel = false;
 
-function showPane(name) {
-  document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.pane === name));
+function show(name) {
+  pane = name;
+  document.querySelectorAll(".step").forEach((b) => b.classList.toggle("open", b.dataset.pane === name));
   document.querySelectorAll(".pane").forEach((p) => p.hidden = p.id !== "pane-" + name);
   try { localStorage.setItem("pane", name); } catch (e) {}
+  if (name === "plan") drawPlan();
 }
-document.querySelectorAll(".tab").forEach((b) => b.onclick = () => showPane(b.dataset.pane));
-let startPane = "weld";
-try { startPane = localStorage.getItem("pane") || "weld"; } catch (e) {}
-showPane(startPane);
+document.querySelectorAll(".step").forEach((b) => b.onclick = () => show(b.dataset.pane));
+try { pane = localStorage.getItem("pane") || "model"; } catch (e) {}
+
+function msg(id, text, ok) { const m = $(id); m.hidden = !text; m.textContent = text || ""; m.className = "msg " + (ok ? "ok" : "err"); }
+async function post(path, body) { return (await fetch(path, {method: "POST", body})).json(); }
+
+// Top views: cage x to the right, cage y up.
+function frame(svg) {
+  const [x0, y0, x1, y1] = view.extent, pad = 0.05;
+  svg.setAttribute("viewBox", `0 0 ${(x1 - x0 + 2 * pad).toFixed(4)} ${(y1 - y0 + 2 * pad).toFixed(4)}`);
+  return [(x) => (x - x0 + pad).toFixed(4), (y) => (y1 - y + pad).toFixed(4)];
+}
+function barsSvg(X, Y) {
+  const line = (b, c, w) => `<polyline points="${b.xy.map(([x, y]) => X(x) + "," + Y(y)).join(" ")}" fill="none" stroke="${c}" stroke-width="${w}"/>`;
+  return view.bars.filter((b) => !b.top).map((b) => line(b, "var(--line)", 0.006)).join("") +
+         view.bars.filter((b) => b.top).map((b) => line(b, "var(--muted)", 0.008)).join("");
+}
+function drawModel() {
+  const svg = $("modelView"), [X, Y] = frame(svg);
+  const color = {weld: "var(--weld)", tie: "var(--tie)", none: "var(--none)"};
+  svg.innerHTML = barsSvg(X, Y) + view.crossings.map((c) =>
+    `<circle cx="${X(c.x)}" cy="${Y(c.y)}" r="${c.plan === "weld" ? 0.016 : 0.011}" fill="${color[c.plan]}"><title>${esc(c.label)}: ${c.plan}</title></circle>`).join("");
+}
+function drawPlan() {
+  if (!view || !plan) return;
+  const svg = $("planView"), [X, Y] = frame(svg), done = new Set(plan.done);
+  svg.innerHTML = barsSvg(X, Y) + view.crossings.map((c) => {
+    const fill = done.has(c.id) ? "var(--welded)" : picked.has(c.id) ? "var(--weld)" : "var(--none)";
+    const ring = c.id === assistId ? `<circle cx="${X(c.x)}" cy="${Y(c.y)}" r="0.032" fill="none" stroke="var(--assist)" stroke-width="0.01"/>` : "";
+    return ring + `<circle class="pick" data-id="${c.id}" cx="${X(c.x)}" cy="${Y(c.y)}" r="0.019" fill="${fill}"><title>${esc(c.label)} (id ${c.id})</title></circle>`;
+  }).join("");
+  svg.querySelectorAll("circle.pick").forEach((el) => el.onclick = () => {
+    const id = +el.dataset.id;
+    if (mode === "assist") assistId = assistId === id ? null : id;
+    else picked.has(id) ? picked.delete(id) : picked.add(id);
+    dirty = true; drawPlan();
+  });
+  const a = view.crossings.find((c) => c.id === assistId);
+  $("planCount").textContent = `${picked.size} to weld · assist: ${a ? a.label : "nearest corner (automatic)"}` + (dirty ? " · not saved" : "");
+}
+function setMode(m) {
+  mode = m;
+  $("modeWeld").classList.toggle("on", m === "weld"); $("modeAssist").classList.toggle("on", m === "assist");
+  $("modeHelp").textContent = m === "weld"
+    ? "Tap a crossing to weld it or to skip it."
+    : "Tap the crossing that you will click in RViz after the scan. A corner crossing near the robot is the easiest to find. Tap it again to go back to the automatic corner.";
+}
+$("modeWeld").onclick = () => setMode("weld");
+$("modeAssist").onclick = () => setMode("assist");
+document.querySelectorAll("#presets button").forEach((b) => b.onclick = () => {
+  const by = (f) => new Set(view.crossings.filter(f).map((c) => c.id));
+  picked = {default: new Set(plan.default), other: by((c) => c.plan === "none"), inner: by((c) => c.plan !== "tie"),
+            all: by(() => true), clear: new Set()}[b.dataset.p];
+  dirty = true; drawPlan();
+});
+$("savePlan").onclick = async () => {
+  const out = await post("/api/upload/plan", JSON.stringify({plan: [...picked], assist_id: assistId}));
+  msg("planMsg", out.message, out.ok);
+  if (out.ok) { await loadPlan(); poll(); }
+};
 
 async function loadModel() {
-  const v = await (await fetch("/api/model")).json();
-  const s = v.summary;
-  $("modelInfo").innerHTML = [
-    ["File", v.source], ["Bars", `${s.bars} (${s.diameters_mm.join(", ")} mm)`],
-    ["Size", s.size_m.map((x) => x.toFixed(2)).join(" × ") + " m"],
-    ["Crossings", `${s.crossings} (${s.top_crossings} on the top layer)`],
-    ["Default plan", `robot welds ${s.weld}, workers tie ${s.tie}`],
-  ].map(([k, x]) => `<span>${k}</span><span>${esc(x)}</span>`).join("");
-  const [x0, y0, x1, y1] = v.extent, pad = 0.05, w = x1 - x0 + 2 * pad, h = y1 - y0 + 2 * pad;
-  // cage x to the right, cage y up (SVG y is down)
-  const X = (x) => (x - x0 + pad).toFixed(4), Y = (y) => (y1 - y + pad).toFixed(4);
-  const color = {weld: "var(--hovered)", tie: "var(--planned)", none: "var(--line)"};
-  $("topView").setAttribute("viewBox", `0 0 ${w.toFixed(4)} ${h.toFixed(4)}`);
-  $("topView").innerHTML =
-    v.bars.filter((b) => !b.top).map((b) => `<polyline points="${b.xy.map(([x, y]) => X(x) + "," + Y(y)).join(" ")}" fill="none" stroke="var(--line)" stroke-width="0.006"/>`).join("") +
-    v.bars.filter((b) => b.top).map((b) => `<polyline points="${b.xy.map(([x, y]) => X(x) + "," + Y(y)).join(" ")}" fill="none" stroke="var(--muted)" stroke-width="0.008"/>`).join("") +
-    v.crossings.map((c) => `<circle cx="${X(c.x)}" cy="${Y(c.y)}" r="${c.plan === "weld" ? 0.016 : 0.011}" fill="${color[c.plan]}"><title>${esc(c.label)} (id ${c.id}): ${c.plan}</title></circle>`).join("");
-  modelSource = v.source;
+  if (loadingModel) return;
+  loadingModel = true;
+  try {
+    view = await (await fetch("/api/model")).json();
+    const s = view.summary;
+    $("modelInfo").innerHTML = [
+      ["File", view.source], ["Bars", `${s.bars} (${s.diameters_mm.join(", ")} mm)`],
+      ["Size", s.size_m.map((x) => x.toFixed(2)).join(" × ") + " m"],
+      ["Crossings", `${s.crossings}, ${s.top_crossings} on the top layer`],
+      ["Default plan", `robot welds ${s.weld}, workers tie ${s.tie}`],
+    ].map(([k, x]) => `<span>${k}</span><span>${esc(x)}</span>`).join("");
+    drawModel();
+    await loadPlan();
+  } finally { loadingModel = false; }
+}
+async function loadPlan() {
+  plan = await (await fetch("/api/plan")).json();
+  picked = new Set(plan.plan); assistId = plan.assist_id; dirty = false;
+  drawPlan();
 }
 
-$("ifcFile").onchange = () => { $("uploadBtn").disabled = !$("ifcFile").files.length || busy; };
+$("ifcFile").onchange = () => { $("uploadBtn").disabled = !$("ifcFile").files.length || (st && st.busy); };
 $("uploadBtn").onclick = async () => {
   const f = $("ifcFile").files[0];
   if (!f) return;
-  const m = $("uploadMsg");
-  m.hidden = false; m.className = "msg"; m.textContent = "Reading " + f.name + " ...";
+  msg("uploadMsg", "Reading " + f.name + " ...", true);
   $("uploadBtn").disabled = true;
   try {
-    const r = await fetch("/api/upload/ifc?filename=" + encodeURIComponent(f.name), {method: "POST", body: f});
-    const out = await r.json();
-    m.className = out.ok ? "msg ok" : "msg";
-    m.textContent = out.ok ? `${out.message}: ${out.summary.bars} bars, ${out.summary.crossings} crossings` : out.message;
+    const out = await post("/api/upload/ifc?filename=" + encodeURIComponent(f.name), f);
+    msg("uploadMsg", out.ok ? `${out.message}: ${out.summary.bars} bars, ${out.summary.crossings} crossings` : out.message, out.ok);
     if (out.ok) { await loadModel(); poll(); }
-  } catch (e) { m.textContent = "Upload failed: " + e.message; }
-  $("uploadBtn").disabled = !$("ifcFile").files.length || busy;
+  } catch (e) { msg("uploadMsg", "Upload failed: " + e.message); }
 };
+$("scanBtn").onclick = async () => { const o = await post("/api/scan"); msg("scanMsg", o.ok ? "" : o.message); poll(); };
+$("weldBtn").onclick = async () => { const o = await post("/api/weld"); msg("weldMsg", o.ok ? "" : o.message); poll(); };
+$("stop").onclick = () => post("/api/stop").then(poll);
 
-function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c])); }
-
-function render(st) {
+function stepClass(id, done, warn) {
+  const b = document.querySelector(`.step[data-pane="${id}"]`);
+  b.classList.toggle("done", !!done); b.classList.toggle("warn", !!warn && !done);
+  b.querySelector(".num").textContent = done ? "✓" : {model: 1, plan: 2, localize: 3, weld: 4}[id];
+}
+function render() {
   if (!rerunSet && st.rerun) {
     const h = location.hostname;
     $("twin").src = `http://${h}:${st.rerun.web_port}/?url=ws://${h}:${st.rerun.ws_port}`;
     rerunSet = true;
   }
+  if (!view || st.model.source !== view.source) loadModel();
   const pill = $("pill");
   if (!st.connected) { pill.textContent = "localize node offline"; pill.className = "pill off"; }
-  else if (st.busy) { pill.textContent = "running"; pill.className = "pill busy"; }
+  else if (st.task) { pill.textContent = st.task === "scan" ? "localizing" : "welding"; pill.className = "pill busy"; }
   else { pill.textContent = "ready"; pill.className = "pill"; }
-  $("localize").disabled = !st.connected || st.busy;
-  busy = st.busy;
-  $("uploadBtn").disabled = !$("ifcFile").files.length || busy;
-  if (st.model && st.model.source !== modelSource) loadModel();
   $("stop").disabled = !st.busy;
 
-  const l = st.last;
-  $("last").textContent = l ? `Last round: ${l.status}` + (l.score != null ? ` (score ${l.score.toFixed(2)}, margin ${l.margin.toFixed(2)})` : "") + (l.message ? ` — ${l.message}` : "") : "No round yet.";
-  $("activity").textContent = st.activity || "";
+  const s = st.steps, loc = st.localization;
+  stepClass("model", s.model); $("st-model").textContent = st.model.source;
+  stepClass("plan", s.plan); $("st-plan").textContent = s.plan ? `${st.plan.count} crossings` : "default, not saved";
+  stepClass("localize", s.localize === "OK", !!s.localize);
+  $("st-localize").textContent = st.task === "scan" ? "running ..." : s.localize || "not localized";
+  stepClass("weld", s.weld);
+  $("st-weld").textContent = st.task === "weld" ? `welding, ${st.counts.welded} / ${st.plan.count}` : `${st.counts.welded} / ${st.plan.count} welded`;
 
-  const total = st.rows.length;
+  $("uploadBtn").disabled = !$("ifcFile").files.length || st.busy;
+  $("savePlan").disabled = st.busy;
+  $("scanBtn").disabled = !st.connected || st.busy;
+  $("weldBtn").disabled = !st.connected || st.busy || !(loc && loc.status === "OK");
+  $("assistHint").textContent = `With assist:=true the robot waits after the scan: click crossing ${st.plan.assist || "(the nearest corner, shown in RViz)"} in RViz with Publish Point.`;
+  $("locResult").textContent = st.task === "scan" ? "Localizing ..." : loc ? loc.status : "Not localized yet";
+  $("locResult").className = "big " + (loc && st.task !== "scan" ? loc.status : "");
+  $("locDetail").textContent = loc && loc.score != null ? `score ${loc.score.toFixed(2)}, margin ${loc.margin.toFixed(2)}` + (loc.message ? ` (${loc.message})` : "") : "";
+  if (st.error) msg(st.error.startsWith("weld") ? "weldMsg" : "scanMsg", st.error);
+  $("activity1").textContent = $("activity2").textContent = st.activity || "";
+
   const order = ["planned", "welded", "not welded", "unreachable", "hovered"];
-  $("chips").innerHTML = `<button class="chip ${filter === null ? "on" : ""}" data-f="">All ${total}</button>` +
-    order.filter((s) => st.counts[s]).map((s) =>
-      `<button class="chip ${cls(s)} ${filter === s ? "on" : ""}" data-f="${s}"><span class="dot"></span>${s} ${st.counts[s]}</button>`).join("");
-  document.querySelectorAll(".chip").forEach((b) => b.onclick = () => { filter = b.dataset.f || null; render(st); });
-
+  $("chips").innerHTML = `<button class="chip ${filter === null ? "on" : ""}" data-f="">All ${st.rows.length}</button>` +
+    order.filter((x) => st.counts[x]).map((x) =>
+      `<button class="chip ${cls(x)} ${filter === x ? "on" : ""}" data-f="${x}"><span class="dot"></span>${x} ${st.counts[x]}</button>`).join("");
+  document.querySelectorAll(".chip").forEach((b) => b.onclick = () => { filter = b.dataset.f || null; render(); });
   $("rows").innerHTML = st.rows.filter((r) => !filter || r.state === filter).map((r) =>
     `<tr><td>${esc(r.label)}</td><td>${r.id}</td><td><span class="tag ${cls(r.state)}"><span class="dot"></span>${r.state}</span></td><td class="reason">${esc(r.reason)}</td></tr>`).join("");
 }
-
 async function poll() {
   try {
     const r = await fetch("/api/state");
-    const st = await r.json();
-    if (st.error) throw new Error(st.error);
-    $("error").hidden = true;
-    render(st);
-  } catch (e) {
-    $("error").textContent = "UI server: " + e.message; $("error").hidden = false;
-  }
+    st = await r.json();
+    if (!r.ok) throw new Error(st.error || r.status);
+    render();
+  } catch (e) { $("pill").textContent = "UI server: " + e.message; $("pill").className = "pill off"; }
 }
-
-async function act(name) {
-  const r = await fetch("/api/" + name, {method: "POST"});
-  const out = await r.json();
-  if (!out.ok) { $("error").textContent = out.message || "failed"; $("error").hidden = false; }
-  poll();
-}
-$("localize").onclick = () => act("localize");
-$("stop").onclick = () => act("stop");
+setMode("weld");
+show(pane);
 poll();
 setInterval(poll, 1000);
 </script>

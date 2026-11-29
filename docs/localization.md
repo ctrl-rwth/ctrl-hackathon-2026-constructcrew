@@ -144,23 +144,24 @@ Terminal 1 can stay open for all rounds. To start with an empty job file, use a 
 
 ### 5.2a Operator web UI (optional)
 
-The web UI shows the 3D twin, a Localize button, a Stop button, and the list of planned crossings with their state. It does the same as `make localize` and `make loc-abort` in terminal 3.
+The web UI guides you through four steps. The step bar at the top shows which steps are done. The 3D twin is on the left.
 
-1. In terminal 3, start the UI with the same job file as the localize node:
+1. Model: the UI shows the cage model of the job and a top view. To load a cage, select an IFC file and push Upload. The UI saves the file in `/ws/data/models` and writes it into the job file. `docs/ST1000_ctrl_weld.ifc` is the ST1000 cage.
+2. Plan: tap the crossings that the robot must weld. The buttons Default, Other checkerboard, All inner, All, and Clear give a start. Select Assist crossing and tap the crossing that you will click in RViz after the scan. Push Save plan.
+3. Localize: push Scan and localize. The robot scans and finds the cage, but it does not weld. With `assist:=true`, click the assist crossing in RViz when terminal 2 asks for it.
+4. Weld: when step 3 shows OK, push Start welding. The robot welds the planned crossings that are not welded yet. The list shows each crossing as planned, welded, not welded, or unreachable, with the reason.
 
-   ```
-   make ui UI_ARGS="-p job_file:=/ws/data/jobs/demo.json"
-   ```
+Stop (top right) stops after the current crossing, as `make loc-abort`.
 
-2. Open http://localhost:8090 in a browser. On a tablet in the same network, use the IP address of the PC instead of `localhost`.
-3. Push Localize to start a round. Push Stop to stop after the current crossing (as `make loc-abort`).
+The plan and the model are in the job file, so they stay after a restart. If you change the plan or the model after a scan, step 4 asks you to localize again. A job file that has welded crossings for another model is not changed by an upload. Use a new job file in that case.
 
-The page has two steps:
+To run the UI, start terminal 1 and terminal 2 as in 5.2. Then, in terminal 3:
 
-- 1 Model: shows the cage model of the job and a top view of it. To load another cage, select an IFC file and push Upload. The UI saves the file in `/ws/data/models`, reads it, and writes it into the job file. At the next round the localize node uses that model. A job file that already has welded crossings for another model is not changed. Use a new job file in that case.
-- 2 Weld: the list of planned crossings.
+```
+make ui UI_ARGS="-p job_file:=/ws/data/jobs/demo.json"
+```
 
-The list shows each planned crossing as planned, welded, not welded, or unreachable, with the reason. Crossings that the job file lists as welded stay welded. The click for `assist:=true` is still done in RViz.
+Open http://localhost:8090. On a tablet in the same network, use the IP address of the PC instead of `localhost`. Use the same `job_file` in terminal 2 and terminal 3.
 
 ### 5.3 Run a round
 
