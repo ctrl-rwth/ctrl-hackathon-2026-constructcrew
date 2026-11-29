@@ -40,7 +40,9 @@ real:
   # say 20). If the controller runs 20 again, go back to 0.3142 / 0.35
   # (18 deg/s, 20 deg/s^2) and lin_acc_scaling 0.07: at 35 deg/s vs RAPID 20
   # the robot lagged > 5 deg and the driver stopped (2026-11-29).
-  max_joint_velocity: 0.6109     # rad/s (35 deg/s)
+  # The earlier 5 deg lag stop at 35 deg/s was with RAPID still at 20 (the
+  # pendant edit had been reverted). Operator: 38 deg/s with RAPID 40.
+  max_joint_velocity: 0.6632     # rad/s (38 deg/s)
   max_joint_acceleration: 1.0472 # rad/s^2 (60 deg/s^2)
 
 # Pose of base_link in world (robot base mounting face = stand top, under the base centre) [m, rad].
