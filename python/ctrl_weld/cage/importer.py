@@ -17,8 +17,11 @@ conventions, no Rhino reader needed):
 3. every crossing sphere centre is assigned to the two nearest bars; the
    crossing frame (tangents, normal, contact point) comes from the closest
    points of the two bar centrelines, following the generator convention:
-   ``bar_ids = (inner, outer)``, ``normal`` points outward (away from the cage
-   centre) and ``point`` is the touching point of the two bar surfaces.
+   ``bar_ids = (inner, outer)``, ``normal`` points outward and ``point`` is
+   the touching point of the two bar surfaces. Outward is the side of the
+   crossing with no bars in front of it (:func:`free_side`), so it is right on
+   concave faces too (the riser of a stepped cage); only when both or neither
+   side is free does it fall back to "away from the cage centre".
 
 Cage frame of the result (same as the generator): x along the longest
 horizontal extent of the bars, y across, z up; origin at the centre of the
@@ -224,9 +227,40 @@ def snap_diameter(radius: float, step: float = 0.002) -> float:
 # --------------------------------------------------------------------------- #
 # Crossings
 # --------------------------------------------------------------------------- #
+def bar_samples(bars: list[Bar], step: float = 0.005) -> NDArray[np.float64]:
+    """Points along all bar centrelines, at most ``step`` [m] apart."""
+    out = []
+    for bar in bars:
+        for a, b in zip(bar.points[:-1], bar.points[1:], strict=True):
+            n = max(1, int(np.ceil(np.linalg.norm(b - a) / step)))
+            out.append(a + np.linspace(0.0, 1.0, n, endpoint=False)[:, None] * (b - a))
+        out.append(bar.points[-1:])
+    return np.vstack(out)
+
+
+def free_side(
+    point: NDArray[np.float64], n: NDArray[np.float64], samples: NDArray[np.float64],
+    *, near: float = 0.03, tol: float = 0.02,
+) -> int:  # fmt: skip
+    """+1 / -1: the only side (along +n / -n) with no bar in front of ``point``.
+
+    A side is blocked when some bar point lies more than ``near`` [m] away
+    along that direction and within ``tol`` [m] of the line through ``point``.
+    0 when both or neither side is free.
+    """
+    d = samples - point
+    t = d @ n
+    perp = np.linalg.norm(d - t[:, None] * n, axis=1) < tol
+    plus, minus = bool(np.any(perp & (t > near))), bool(np.any(perp & (t < -near)))
+    if plus == minus:
+        return 0
+    return -1 if plus else 1
+
+
 def _crossing_at(
-    point: NDArray[np.float64], bars: list[Bar], centre: NDArray[np.float64]
-) -> tuple[int, int, NDArray, NDArray, NDArray, NDArray, float]:
+    point: NDArray[np.float64], bars: list[Bar], centre: NDArray[np.float64],
+    samples: NDArray[np.float64] | None = None,
+) -> tuple[int, int, NDArray, NDArray, NDArray, NDArray, float]:  # fmt: skip
     """Two nearest bars at ``point`` and their contact frame.
 
     Returns ``(i_inner, i_outer, contact point, dir_inner, dir_outer, normal,
@@ -255,8 +289,10 @@ def _crossing_at(
     cr = np.cross(dir_a, dir_b)
     n = unit(cr) if np.linalg.norm(cr) > 1e-6 else unit(r.q - r.p)
     mid = 0.5 * (r.p + r.q)
-    if float(n @ (mid - centre)) < 0:  # outward from the cage centre
-        n = -n
+    side = free_side(mid, n, samples) if samples is not None else 0
+    if side == 0:  # fallback: outward from the cage centre
+        side = 1 if float(n @ (mid - centre)) >= 0 else -1
+    n = side * n
     # Inner bar = the one further back along the outward normal.
     if float((r.q - r.p) @ n) < 0:
         i, j, a, b, dir_a, dir_b = j, i, b, a, dir_b, dir_a
@@ -361,10 +397,11 @@ def build_cage_from_chains(
     ]
     centre = np.zeros(3)
     centre[2] = extent[2] / 2
+    samples = bar_samples(bars)
     crossings: list[Crossing] = []
     gaps, offsets = [], []
     for k, cp in enumerate(to_cage(crossing_points).reshape(-1, 3)):
-        i, j, point, da, db, n, gap = _crossing_at(cp, bars, centre)
+        i, j, point, da, db, n, gap = _crossing_at(cp, bars, centre, samples)
         if abs(gap) > crossing_tol:
             raise ValueError(
                 f"crossing {k} at {cp.round(4).tolist()}: nearest bars {i}, {j} "

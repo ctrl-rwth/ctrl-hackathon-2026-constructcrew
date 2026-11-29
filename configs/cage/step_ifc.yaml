@@ -1,0 +1,32 @@
+# Stepped test cage from IFC (assets/cages/STEP.ifc, written by
+# `make ifc-step` = python -m ctrl_weld.cage.stepped). Not a cuboid: the top
+# steps up 0.3 m half way along x, with a riser face in between. Built like
+# ST1000 (12 mm closed loops). It tests the parts the cuboid cannot: crossings
+# inferred on two top levels and a vertical riser, the face split
+# (top, top#2, bottom, -x) and outward normals on a concave face.
+# Units: metres, radians. Cage frame: x along the long side, z up.
+type: ifc
+
+model:
+  path: assets/cages/STEP.ifc    # repo-relative or absolute; units from the file
+  crossing_tol: 0.005            # [m] max |centreline gap - (r_a + r_b)| at a crossing
+  min_crossing_angle_deg: 30.0   # [deg] smaller bar angles are laps, not crossings
+
+# What ctrl_weld.cage.stepped builds with its defaults; the import fails otherwise.
+expect:
+  crossings: 385                 # high top 88 + low top 88 + bottom 176 + riser 33
+  bars: 30                       # 16 transverse + 11 longitudinal loops + 3 riser bars
+  diameters_mm: {"12": 30}
+
+# Same placement and seeded states as st1000_ifc.yaml.
+placement:
+  xyz: [1.17, 0.0, -0.385]       # [m] world (robot base) frame
+  rpy: [0.0, 0.0, 0.0]           # [rad]
+states:
+  pattern: corners               # corners | random | checker
+  tied_fraction: 0.10
+  welded_fraction: 0.0
+ties:
+  styles: {snap: 0.5, saddle: 0.5}
+  wire_radius: 0.0007            # [m]
+  pigtail_length: [0.012, 0.025] # [m]
