@@ -218,14 +218,14 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const cls = (s) => "s-" + s.replace(" ", "");
 let st = null, view = null, plan = null, picked = new Set(), refId = null, dirty = false;
-let mode = "ref", filter = null, rerunSet = false, pane = "plan", loadingModel = false;
+let mode = "ref", filter = null, rerunSet = false, pane = "plan", loadingModel = false, jobRev = null;
 
 function show(name) {
   pane = name;
   document.querySelectorAll(".step").forEach((b) => b.classList.toggle("open", b.dataset.pane === name));
   document.querySelectorAll(".pane").forEach((p) => p.hidden = p.id !== "pane-" + name);
   try { localStorage.setItem("pane", name); } catch (e) {}
-  if (name === "plan") drawPlan();
+  if (name === "plan" && view) loadPlan(true);
 }
 document.querySelectorAll(".step").forEach((b) => b.onclick = () => show(b.dataset.pane));
 try { pane = localStorage.getItem("pane") || "plan"; } catch (e) {}
@@ -302,8 +302,11 @@ async function loadModel() {
     await loadPlan();
   } finally { loadingModel = false; }
 }
-async function loadPlan() {
-  plan = await (await fetch("/api/plan")).json();
+// keep: refresh the welded crossings but keep unsaved taps
+async function loadPlan(keep = false) {
+  const p = await (await fetch("/api/plan")).json();
+  if (keep && dirty && plan) { plan.done = p.done; plan.saved = p.saved; drawPlan(); return; }
+  plan = p;
   picked = new Set(plan.plan); refId = plan.reference_id; dirty = false;
   setMode(refId == null ? "ref" : "weld");
   drawPlan();
@@ -345,6 +348,8 @@ function render() {
     rerunSet = true;
   }
   if (st.model ? (!view || st.model.source !== view.source) : view !== null) loadModel();
+  else if (view && st.job_rev !== jobRev) loadPlan(true);  // e.g. new welds
+  jobRev = st.job_rev;
   const pill = $("pill");
   if (!st.connected) { pill.textContent = "localize node offline"; pill.className = "pill off"; }
   else if (st.task) { pill.textContent = st.task === "scan" ? "localizing" : "welding"; pill.className = "pill busy"; }

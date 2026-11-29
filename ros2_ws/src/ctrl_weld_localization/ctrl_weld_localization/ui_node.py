@@ -118,6 +118,13 @@ class UiNode(Node):
         except (OSError, json.JSONDecodeError):
             return None
 
+    def _job_rev(self) -> float:
+        """Modification time of the job file (the page reloads the plan on change)."""
+        try:
+            return Path(str(self.p["job_file"])).stat().st_mtime
+        except OSError:
+            return 0.0
+
     def _write_job(self, job: dict[str, Any]) -> None:
         path = Path(str(self.p["job_file"]))
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -314,6 +321,7 @@ class UiNode(Node):
         rid = job.get("reference_id")
         return {
             "connected": self.cli["scan"].service_is_ready(),
+            "job_rev": self._job_rev(),
             "task": task,
             "busy": task is not None,
             "error": error,
