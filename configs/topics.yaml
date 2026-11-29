@@ -27,6 +27,8 @@ pipeline:
   localize_report: /ctrl_weld/localize_report      # std_msgs/String JSON: pose, score, margin, per-crossing status, visits, timings (latched)
   localize_go: /ctrl_weld/localize_go              # std_srvs/Trigger: run the planned move shown in RViz (confirm_moves:=true)
   localize_abort: /ctrl_weld/localize_abort        # std_srvs/Trigger: cancel the pending move and stop the run
+  localize_scan: /ctrl_weld/localize_scan          # std_srvs/Trigger: survey + cage pose only, no visits (operator UI step 3)
+  weld: /ctrl_weld/weld                            # std_srvs/Trigger: weld visits from the last localize_scan (operator UI step 4)
   localize_markers: /ctrl_weld/localize_markers    # visualization_msgs/MarkerArray: planned TCP path (green / red = refused), expected cage top
   planned_path: /display_planned_path              # moveit_msgs/DisplayTrajectory (MoveIt default; twin ghost + TCP path)
 # Simulation ground truth: metrics and debugging ONLY, never perception input.

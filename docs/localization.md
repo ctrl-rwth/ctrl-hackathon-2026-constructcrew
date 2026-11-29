@@ -142,6 +142,31 @@ Use three terminals on the PC in the repository folder.
 
 Terminal 1 can stay open for all rounds. To start with an empty job file, use a new file name in `job_file`.
 
+### 5.2a Operator web UI (optional)
+
+The web UI guides you through three steps. The step bar at the top of the side panel shows which steps are done. The 3D twin is on the left.
+
+1. Model and plan: before an upload, this step shows only the upload. Select the IFC file of the cage and push Upload. The program knows the cage geometry only after the upload. Then the step shows the model and a grid of the top-layer crossings:
+   1. Tap the reference crossing. This is the crossing that you click in RViz after the scan, so that the robot knows which crossing is which. A corner crossing near the robot is the easiest to find.
+   2. Tap the crossings that the robot must weld (blue). Yellow crossings are the ones that the workers tie. The buttons Default, Other checkerboard, All inner, All, and Clear give a start.
+   3. Push Save plan.
+
+   The grid is a schematic: each crossing is drawn at its row and column. In the model, some contact points are up to a bar diameter off the bar lines (doubled stirrup legs, the end bar). The robot uses the exact points.
+2. Localize: push Scan and localize. The robot scans and finds the cage, but it does not weld. With `assist:=true`, click the reference crossing in RViz when terminal 2 asks for it.
+3. Weld: when step 2 shows OK, push Start welding. The robot welds the planned crossings that are not welded yet. The list shows each crossing as planned, welded, not welded, or unreachable, with the reason.
+
+Stop (top right) stops after the current crossing, as `make loc-abort`.
+
+The plan and the model are in the job file, so they stay after a restart. If you change the plan or the model after a scan, step 4 asks you to localize again. A job file that has welded crossings for another model is not changed by an upload. Use a new job file in that case.
+
+To run the UI, start terminal 1 and terminal 2 as in 5.2. Then, in terminal 3:
+
+```
+make ui UI_ARGS="-p job_file:=/ws/data/jobs/demo.json"
+```
+
+Open http://localhost:8090. On a tablet in the same network, use the IP address of the PC instead of `localhost`. Use the same `job_file` in terminal 2 and terminal 3.
+
 ### 5.3 Run a round
 
 1. In terminal 3, start the round:

@@ -14,7 +14,10 @@ setup(
         (f"share/{PACKAGE}/launch", glob("launch/*.launch.py")),
         # Plain `#!/usr/bin/env python3` scripts: the image venv (open3d, scipy)
         # is the python3 on PATH; console_scripts would pin /usr/bin/python3.
-        (f"lib/{PACKAGE}", ["scripts/localize_node", "scripts/loc_smoke"]),
+        (
+            f"lib/{PACKAGE}",
+            ["scripts/localize_node", "scripts/loc_smoke", "scripts/ui_node"],
+        ),
     ],
     install_requires=["setuptools"],
     zip_safe=True,

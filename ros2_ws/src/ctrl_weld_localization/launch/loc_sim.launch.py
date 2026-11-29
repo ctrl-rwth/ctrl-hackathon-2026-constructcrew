@@ -41,6 +41,7 @@ ARGS = {
     "auto_start": ("false", "localize once after start-up"),
     "assist": ("false", "wait for an RViz Publish Point click on the corner crossing"),
     "save_dir": ("", "save the survey frames (.npz per view) here"),
+    "job_file": ("", "JSON progress across rounds (done crossings are skipped)"),
     "camera_decimation": ("2", "sim camera at (W, H) / n"),
     "rtf": ("1.0", "sim real-time factor (<= 0: as fast as possible)"),
     "rviz": ("false", "RViz"),
@@ -91,6 +92,7 @@ def _setup(context: LaunchContext) -> list:
                     "auto_start": a["auto_start"].lower() == "true",
                     "assist": a["assist"].lower() == "true",
                     "save_dir": a["save_dir"],
+                    "job_file": a["job_file"],
                     "use_sim_time": True,
                 }
             ],

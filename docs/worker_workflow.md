@@ -45,6 +45,8 @@ One JSON file per job under `data/jobs/` (gitignored): the IFC path and hash, th
 - **Safety:** the pause and stop buttons are conveniences, not safety functions. Safety relies on the robot controller: the pendant e-stop, the GoFa collaborative limits and reduced speed. Workers stay out of reach while the robot moves.
 
 ## 6. IFC
+Status (2026-11-29): `ctrl_weld.cage.ifc` reads and writes IFC4 without ifcopenshell. `docs/ST1000_ctrl_weld.ifc` is written from the ST1000 model: one `IfcReinforcingBar` per bar (`IfcSweptDiskSolid` on the centre line) and one `IfcAnnotation` (`ObjectType` `CROSSING`) per crossing, so it reads back to the same bars and crossing IDs. A tessellated mesh (as in `docs/ST1000_bars_mm.ifc`, all bars in one mesh) also reads, but its crossings are computed from bar contacts: 374 found, 11 of them about 12 mm off where a stirrup hook lies beside its first leg.
+
 - We write the IFC files ourselves (nesseler does not supply them): one for **ST1000** (from the organizers' PXML/GLB) and one for the **L-shaped cage**.
 - Reader and writer support the standard rebar representation: `IfcReinforcingBar` with a centre line (straight or bent) and a diameter (`IfcSweptDiskSolid`), with placements and units, any number of layers and faces. Anything else (for example a rebar as a surface mesh) gives a clear error.
 - Library: ifcopenshell (new pinned dependency: Dockerfile, `docs/VERSIONS.md`, ADR).
