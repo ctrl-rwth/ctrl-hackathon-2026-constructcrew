@@ -37,7 +37,11 @@ def load_session(path: str | Path) -> tuple[dict, list[Frame]]:
     frames = []
     for f in sorted(d.glob("view_*.npz")):
         z = np.load(f)
-        frames.append(Frame(z["depth"].astype(np.float32), z["K"], z["T_world_cam"]))
+        depth = z["depth"].astype(np.float32)
+        max_depth = meta.get("camera", {}).get("max_depth")
+        if max_depth:  # as in the node: same range as the visibility prediction
+            depth[depth > float(max_depth)] = 0.0
+        frames.append(Frame(depth, z["K"], z["T_world_cam"]))
     if not frames:
         raise FileNotFoundError(f"no view_*.npz in {d}")
     return meta, frames

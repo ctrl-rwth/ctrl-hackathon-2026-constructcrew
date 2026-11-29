@@ -723,7 +723,12 @@ class LocalizeNode(Node):
             T_wc = self._tf(
                 p["world_frame"], depth.header.frame_id or optical, depth.header.stamp
             )
-            frames.append(convert.frame_from_msgs(depth, info, T_wc))
+            frame = convert.frame_from_msgs(depth, info, T_wc)
+            # Same range as the visibility prediction (camera max_range): the
+            # D405 returns depth far beyond it, too noisy for the fit (real
+            # scan 2026-11-29: score 0.09 -> 0.40 with the cut).
+            frame.depth[frame.depth > cam.max_depth] = 0.0
+            frames.append(frame)
             used.append(T_wc)
             if str(p["save_dir"]):
                 self._save(len(frames) - 1, frames[-1], T_view)
