@@ -221,16 +221,7 @@ class LocalizeNode(Node):
         self.urdf = UrdfModel.from_string(
             build_cell_urdf(self.robot, self.camera_cfg, p["weld_head"], self.cell)
         )
-        model = generate_from_config(str(p["cage"]), 0)
-        self.model = place_cage(model, self.cell)  # prior pose = the cell's support
-        self.prior = ModelPrior.from_cage(self.model, self.params.model.sample_step)
-        self.layer = grid_indices(self.model)
-        # Expected cage top (world z) from the prior: the reference for clearances.
-        self.top_z = float(
-            transform_points(self.model.T_world_cage, self.prior.footprint())[
-                :, 2
-            ].max()
-        )
+        self._load_model(str(p["cage"]))
 
         self._lock = threading.Lock()
         self._run_lock = threading.Lock()
@@ -602,7 +593,7 @@ class LocalizeNode(Node):
         out = self._run_dir
         out.mkdir(parents=True, exist_ok=True)
         meta = {
-            "cage": self.p["cage"],
+            "cage": self.cage_name,
             "cell": self.p["cell"],
             "localization": self.p["localization"],
             "crossings": self.p["crossings"],
@@ -755,6 +746,30 @@ class LocalizeNode(Node):
                     shapes.append(cylinder(a, c, b.radius + margin))
         return shapes
 
+    def _load_model(self, cage: str) -> None:
+        """Cage model (config name or ``.ifc`` path) at the cell's prior pose."""
+        model = generate_from_config(cage, 0)
+        self.cage_name = cage
+        self.model = place_cage(model, self.cell)  # prior pose = the cell's support
+        self.prior = ModelPrior.from_cage(self.model, self.params.model.sample_step)
+        self.layer = grid_indices(self.model)
+        # Expected cage top (world z) from the prior: the reference for clearances.
+        self.top_z = float(
+            transform_points(self.model.T_world_cage, self.prior.footprint())[
+                :, 2
+            ].max()
+        )
+
+    def _job_model(self) -> None:
+        """Use the cage of the job file (e.g. an IFC uploaded in the UI)."""
+        path = str(self.p["job_file"])
+        if not path or not Path(path).exists():
+            return
+        cage = json.loads(Path(path).read_text()).get("cage")
+        if cage and cage != self.cage_name:
+            self.get_logger().info(f"job file {path}: cage model {cage}")
+            self._load_model(str(cage))
+
     def _crossing_ids(self) -> list[int]:
         from ctrl_weld.cage.grid import weld_split
 
@@ -770,6 +785,7 @@ class LocalizeNode(Node):
         log = self.get_logger()
         t_start = time.monotonic()
         self.moveit.wait_ready()
+        self._job_model()
         self._abort.clear()
         self._in_visit = False
         capture = bool(p["capture"])
@@ -954,12 +970,12 @@ class LocalizeNode(Node):
         path = str(self.p["job_file"])
         if path and Path(path).exists():
             job = json.loads(Path(path).read_text())
-            if job.get("cage") != self.p["cage"]:
+            if job.get("cage") != self.cage_name:
                 raise LocalizeError(
-                    f"job file {path} is for cage {job.get('cage')!r}, not {self.p['cage']!r}"
+                    f"job file {path} is for cage {job.get('cage')!r}, not {self.cage_name!r}"
                 )
             return job
-        return {"cage": self.p["cage"], "done": [], "visits": []}
+        return {"cage": self.cage_name, "done": [], "visits": []}
 
     def _save_job(self, job: dict[str, Any]) -> None:
         path = str(self.p["job_file"])

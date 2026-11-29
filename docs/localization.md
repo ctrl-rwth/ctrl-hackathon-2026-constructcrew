@@ -155,6 +155,11 @@ The web UI shows the 3D twin, a Localize button, a Stop button, and the list of 
 2. Open http://localhost:8090 in a browser. On a tablet in the same network, use the IP address of the PC instead of `localhost`.
 3. Push Localize to start a round. Push Stop to stop after the current crossing (as `make loc-abort`).
 
+The page has two steps:
+
+- 1 Model: shows the cage model of the job and a top view of it. To load another cage, select an IFC file and push Upload. The UI saves the file in `/ws/data/models`, reads it, and writes it into the job file. At the next round the localize node uses that model. A job file that already has welded crossings for another model is not changed. Use a new job file in that case.
+- 2 Weld: the list of planned crossings.
+
 The list shows each planned crossing as planned, welded, not welded, or unreachable, with the reason. Crossings that the job file lists as welded stay welded. The click for `assist:=true` is still done in RViz.
 
 ### 5.3 Run a round

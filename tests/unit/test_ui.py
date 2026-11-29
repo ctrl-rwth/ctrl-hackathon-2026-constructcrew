@@ -60,3 +60,43 @@ def test_server_serves_page_state_and_actions():
         assert calls == ["stop"]
     finally:
         srv.stop()
+
+
+def test_server_upload_and_getter():
+    got = {}
+
+    def upload(body, name):
+        got["body"], got["name"] = body, name
+        return {"ok": True}
+
+    srv = UiServer(
+        dict,
+        {},
+        host="127.0.0.1",
+        port=0,
+        getters={"model": lambda: {"bars": 3}},
+        uploads={"ifc": upload},
+    ).start()
+    try:
+        base = f"http://127.0.0.1:{srv.port}"
+        assert json.loads(urllib.request.urlopen(base + "/api/model").read()) == {
+            "bars": 3
+        }
+        req = urllib.request.Request(
+            base + "/api/upload/ifc?filename=a%20b.ifc", data=b"ISO", method="POST"
+        )
+        assert json.loads(urllib.request.urlopen(req).read()) == {"ok": True}
+        assert got == {"body": b"ISO", "name": "a b.ifc"}
+    finally:
+        srv.stop()
+
+
+def test_model_view_top_layer_plan():
+    from ctrl_weld.ui.model import model_view
+    from loc_fixtures import grid_cage
+
+    v = model_view(grid_cage(6, 5), "grid.ifc")
+    plans = [c["plan"] for c in v["crossings"]]
+    assert v["summary"]["bars"] == 11 and len(v["crossings"]) == 30
+    assert plans.count("tie") == 18 and plans.count("weld") == v["summary"]["weld"]
+    assert any(b["top"] for b in v["bars"]) and not all(b["top"] for b in v["bars"])
