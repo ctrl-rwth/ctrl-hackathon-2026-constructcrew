@@ -81,6 +81,7 @@ class TwinNode(Node):
         self.model: UrdfModel | None = None
         self.robot: RobotLogger | None = None
         self.ghost: RobotLogger | None = None
+        self._last_detected: tuple | None = None  # (cage, unknown, t) for re-sends
         self.urdf_source_used = ""
         self._q: dict[str, float] = {}
         self._rgb: tuple[float, np.ndarray] | None = None
@@ -127,6 +128,12 @@ class TwinNode(Node):
         self.create_timer(
             max(p["stats_period"], 0.5), self._log_stats, clock=self._steady
         )
+        if p["mode"] == "web" and float(p["static_refresh_period"]) > 0:
+            self.create_timer(
+                float(p["static_refresh_period"]),
+                self._refresh_static,
+                clock=self._steady,
+            )
         self.add_on_set_parameters_callback(self._on_set_parameters)
 
     # ------------------------------------------------------------ parameters
@@ -137,7 +144,13 @@ class TwinNode(Node):
             "mode": "web",
             "web_port": session.DEFAULT_WEB_PORT,  # HTTP web viewer
             "ws_port": session.DEFAULT_WS_PORT,  # WebSocket data
-            "server_memory_limit": "2GB",  # web mode buffer for late viewers
+            # Web mode buffer for late viewers. When full, the server drops the
+            # oldest data, static data included (robot meshes, blueprint): a
+            # page opened later showed the welcome page / "waiting for data".
+            # Kept small (a late page loads it quickly) and the one-time data
+            # is re-sent every static_refresh_period.
+            "server_memory_limit": "300MB",
+            "static_refresh_period": 10.0,  # s (steady), re-send blueprint, robot, cage; <= 0 = off
             # Robot model: auto (topic, then config after a timeout) | topic | config
             "urdf_source": "auto",
             "robot_description_timeout": 3.0,  # s (steady), auto mode only
@@ -596,7 +609,29 @@ class TwinNode(Node):
             )
         return T
 
+    def _refresh_static(self) -> None:
+        """Re-send the data logged once (web mode): the server buffer drops the
+        oldest messages when full, so a viewer opened later would miss them."""
+        import rerun as rr
+
+        with self.stats.measure("static_refresh"):
+            rr.send_blueprint(
+                session.default_blueprint(),
+                make_active=False,
+                make_default=True,
+                recording=self.rec,
+            )
+            scene.log_world(self.rec)
+            with self._robot_lock:
+                if self.robot is not None:
+                    self.robot.log_static()
+                if self.ghost is not None:
+                    self.ghost.log_static()
+            if self._last_detected is not None:
+                self._log_detected(*self._last_detected)
+
     def _log_detected(self, cage: Cage, unknown: set[int], t: float) -> None:
+        self._last_detected = (cage, unknown, t)
         scene.log_cage(cage, scene.CAGE, static=False, time=t, recording=self.rec)
         scene.log_unknown_crossings(cage, unknown, recording=self.rec)
         scene.log_crossing_counts(cage, recording=self.rec)
